@@ -1,0 +1,379 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private user account record. Never publicly readable.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": ["platform_owner", "platform_admin", "wedding_owner", "wedding_co_owner"]
+        },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "emailVerified": { "type": "boolean" },
+        "primaryWeddingId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "email", "role", "accountStatus", "createdAt"]
+    },
+    "Wedding": {
+      "title": "Wedding",
+      "description": "Private tenant-owned wedding configuration including unpublished drafts and internal settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "coupleNames": { "type": "string", "maxLength": 140 },
+        "partnerOne": { "type": "string", "maxLength": 80 },
+        "partnerTwo": { "type": "string", "maxLength": 80 },
+        "weddingDate": { "type": "string", "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 100 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "coupleImageUrl": { "type": "string", "maxLength": 500 },
+        "themeId": { "type": "string", "maxLength": 64 },
+        "publicationStatus": {
+          "type": "string",
+          "enum": ["published", "draft", "unpublished", "suspended"]
+        },
+        "visibility": { "type": "string", "enum": ["public", "unlisted", "private"] },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "ownerUserId",
+        "slug",
+        "coupleNames",
+        "publicationStatus",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "WeddingMembership": {
+      "title": "WeddingMembership",
+      "description": "Maps wedding_owner and invited wedding_co_owner UIDs to a wedding tenant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["wedding_owner", "wedding_co_owner"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "weddingId", "userId", "role", "createdAt"]
+    },
+    "WeddingSlug": {
+      "title": "WeddingSlug",
+      "description": "Atomic slug reservation index keyed by normalized slug (/w/{slug}).",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "reservedAt": { "type": "number" }
+      },
+      "required": ["slug", "weddingId", "ownerUserId", "reservedAt"]
+    },
+    "PublicWeddingPage": {
+      "title": "PublicWeddingPage",
+      "description": "Sanitized public projection of a published wedding website. Contains zero private emails, KYC IDs, or draft fields.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 64 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "coupleNames": { "type": "string", "maxLength": 140 },
+        "partnerOne": { "type": "string", "maxLength": 80 },
+        "partnerTwo": { "type": "string", "maxLength": 80 },
+        "weddingDate": { "type": "string", "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 100 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "welcomeNote": { "type": "string", "maxLength": 600 },
+        "thankYouNote": { "type": "string", "maxLength": 600 },
+        "storyExcerpt": { "type": "string", "maxLength": 600 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "coupleImageUrl": { "type": "string", "maxLength": 500 },
+        "themeId": { "type": "string", "maxLength": 64 },
+        "publicationStatus": { "type": "string", "enum": ["published", "unpublished", "suspended"] },
+        "visibility": { "type": "string", "enum": ["public", "unlisted", "private"] },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "slug",
+        "weddingId",
+        "ownerUserId",
+        "coupleNames",
+        "publicationStatus",
+        "visibility"
+      ]
+    },
+    "WishlistGoal": {
+      "title": "WishlistGoal",
+      "description": "Dream wishlist goal associated with a wedding tenant. Verified financial totals cannot be modified by clients.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "targetAmountPaise": { "type": "number" },
+        "verifiedRaisedPaise": { "type": "number" },
+        "contributorsCount": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "orderIndex": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "weddingId",
+        "ownerUserId",
+        "title",
+        "category",
+        "targetAmountPaise",
+        "verifiedRaisedPaise",
+        "isActive"
+      ]
+    },
+    "GuestMessage": {
+      "title": "GuestMessage",
+      "description": "Sanitized digital guestbook blessing with moderation status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 80 },
+        "relation": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["approved", "pending", "hidden"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "weddingId", "guestName", "message", "status", "createdAt"]
+    },
+    "Contribution": {
+      "title": "Contribution",
+      "description": "Immutable contribution transaction record with locked commission percentage and integer-paise values.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "transactionRef": { "type": "string", "maxLength": 64 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "contributorName": { "type": "string", "maxLength": 80 },
+        "isAnonymous": { "type": "boolean" },
+        "appliedCommissionBps": { "type": "number" },
+        "giftAmountPaise": { "type": "number" },
+        "platformServiceFeePaise": { "type": "number" },
+        "totalPayablePaise": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["succeeded", "pending", "failed", "refunded"] },
+        "settlementStatus": { "type": "string" },
+        "refundStatus": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "transactionRef",
+        "weddingId",
+        "goalId",
+        "appliedCommissionBps",
+        "giftAmountPaise",
+        "platformServiceFeePaise",
+        "totalPayablePaise",
+        "paymentStatus",
+        "createdAt"
+      ]
+    },
+    "VerificationStatus": {
+      "title": "VerificationStatus",
+      "description": "Provider-managed beneficiary verification status. Zero raw KYC/Aadhaar/PAN/bank storage.",
+      "type": "object",
+      "properties": {
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "status": {
+          "type": "string",
+          "enum": ["not_started", "pending", "under_review", "verified", "rejected", "action_required"]
+        },
+        "providerReferenceId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["weddingId", "ownerUserId", "status", "updatedAt"]
+    },
+    "CommissionSetting": {
+      "title": "CommissionSetting",
+      "description": "Current platform service fee configuration managed exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "commissionPercent": { "type": "number" },
+        "commissionBps": { "type": "number" },
+        "feeEnabled": { "type": "boolean" },
+        "effectiveAt": { "type": "string", "maxLength": 64 },
+        "updatedByAdmin": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "commissionPercent", "commissionBps", "feeEnabled", "updatedAt"]
+    },
+    "CommissionHistory": {
+      "title": "CommissionHistory",
+      "description": "Immutable revision log of platform commission rate changes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "previousPercent": { "type": "number" },
+        "newPercent": { "type": "number" },
+        "feeEnabled": { "type": "boolean" },
+        "effectiveDate": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "previousPercent", "newPercent", "reason", "adminEmail", "createdAt"]
+    },
+    "Theme": {
+      "title": "Theme",
+      "description": "Curated wedding website theme managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 100 },
+        "tier": { "type": "string", "enum": ["Included Free", "Future Premium Preview"] },
+        "isEnabled": { "type": "boolean" },
+        "primaryColor": { "type": "string", "maxLength": 16 },
+        "accentColor": { "type": "string", "maxLength": 16 },
+        "canvasBg": { "type": "string", "maxLength": 16 }
+      },
+      "required": ["id", "name", "tier", "isEnabled"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Global platform owner settings, maintenance mode, feature toggles, and announcements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 500 },
+        "registrationEnabled": { "type": "boolean" },
+        "websiteCreationEnabled": { "type": "boolean" },
+        "guestbookEnabled": { "type": "boolean" },
+        "giftContributionDemoMode": { "type": "boolean" },
+        "livePaymentsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "maintenanceMode", "registrationEnabled", "livePaymentsEnabled"]
+    },
+    "Analytics": {
+      "title": "Analytics",
+      "description": "Aggregated platform and tenant visit counters (minimal write frequency).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "totalVisits": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "totalVisits", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Inappropriate content report submitted by guests or reviewers for Super Admin moderation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["open", "under_review", "resolved", "dismissed"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "weddingId", "slug", "reason", "status", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Protected immutable audit trail of sensitive Super Admin and Platform Owner actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "actorEmail", "actorRole", "action", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account documents."
+    },
+    "/weddings/{weddingId}": {
+      "schema": { "$ref": "#/entities/Wedding" },
+      "description": "Private tenant wedding configuration and drafts."
+    },
+    "/weddingMemberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/WeddingMembership" },
+      "description": "Owner and co-owner membership bindings."
+    },
+    "/weddingSlugs/{slug}": {
+      "schema": { "$ref": "#/entities/WeddingSlug" },
+      "description": "Atomic URL slug reservations (/w/{slug})."
+    },
+    "/publicWeddingPages/{slug}": {
+      "schema": { "$ref": "#/entities/PublicWeddingPage" },
+      "description": "Publicly accessible projection of published wedding pages."
+    },
+    "/wishlistGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/WishlistGoal" },
+      "description": "Dream wishlist goals keyed by tenant weddingId."
+    },
+    "/guestMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/GuestMessage" },
+      "description": "Sanitized guestbook blessings."
+    },
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/Contribution" },
+      "description": "Immutable simulated contribution records."
+    },
+    "/verificationStatuses/{weddingId}": {
+      "schema": { "$ref": "#/entities/VerificationStatus" },
+      "description": "Provider-managed beneficiary KYC status."
+    },
+    "/commissionSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/CommissionSetting" },
+      "description": "Active platform commission setting."
+    },
+    "/commissionHistory/{revisionId}": {
+      "schema": { "$ref": "#/entities/CommissionHistory" },
+      "description": "Immutable commission revision history."
+    },
+    "/themes/{themeId}": {
+      "schema": { "$ref": "#/entities/Theme" },
+      "description": "Wedding website theme catalog."
+    },
+    "/platformSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSetting" },
+      "description": "Global platform owner settings and announcements."
+    },
+    "/analytics/{docId}": {
+      "schema": { "$ref": "#/entities/Analytics" },
+      "description": "Aggregated analytics counters."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Content moderation reports."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Protected administrative audit log."
+    }
+  }
+}

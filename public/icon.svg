@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="116" fill="#782F40"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#FAF7F2" stroke="#B89A5E" stroke-width="8"/>
+  <rect x="44" y="44" width="424" height="424" rx="78" stroke="#E4D5C3" stroke-width="2" stroke-dasharray="8 6"/>
+  <!-- Minimalist Wedding Arch + Heart + Gift Ribbon Motif -->
+  <path d="M168 184C168 135.399 207.399 96 256 96C304.601 96 344 135.399 344 184" stroke="#B89A5E" stroke-width="8" stroke-linecap="round"/>
+  <path d="M256 124L266 144L286 154L266 164L256 184L246 164L226 154L246 144L256 124Z" fill="#B89A5E"/>
+  <path d="M256 356C256 356 164 294 164 228C164 198 188 176 216 176C234 176 248 186 256 200C264 186 278 176 296 176C324 176 348 198 348 228C348 294 256 356 256 356Z" fill="#782F40" stroke="#B89A5E" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Gift Ribbon Bow inside Heart -->
+  <path d="M256 200V352" stroke="#FAF7F2" stroke-width="7" stroke-linecap="round"/>
+  <path d="M172 256H340" stroke="#FAF7F2" stroke-width="7" stroke-linecap="round"/>
+  <path d="M256 256C240 236 218 232 214 246C210 260 236 262 256 256Z" fill="#B89A5E"/>
+  <path d="M256 256C272 236 294 232 298 246C302 260 276 262 256 256Z" fill="#B89A5E"/>
+  <text x="256" y="422" font-family="Cormorant Garamond, Georgia, serif" font-size="44" font-weight="700" letter-spacing="10" fill="#782F40" text-anchor="middle">SHAGUNLY</text>
+</svg>

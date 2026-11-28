@@ -1,0 +1,61 @@
+{
+  "version": 2,
+  "headers": [
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        { "key": "Content-Type", "value": "application/xml; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/registerSW.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/assets/([^/]+-[A-Za-z0-9_-]{8}\\.js)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/assets/([^/]+-[A-Za-z0-9_-]{8}\\.css)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/how-it-works", "destination": "/how-it-works/index.html" },
+    { "source": "/how-it-works/", "destination": "/how-it-works/index.html" },
+    { "source": "/themes", "destination": "/themes/index.html" },
+    { "source": "/themes/", "destination": "/themes/index.html" },
+    { "source": "/demo", "destination": "/demo/index.html" },
+    { "source": "/demo/", "destination": "/demo/index.html" },
+    { "source": "/faqs", "destination": "/faqs/index.html" },
+    { "source": "/faqs/", "destination": "/faqs/index.html" },
+    { "source": "/login", "destination": "/login/index.html" },
+    { "source": "/login/", "destination": "/login/index.html" },
+    { "source": "/create", "destination": "/create/index.html" },
+    { "source": "/create/", "destination": "/create/index.html" },
+    {
+      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|manifest\\.json|manifest\\.webmanifest|sw\\.js|registerSW\\.js|workbox-|icon\\.svg|apple-touch-icon\\.png|pwa-|images/|assets/|uploads/|how-it-works/index\\.html|themes/index\\.html|demo/index\\.html|faqs/index\\.html|login/index\\.html|create/index\\.html).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

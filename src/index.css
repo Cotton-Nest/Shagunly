@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  --color-ivory: #FAF7F2;
+  --color-champagne: #E4D5C3;
+  --color-royal-gold: #B89A5E;
+  --color-deep-maroon: #782F40;
+  --color-charcoal: #262626;
+
+  --color-primary: #782F40;
+  --color-primary-contrast: #FAF7F2;
+  --color-secondary: #B89A5E;
+  --color-secondary-contrast: #FFFFFF;
+  --color-background: #FAF7F2;
+  --color-surface: #FFFFFF;
+  --color-text: #262626;
+  --color-text-secondary: #5C534E;
+  --color-accent: #B89A5E;
+  --color-header: #FAF7F2;
+  --color-header-text: #262626;
+  --color-footer: #262626;
+  --color-footer-text: #FAF7F2;
+  --color-border: #E4D5C3;
+}
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-shagun-ivory: #FAF7F2;
+  --color-shagun-champagne: #E4D5C3;
+  --color-shagun-gold: #B89A5E;
+  --color-shagun-maroon: #782F40;
+  --color-shagun-charcoal: #262626;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background-color: #FAF7F2;
+  color: #262626;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+.font-serif-luxury {
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF7F2;
+}
+::-webkit-scrollbar-thumb {
+  background: #B89A5E;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #782F40;
+}

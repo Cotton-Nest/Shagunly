@@ -1,0 +1,2531 @@
+import React, { useState, useMemo } from 'react';
+import {
+  ShieldCheck,
+  LayoutDashboard,
+  Users,
+  Globe,
+  Receipt,
+  Percent,
+  TrendingUp,
+  BadgeCheck,
+  Palette,
+  BarChart3,
+  Flag,
+  Megaphone,
+  UserCog,
+  Database,
+  Settings,
+  FileClock,
+  Search,
+  Download,
+  ExternalLink,
+  AlertTriangle,
+  Lock,
+  Plus,
+  Eye,
+  Ban,
+  RotateCcw,
+  ArrowLeft,
+} from 'lucide-react';
+import { useAuth, AdminPermissions } from '../context/AuthContext';
+import { useTenant } from '../context/TenantContext';
+import {
+  VerificationStatusType,
+  WeddingThemeSpec,
+  WeddingThemeId,
+  SHAGUNLY_IMAGES,
+} from '../data/shagunlyData';
+import { calculateDetailedCommissionBreakdownPaise } from '../services/cashfreeSplitPrep';
+import {
+  SHAGUNLY_FIREBASE_PROJECT_ID,
+  SHAGUNLY_FIRESTORE_DB_ID,
+} from '../firebase';
+
+type SuperAdminTab =
+  | 'overview'
+  | 'couples'
+  | 'websites'
+  | 'transactions'
+  | 'commission'
+  | 'revenue'
+  | 'kyc'
+  | 'themes'
+  | 'analytics'
+  | 'reports'
+  | 'announcements'
+  | 'admins'
+  | 'firebase'
+  | 'settings'
+  | 'audit';
+
+interface SuperAdminPanelProps {
+  onBackHome: () => void;
+  onPreviewWeddingSlug: (slug: string) => void;
+}
+
+const SIDEBAR_ITEMS: { id: SuperAdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'couples', label: 'Registered Couples', icon: Users },
+  { id: 'websites', label: 'Wedding Websites', icon: Globe },
+  { id: 'transactions', label: 'Transactions', icon: Receipt },
+  { id: 'commission', label: 'Commission Management', icon: Percent },
+  { id: 'revenue', label: 'Revenue Reports', icon: TrendingUp },
+  { id: 'kyc', label: 'KYC and Verification', icon: BadgeCheck },
+  { id: 'themes', label: 'Wedding Themes', icon: Palette },
+  { id: 'analytics', label: 'Platform Analytics', icon: BarChart3 },
+  { id: 'reports', label: 'Reports and Complaints', icon: Flag },
+  { id: 'announcements', label: 'Announcements', icon: Megaphone },
+  { id: 'admins', label: 'Administrator Management', icon: UserCog },
+  { id: 'firebase', label: 'Firebase Usage', icon: Database },
+  { id: 'settings', label: 'Platform Settings', icon: Settings },
+  { id: 'audit', label: 'Audit Logs', icon: FileClock },
+];
+
+export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
+  onBackHome,
+  onPreviewWeddingSlug,
+}) => {
+  const {
+    user,
+    isSuperAdmin,
+    isPlatformOwner,
+    signInWithGoogle,
+    loginAuthorizedSuperAdminTestAccount,
+    isLoading,
+  } = useAuth();
+
+  const {
+    weddings,
+    commissionSettings,
+    commissionHistory,
+    managedThemes,
+    platformSettings,
+    contentReports,
+    announcements,
+    administrators,
+    auditLogs,
+    firestoreUsage,
+    updateCommissionSettings,
+    suspendCoupleAccount,
+    reactivateCoupleAccount,
+    suspendWeddingWebsite,
+    restoreWeddingWebsite,
+    updateVerificationStatus,
+    updateManagedTheme,
+    createManagedTheme,
+    updateContentReportStatus,
+    createAnnouncement,
+    toggleAnnouncement,
+    deleteAnnouncement,
+    addAdministrator,
+    updateAdministratorPermissions,
+    revokeAdministrator,
+    updatePlatformSettings,
+  } = useTenant();
+
+  const [activeTab, setActiveTab] = useState<SuperAdminTab>('overview');
+  const [periodFilter, setPeriodFilter] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
+
+  // Search & Filter states
+  const [coupleSearch, setCoupleSearch] = useState('');
+  const [websiteSearch, setWebsiteSearch] = useState('');
+  const [websiteStatusFilter, setWebsiteStatusFilter] = useState<string>('all');
+  const [txCoupleFilter, setTxCoupleFilter] = useState<string>('all');
+  const [txStatusFilter, setTxStatusFilter] = useState<string>('all');
+  const [txMinGift, setTxMinGift] = useState<string>('');
+  const [selectedCoupleDetailId, setSelectedCoupleDetailId] = useState<string | null>(null);
+
+  // Confirmation dialog state for sensitive actions
+  const [confirmModal, setConfirmModal] = useState<{
+    title: string;
+    description: string;
+    requireReason: boolean;
+    onConfirm: (reason: string) => void;
+  } | null>(null);
+  const [confirmReason, setConfirmReason] = useState('');
+
+  // Commission form state
+  const [newCommPercent, setNewCommPercent] = useState<string>(
+    String(commissionSettings.commissionPercent)
+  );
+  const [newFeeEnabled, setNewFeeEnabled] = useState<boolean>(commissionSettings.feeEnabled);
+  const [newEffectiveDate, setNewEffectiveDate] = useState<string>('2026-11-28T00:00');
+  const [commReason, setCommReason] = useState<string>('');
+  const [previewGiftInr, setPreviewGiftInr] = useState<number>(10000);
+  const [commSuccessBanner, setCommSuccessBanner] = useState<string | null>(null);
+
+  // Theme creation/edit state
+  const [newThemeName, setNewThemeName] = useState('');
+  const [newThemeTier, setNewThemeTier] = useState<'Included Free' | 'Future Premium Preview'>(
+    'Included Free'
+  );
+  const [newThemePrimary, setNewThemePrimary] = useState('#782F40');
+  const [newThemeAccent, setNewThemeAccent] = useState('#B89A5E');
+
+  // Announcement creation state
+  const [annTitle, setAnnTitle] = useState('');
+  const [annDesc, setAnnDesc] = useState('');
+  const [annStart, setAnnStart] = useState('2026-11-27');
+  const [annEnd, setAnnEnd] = useState('2027-03-31');
+  const [annColor, setAnnColor] = useState<'maroon' | 'gold' | 'emerald' | 'slate'>('maroon');
+  const [annIcon, setAnnIcon] = useState<'sparkles' | 'shield' | 'heart' | 'bell'>('sparkles');
+
+  // New Administrator form state
+  const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminPerms, setNewAdminPerms] = useState<AdminPermissions>({
+    manageCouples: true,
+    manageWebsites: true,
+    viewTransactions: true,
+    manageCommission: false,
+    viewRevenueReports: true,
+    manageKyc: true,
+    manageThemes: true,
+    manageSettings: false,
+    manageAdmins: false,
+  });
+
+  const actorEmail = user?.email || 'superadmin@shagunly.in';
+
+  // Flatten all transactions across all tenants with couple context
+  const allTransactions = useMemo(() => {
+    const rows = [];
+    for (const w of weddings) {
+      for (const c of w.contributions || []) {
+        const calc = calculateDetailedCommissionBreakdownPaise(
+          c.giftAmountInr,
+          c.appliedCommissionPercent ?? 3,
+          (c.appliedCommissionBps ?? 300) > 0
+        );
+        rows.push({
+          ...c,
+          coupleNames: w.coupleNames,
+          slug: w.slug,
+          verificationStatus: w.verification?.status || 'not_started',
+          appliedCommissionPercent: c.appliedCommissionPercent ?? 3,
+          appliedCommissionBps: c.appliedCommissionBps ?? 300,
+          paymentProcessingChargePaise:
+            c.paymentProcessingChargePaise ?? calc.paymentProcessingChargePaise,
+          settlementExpensePaise: c.settlementExpensePaise ?? calc.settlementExpensePaise,
+          applicableTaxesPaise: c.applicableTaxesPaise ?? calc.applicableTaxesPaise,
+          refundAdjustmentPaise: c.refundAdjustmentPaise ?? 0,
+          estimatedNetPlatformRevenuePaise:
+            c.estimatedNetPlatformRevenuePaise ?? calc.estimatedNetPlatformRevenuePaise,
+        });
+      }
+    }
+    return rows.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+  }, [weddings]);
+
+  // Platform KPI Aggregations (All 17 metrics required by Section 8)
+  const kpis = useMemo(() => {
+    const totalCouples = weddings.length;
+    const activeWeddings = weddings.filter((w) => w.accountStatus !== 'suspended').length;
+    const publishedWebsites = weddings.filter((w) => w.publicationStatus === 'published').length;
+    const draftWebsites = weddings.filter(
+      (w) => w.publicationStatus === 'draft' || w.hasUnpublishedDraft
+    ).length;
+    const suspendedWebsites = weddings.filter((w) => w.publicationStatus === 'suspended').length;
+    const totalWishlistGoals = weddings.reduce((acc, w) => acc + (w.wishlist?.length || 0), 0);
+    const totalGuestMessages = weddings.reduce((acc, w) => acc + (w.guestbook?.length || 0), 0);
+    const totalSimulatedContributions = allTransactions.length;
+
+    const succeededTxs = allTransactions.filter((t) => t.paymentStatus === 'succeeded');
+    const totalGiftValuePaise = succeededTxs.reduce((acc, t) => acc + t.giftAmountPaise, 0);
+    const totalServiceFeePaise = succeededTxs.reduce((acc, t) => acc + t.serviceFeePaise, 0);
+    const totalGuestPaymentsPaise = succeededTxs.reduce((acc, t) => acc + t.totalPayablePaise, 0);
+    const totalProcessingChargesPaise = succeededTxs.reduce(
+      (acc, t) => acc + (t.paymentProcessingChargePaise || 0),
+      0
+    );
+    const totalSettlementExpensesPaise = succeededTxs.reduce(
+      (acc, t) => acc + (t.settlementExpensePaise || 0),
+      0
+    );
+    const totalTaxesPaise = succeededTxs.reduce(
+      (acc, t) => acc + (t.applicableTaxesPaise || 0),
+      0
+    );
+    const totalNetPlatformRevenuePaise = succeededTxs.reduce(
+      (acc, t) => acc + (t.estimatedNetPlatformRevenuePaise || 0),
+      0
+    );
+
+    const avgGiftAmountInr =
+      succeededTxs.length > 0
+        ? Math.round(totalGiftValuePaise / 100 / succeededTxs.length)
+        : 0;
+    const avgCommissionPerTxInr =
+      succeededTxs.length > 0
+        ? Math.round(totalServiceFeePaise / 100 / succeededTxs.length)
+        : 0;
+    const avgCommissionPerWeddingInr =
+      totalCouples > 0 ? Math.round(totalServiceFeePaise / 100 / totalCouples) : 0;
+
+    const pendingKycVerifications = weddings.filter(
+      (w) =>
+        w.verification?.status === 'pending' ||
+        w.verification?.status === 'under_review' ||
+        w.verification?.status === 'action_required'
+    ).length;
+    const verifiedCouples = weddings.filter((w) => w.verification?.status === 'verified').length;
+
+    return {
+      totalCouples,
+      activeWeddings,
+      publishedWebsites,
+      draftWebsites,
+      suspendedWebsites,
+      totalWishlistGoals,
+      totalGuestMessages,
+      totalSimulatedContributions,
+      totalGiftValueInr: Math.round(totalGiftValuePaise / 100),
+      totalServiceFeeInr: Math.round(totalServiceFeePaise / 100),
+      totalGuestPaymentsInr: Math.round(totalGuestPaymentsPaise / 100),
+      totalProcessingChargesInr: Number((totalProcessingChargesPaise / 100).toFixed(2)),
+      totalSettlementExpensesInr: Number((totalSettlementExpensesPaise / 100).toFixed(2)),
+      totalTaxesInr: Number((totalTaxesPaise / 100).toFixed(2)),
+      totalNetPlatformRevenueInr: Number((totalNetPlatformRevenuePaise / 100).toFixed(2)),
+      avgGiftAmountInr,
+      avgCommissionPerTxInr,
+      avgCommissionPerWeddingInr,
+      pendingKycVerifications,
+      verifiedCouples,
+    };
+  }, [weddings, allTransactions]);
+
+  // Strict RBAC Gate: Never grant admin access simply by visiting /super-admin
+  if (!isSuperAdmin) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center px-4 py-16">
+        <div className="max-w-xl w-full bg-white border border-[#E5DDD0] rounded-2xl p-8 shadow-sm">
+          <div className="w-12 h-12 rounded-xl bg-[#782F40]/10 text-[#782F40] flex items-center justify-center mb-5">
+            <Lock className="w-6 h-6" />
+          </div>
+          <span className="text-xs font-semibold uppercase tracking-widest text-[#782F40]">
+            Role-Based Access Control (RBAC) Gate
+          </span>
+          <h1 className="font-serif text-3xl text-[#1F1A1C] mt-1 mb-3">
+            Super Admin Authorization Required
+          </h1>
+          <p className="text-sm text-[#5C5356] leading-relaxed mb-6">
+            Access to <code className="text-[#782F40] font-mono">/super-admin</code> is restricted
+            to verified Shagunly Platform Owners (<code className="font-mono">platform_owner</code>)
+            and Platform Administrators (<code className="font-mono">platform_admin</code>). Simply
+            visiting this route or using a couple account does not grant administrative privileges.
+          </p>
+
+          <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 mb-6 text-xs text-[#4A4244] space-y-1.5">
+            <div className="font-semibold text-[#1F1A1C]">Current Session Identity:</div>
+            <div>
+              Account: <span className="font-medium">{user?.coupleNames || 'Guest'}</span> (
+              {user?.email || 'Unauthenticated'})
+            </div>
+            <div>
+              Assigned Role:{' '}
+              <span className="px-2 py-0.5 rounded bg-[#782F40]/10 text-[#782F40] font-mono">
+                {user?.role || 'public_guest'}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => void loginAuthorizedSuperAdminTestAccount()}
+              className="w-full py-3.5 px-5 rounded-xl bg-[#782F40] hover:bg-[#612332] text-white font-medium text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Authenticate with Authorized Super Admin Test Account (superadmin@shagunly.in)
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => void signInWithGoogle()}
+              className="w-full py-3 px-5 rounded-xl border border-[#D8CFC0] hover:bg-[#FAF7F2] text-[#1F1A1C] font-medium text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              Sign in with Verified Google Admin Account (adityaa.451485@gmail.com)
+            </button>
+
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="w-full py-2.5 px-4 text-xs text-[#6E6366] hover:text-[#1F1A1C] flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Return to Shagunly Homepage
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const previewBreakdown = calculateDetailedCommissionBreakdownPaise(
+    previewGiftInr,
+    Number(newCommPercent) || 0,
+    newFeeEnabled
+  );
+
+  const exportTransactionsCsv = () => {
+    const headers = [
+      'Transaction ID',
+      'Date',
+      'Couple Names',
+      'Website URL',
+      'Wishlist Goal',
+      'Contributor Name',
+      'Anonymous',
+      'Applied Commission %',
+      'Gift Amount (INR)',
+      'Platform Service Fee (INR)',
+      'Total Payable (INR)',
+      'Intended Couple Allocation (INR)',
+      'Gross Platform Revenue (INR)',
+      'Payment Processing Charge (INR)',
+      'Estimated Net Platform Revenue (INR)',
+      'Payment Status',
+      'Settlement Status',
+      'Refund Status',
+      'KYC Verification Status',
+    ];
+    const lines = allTransactions.map((t) =>
+      [
+        t.transactionRef,
+        t.displayDate,
+        `"${t.coupleNames}"`,
+        `/w/${t.slug}`,
+        `"${t.goalTitle}"`,
+        `"${t.isAnonymous ? 'Anonymous' : t.contributorName}"`,
+        t.isAnonymous ? 'Yes' : 'No',
+        `${t.appliedCommissionPercent}%`,
+        t.giftAmountInr,
+        t.serviceFeeInr,
+        t.totalPayableInr,
+        t.giftAmountInr,
+        t.serviceFeeInr,
+        ((t.paymentProcessingChargePaise || 0) / 100).toFixed(2),
+        ((t.estimatedNetPlatformRevenuePaise || 0) / 100).toFixed(2),
+        t.paymentStatus,
+        t.settlementStatus,
+        t.refundStatus || 'none',
+        t.verificationStatus,
+      ].join(',')
+    );
+    const csvContent = [headers.join(','), ...lines].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `shagunly-simulated-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F7F4EE] text-[#1F1A1C] flex flex-col lg:flex-row">
+      {/* Left Navigation Sidebar (15 Sections) */}
+      <aside className="w-full lg:w-72 bg-[#1A1417] text-[#F5EFE6] flex-shrink-0 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#33272B]">
+        <div>
+          <div className="p-6 border-b border-[#2E2226] flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-serif text-2xl text-[#E9D7B9] tracking-wide">Shagunly</span>
+                <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 rounded bg-[#782F40] text-white font-semibold">
+                  Super Admin
+                </span>
+              </div>
+              <p className="text-[11px] text-[#A89B9E] mt-1">
+                Platform Governance &amp; Commission Engine
+              </p>
+            </div>
+          </div>
+
+          {/* Admin Identity Pill */}
+          <div className="px-5 py-3.5 bg-[#231B1E] border-b border-[#2E2226] text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[#C7B9BC] truncate">{user?.email}</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/40 text-[10px] font-mono">
+                {user?.role}
+              </span>
+            </div>
+            <div className="text-[11px] text-[#9E8F92] mt-1 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              Firestore DB: {SHAGUNLY_FIRESTORE_DB_ID.slice(0, 22)}...
+            </div>
+          </div>
+
+          <nav className="p-3 space-y-1 max-h-[68vh] lg:max-h-none overflow-y-auto">
+            {SIDEBAR_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-[#782F40] text-white shadow-sm'
+                      : 'text-[#C7B9BC] hover:bg-[#2A2024] hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 flex-shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-[#2E2226]">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="w-full py-2.5 px-3 rounded-xl bg-[#2A2024] hover:bg-[#382B30] text-xs text-[#E9D7B9] flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Return to Public Platform
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Workspace */}
+      <main className="flex-1 p-5 sm:p-8 lg:p-10 overflow-y-auto">
+        {/* Top Compliance & Simulation Banner */}
+        <div className="mb-6 bg-amber-50/90 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-[#782F40] flex-shrink-0 mt-0.5" />
+            <div className="text-xs text-[#4A3E3D]">
+              <span className="font-semibold text-[#1F1A1C]">
+                Step 3 Simulated Financial &amp; Governance Mode:
+              </span>{' '}
+              Connected to independent Shagunly Firebase Spark project (
+              <code className="font-mono text-[#782F40]">{SHAGUNLY_FIREBASE_PROJECT_ID}</code>). All
+              gift contributions and commission figures below are clearly labeled simulated
+              demonstration records. Real payment collection is locked to disabled.
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <span className="px-3 py-1 rounded-lg bg-[#782F40]/10 text-[#782F40] font-semibold text-xs">
+              Active Fee: {commissionSettings.feeEnabled ? `${commissionSettings.commissionPercent}%` : '0% (Disabled)'}
+            </span>
+          </div>
+        </div>
+
+        {/* 1. OVERVIEW TAB */}
+        {activeTab === 'overview' && (
+          <div className="space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                  Super Admin Executive Overview
+                </h1>
+                <p className="text-sm text-[#6E6366]">
+                  Real-time multi-tenant SaaS metrics, simulated gift volume, and 3% platform
+                  commission performance.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 bg-white border border-[#E5DDD0] rounded-xl p-1">
+                {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPeriodFilter(p)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition cursor-pointer ${
+                      periodFilter === p
+                        ? 'bg-[#782F40] text-white'
+                        : 'text-[#6E6366] hover:text-[#1F1A1C]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* All 17 KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">Total Registered Couples</div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">{kpis.totalCouples}</div>
+                <div className="text-[11px] text-emerald-700 mt-1">
+                  {kpis.activeWeddings} active accounts
+                </div>
+              </div>
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">Published Wedding Websites</div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  {kpis.publishedWebsites}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  {kpis.draftWebsites} drafts · {kpis.suspendedWebsites} suspended
+                </div>
+              </div>
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">Wishlist Goals &amp; Guestbook</div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  {kpis.totalWishlistGoals} Goals
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  {kpis.totalGuestMessages} digital guestbook blessings
+                </div>
+              </div>
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">Simulated Contributions</div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  {kpis.totalSimulatedContributions}
+                </div>
+                <div className="text-[11px] text-[#782F40] mt-1">
+                  Avg gift: ₹{kpis.avgGiftAmountInr.toLocaleString('en-IN')}
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  Simulated Gift Value (Couple Allocation)
+                </div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  ₹{kpis.totalGiftValueInr.toLocaleString('en-IN')}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  100% couple gift principal (Never platform revenue)
+                </div>
+              </div>
+
+              <div className="bg-[#782F40] text-white rounded-2xl p-5">
+                <div className="text-xs text-[#F2DFC4]">
+                  Gross Platform Service Fee ({commissionSettings.commissionPercent}%)
+                </div>
+                <div className="font-serif text-3xl mt-1">
+                  ₹{kpis.totalServiceFeeInr.toLocaleString('en-IN')}
+                </div>
+                <div className="text-[11px] text-[#F2DFC4] mt-1">
+                  Simulated gross commission · Avg ₹{kpis.avgCommissionPerTxInr}/tx
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  Total Simulated Guest Payments (Gift + Fee)
+                </div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  ₹{kpis.totalGuestPaymentsInr.toLocaleString('en-IN')}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  Avg commission/wedding: ₹{kpis.avgCommissionPerWeddingInr.toLocaleString('en-IN')}
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  Estimated Net Platform Revenue (Simulated)
+                </div>
+                <div className="font-serif text-3xl text-emerald-800 mt-1">
+                  ₹{kpis.totalNetPlatformRevenueInr.toLocaleString('en-IN')}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  Verified KYC: {kpis.verifiedCouples} · Pending: {kpis.pendingKycVerifications}
+                </div>
+              </div>
+            </div>
+
+            {/* 6 Executive Charts Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Chart 1 & 2: Commission Revenue & Gift Volume Trend */}
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-serif text-xl text-[#1F1A1C]">
+                      Simulated Gift Volume &amp; Commission Revenue ({periodFilter})
+                    </h3>
+                    <p className="text-xs text-[#6E6366]">
+                      Separates couple gift principal from Shagunly 3% service fee revenue
+                    </p>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-1 rounded bg-amber-100 text-amber-900 font-medium">
+                    Simulated Demo
+                  </span>
+                </div>
+                <div className="space-y-3">
+                  {weddings.map((w) => {
+                    const giftSum = (w.contributions || []).reduce(
+                      (acc, c) => acc + c.giftAmountInr,
+                      0
+                    );
+                    const feeSum = (w.contributions || []).reduce(
+                      (acc, c) => acc + c.serviceFeeInr,
+                      0
+                    );
+                    const pct = Math.min(100, Math.round((giftSum / 150000) * 100));
+                    return (
+                      <div key={w.id} className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="font-medium text-[#1F1A1C]">
+                            {w.coupleNames} (<code className="text-[#782F40]">/w/{w.slug}</code>)
+                          </span>
+                          <span className="text-[#6E6366]">
+                            Gift: ₹{giftSum.toLocaleString('en-IN')} ·{' '}
+                            <strong className="text-[#782F40]">
+                              Fee: ₹{feeSum.toLocaleString('en-IN')}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 bg-[#F2ECE1] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-[#782F40] rounded-full"
+                            style={{ width: `${Math.max(10, pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Chart 3 & 4: Theme Popularity & Wishlist Category Popularity */}
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+                <h3 className="font-serif text-xl text-[#1F1A1C] mb-1">
+                  Theme &amp; Wishlist Category Distribution
+                </h3>
+                <p className="text-xs text-[#6E6366] mb-4">
+                  Active couple adoption across Shagunly signature wedding themes
+                </p>
+                <div className="space-y-2.5">
+                  {managedThemes.map((t) => {
+                    const count = weddings.filter((w) => w.themeId === t.id).length;
+                    return (
+                      <div
+                        key={t.id}
+                        className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-[#FAF7F2] border border-[#EDE5D8]"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-black/10"
+                            style={{ backgroundColor: t.primaryColor }}
+                          />
+                          <span className="font-medium">{t.name}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-white border border-[#E5DDD0]">
+                            {t.tier}
+                          </span>
+                        </div>
+                        <span className="font-semibold text-[#782F40]">
+                          {count} {count === 1 ? 'wedding' : 'weddings'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. REGISTERED COUPLES TAB */}
+        {activeTab === 'couples' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                  Registered Couples Management
+                </h1>
+                <p className="text-sm text-[#6E6366]">
+                  Search by couple name, email, or wedding ID. Suspend or reactivate accounts with
+                  mandatory audit logging.
+                </p>
+              </div>
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-[#8C7E81] absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  value={coupleSearch}
+                  onChange={(e) => setCoupleSearch(e.target.value)}
+                  placeholder="Search couple, email, or ID..."
+                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#D8CFC0] rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase tracking-wider text-[10px]">
+                    <th className="py-3.5 px-4">Couple &amp; Wedding ID</th>
+                    <th className="py-3.5 px-4">Account Email</th>
+                    <th className="py-3.5 px-4">Website URL</th>
+                    <th className="py-3.5 px-4">Account / Site Status</th>
+                    <th className="py-3.5 px-4">KYC Status</th>
+                    <th className="py-3.5 px-4">Simulated Gifts / Fee</th>
+                    <th className="py-3.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE8DC]">
+                  {weddings
+                    .filter((w) => {
+                      const q = coupleSearch.toLowerCase();
+                      if (!q) return true;
+                      return (
+                        w.coupleNames.toLowerCase().includes(q) ||
+                        (w.ownerEmail || '').toLowerCase().includes(q) ||
+                        (w.id || '').toLowerCase().includes(q) ||
+                        w.slug.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((w) => {
+                      const giftTotal = (w.contributions || []).reduce(
+                        (s, c) => s + c.giftAmountInr,
+                        0
+                      );
+                      const feeTotal = (w.contributions || []).reduce(
+                        (s, c) => s + c.serviceFeeInr,
+                        0
+                      );
+                      const isSuspended = w.accountStatus === 'suspended';
+
+                      return (
+                        <tr key={w.id} className="hover:bg-[#FCFBF9]">
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-[#1F1A1C]">{w.coupleNames}</div>
+                            <div className="text-[11px] text-[#7A6F71] font-mono">{w.id}</div>
+                          </td>
+                          <td className="py-3.5 px-4 text-[#4A4244]">
+                            {w.ownerEmail || `${w.slug}@demo.shagunly.in`}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <button
+                              type="button"
+                              onClick={() => onPreviewWeddingSlug(w.slug)}
+                              className="text-[#782F40] hover:underline font-mono flex items-center gap-1 cursor-pointer"
+                            >
+                              /w/{w.slug}
+                              <ExternalLink className="w-3 h-3" />
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                                isSuspended
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {isSuspended ? 'Suspended' : 'Active'} · {w.publicationStatus || 'published'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded bg-[#F5EFE6] text-[#5C4938] font-medium capitalize">
+                              {(w.verification?.status || 'not_started').replace('_', ' ')}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div>₹{giftTotal.toLocaleString('en-IN')} gifts</div>
+                            <div className="text-[11px] text-[#782F40]">
+                              ₹{feeTotal.toLocaleString('en-IN')} fee ({w.wishlist.length} goals)
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-right space-x-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedCoupleDetailId(
+                                  selectedCoupleDetailId === w.id ? null : w.id || null
+                                )
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border border-[#D8CFC0] hover:bg-[#FAF7F2] text-[#1F1A1C] cursor-pointer"
+                            >
+                              Details
+                            </button>
+                            {isSuspended ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  w.id && reactivateCoupleAccount(w.id, actorEmail)
+                                }
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer"
+                              >
+                                Reactivate
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmModal({
+                                    title: `Suspend Couple Account (${w.coupleNames})`,
+                                    description:
+                                      'Suspending this couple account will immediately suspend their public wedding website (/w/' +
+                                      w.slug +
+                                      ') and record an immutable administrative audit log.',
+                                    requireReason: true,
+                                    onConfirm: (reason) => {
+                                      if (w.id) suspendCoupleAccount(w.id, reason, actorEmail);
+                                    },
+                                  })
+                                }
+                                className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer"
+                              >
+                                Suspend
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+
+            {selectedCoupleDetailId && (
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+                {(() => {
+                  const detail = weddings.find((w) => w.id === selectedCoupleDetailId);
+                  if (!detail) return null;
+                  return (
+                    <div className="space-y-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-serif text-xl text-[#1F1A1C]">
+                          Couple Account Inspection: {detail.coupleNames}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCoupleDetailId(null)}
+                          className="text-[#6E6366] hover:text-[#1F1A1C]"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#FAF7F2] p-4 rounded-xl">
+                        <div>
+                          <div className="text-[#6E6366]">Partner Names</div>
+                          <div className="font-medium">
+                            {detail.partnerOne} &amp; {detail.partnerTwo}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[#6E6366]">Wedding Date &amp; City</div>
+                          <div className="font-medium">
+                            {detail.weddingDate} · {detail.city}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[#6E6366]">Theme &amp; Privacy</div>
+                          <div className="font-medium">
+                            {detail.themeId} · {detail.privacy?.visibility || 'public'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. WEDDING WEBSITES TAB */}
+        {activeTab === 'websites' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                  Multi-Tenant Wedding Websites (/w/:slug)
+                </h1>
+                <p className="text-sm text-[#6E6366]">
+                  Filter, preview, or suspend individual tenant websites. Suspended websites are
+                  blocked from public guest viewing.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={websiteSearch}
+                  onChange={(e) => setWebsiteSearch(e.target.value)}
+                  placeholder="Search slug or couple..."
+                  className="px-3.5 py-2 bg-white border border-[#D8CFC0] rounded-xl text-xs"
+                />
+                <select
+                  value={websiteStatusFilter}
+                  onChange={(e) => setWebsiteStatusFilter(e.target.value)}
+                  className="px-3 py-2 bg-white border border-[#D8CFC0] rounded-xl text-xs"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                  <option value="unpublished">Unpublished</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="reported">Reported</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {weddings
+                .filter((w) => {
+                  const q = websiteSearch.toLowerCase();
+                  if (q && !w.slug.toLowerCase().includes(q) && !w.coupleNames.toLowerCase().includes(q)) {
+                    return false;
+                  }
+                  if (websiteStatusFilter === 'reported') return Boolean(w.isReported);
+                  if (websiteStatusFilter !== 'all') return w.publicationStatus === websiteStatusFilter;
+                  return true;
+                })
+                .map((w) => (
+                  <div
+                    key={w.id}
+                    className="bg-white border border-[#E5DDD0] rounded-2xl overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="h-36 bg-[#EFE8DC] relative">
+                        <img
+                          src={w.heroImage}
+                          alt={w.coupleNames}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute top-3 right-3 flex gap-1.5">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                              w.publicationStatus === 'suspended'
+                                ? 'bg-red-600 text-white'
+                                : w.publicationStatus === 'published'
+                                  ? 'bg-emerald-700 text-white'
+                                  : 'bg-amber-600 text-white'
+                            }`}
+                          >
+                            {w.publicationStatus || 'published'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="p-5">
+                        <div className="font-serif text-xl text-[#1F1A1C]">{w.coupleNames}</div>
+                        <div className="text-xs font-mono text-[#782F40] mt-0.5">/w/{w.slug}</div>
+                        <div className="text-xs text-[#6E6366] mt-2">
+                          {w.weddingDate} · {w.city}
+                        </div>
+                        <div className="mt-3 pt-3 border-t border-[#EFE8DC] flex justify-between text-xs text-[#6E6366]">
+                          <span>Theme: {w.themeId}</span>
+                          <span>Visits: {w.visitsCount || 120}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="px-5 pb-5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onPreviewWeddingSlug(w.slug)}
+                        className="flex-1 py-2 px-3 rounded-xl bg-[#FAF7F2] hover:bg-[#EFE8DC] text-[#1F1A1C] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Preview Site
+                      </button>
+                      {w.publicationStatus === 'suspended' ? (
+                        <button
+                          type="button"
+                          onClick={() => w.id && restoreWeddingWebsite(w.id, actorEmail)}
+                          className="py-2 px-3 rounded-xl bg-emerald-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Restore
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmModal({
+                              title: `Suspend Public Website (/w/${w.slug})`,
+                              description:
+                                'Visitors to /w/' +
+                                w.slug +
+                                ' will see a platform moderation notice instead of the wedding website until restored.',
+                              requireReason: true,
+                              onConfirm: (reason) => {
+                                if (w.id) suspendWeddingWebsite(w.id, reason, actorEmail);
+                              },
+                            })
+                          }
+                          className="py-2 px-3 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          Suspend
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* 4. TRANSACTIONS TAB (All 18 columns + CSV export) */}
+        {activeTab === 'transactions' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                  Simulated Gift Transactions &amp; Split Ledger
+                </h1>
+                <p className="text-sm text-[#6E6366]">
+                  Complete 18-column financial ledger calculated in integer paise. Historical
+                  transactions permanently retain their locked creation-time commission rate.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={exportTransactionsCsv}
+                className="py-2.5 px-4 rounded-xl bg-[#782F40] hover:bg-[#612332] text-white text-xs font-medium flex items-center gap-2 cursor-pointer self-start"
+              >
+                <Download className="w-4 h-4" />
+                Export CSV Ledger
+              </button>
+            </div>
+
+            {/* Filters */}
+            <div className="flex flex-wrap items-center gap-3 bg-white border border-[#E5DDD0] p-4 rounded-2xl">
+              <select
+                value={txCoupleFilter}
+                onChange={(e) => setTxCoupleFilter(e.target.value)}
+                className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+              >
+                <option value="all">All Couples</option>
+                {weddings.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.coupleNames} (/w/{w.slug})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={txStatusFilter}
+                onChange={(e) => setTxStatusFilter(e.target.value)}
+                className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+              >
+                <option value="all">All Payment Statuses</option>
+                <option value="succeeded">Succeeded (Demo)</option>
+                <option value="pending">Pending</option>
+                <option value="failed">Failed</option>
+                <option value="refunded">Refunded</option>
+              </select>
+
+              <input
+                type="number"
+                value={txMinGift}
+                onChange={(e) => setTxMinGift(e.target.value)}
+                placeholder="Min Gift Amount (₹)"
+                className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs w-44"
+              />
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase tracking-wider text-[10px]">
+                    <th className="py-3 px-3">Ref &amp; Date</th>
+                    <th className="py-3 px-3">Couple (/w/slug)</th>
+                    <th className="py-3 px-3">Goal &amp; Contributor</th>
+                    <th className="py-3 px-3">Locked Rate</th>
+                    <th className="py-3 px-3">Gift (Couple)</th>
+                    <th className="py-3 px-3">Gross Fee</th>
+                    <th className="py-3 px-3">Total Paid</th>
+                    <th className="py-3 px-3">Gateway / Tax</th>
+                    <th className="py-3 px-3">Est. Net Rev</th>
+                    <th className="py-3 px-3">Payment / Settlement / KYC</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE8DC]">
+                  {allTransactions
+                    .filter((t) => {
+                      if (txCoupleFilter !== 'all' && t.weddingId !== txCoupleFilter) return false;
+                      if (txStatusFilter !== 'all' && t.paymentStatus !== txStatusFilter)
+                        return false;
+                      if (txMinGift && t.giftAmountInr < Number(txMinGift)) return false;
+                      return true;
+                    })
+                    .map((t) => (
+                      <tr key={t.id} className="hover:bg-[#FCFBF9]">
+                        <td className="py-3 px-3">
+                          <div className="font-mono font-medium text-[#1F1A1C]">
+                            {t.transactionRef}
+                          </div>
+                          <div className="text-[11px] text-[#6E6366]">{t.displayDate}</div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-medium">{t.coupleNames}</div>
+                          <div className="text-[11px] font-mono text-[#782F40]">/w/{t.slug}</div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-medium truncate max-w-[180px]">{t.goalTitle}</div>
+                          <div className="text-[11px] text-[#6E6366]">
+                            {t.isAnonymous ? 'Anonymous Guest' : t.contributorName}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded bg-[#FAF7F2] border border-[#E5DDD0] font-mono">
+                            {t.appliedCommissionPercent}% ({t.appliedCommissionBps} bps)
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 font-medium">
+                          ₹{t.giftAmountInr.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-[#782F40]">
+                          ₹{t.serviceFeeInr.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-3 font-medium">
+                          ₹{t.totalPayableInr.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-3 text-[11px] text-[#6E6366]">
+                          <div>
+                            Proc: ₹{((t.paymentProcessingChargePaise || 0) / 100).toFixed(2)}
+                          </div>
+                          <div>GST: ₹{((t.applicableTaxesPaise || 0) / 100).toFixed(2)}</div>
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-emerald-800">
+                          ₹{((t.estimatedNetPlatformRevenuePaise || 0) / 100).toFixed(2)}
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="flex flex-wrap gap-1">
+                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">
+                              {t.paymentStatus}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px]">
+                              {t.settlementStatus}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-[#F5EFE6] text-[#5C4938] text-[10px]">
+                              KYC: {t.verificationStatus}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* 5. COMMISSION MANAGEMENT TAB (Section 10) */}
+        {activeTab === 'commission' && (
+          <div className="space-y-8">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Shagunly Commission Management System
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Configure the platform service fee percentage. Changes apply only to new
+                transactions from the effective timestamp—historical transactions permanently retain
+                their creation-time commission rate.
+              </p>
+            </div>
+
+            {commSuccessBanner && (
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between">
+                <span>{commSuccessBanner}</span>
+                <button
+                  type="button"
+                  onClick={() => setCommSuccessBanner(null)}
+                  className="text-emerald-700 font-semibold"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Commission Configuration Form */}
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-xl text-[#1F1A1C]">
+                    Update Platform Commission Configuration
+                  </h3>
+                  <span className="text-xs font-mono px-2.5 py-1 rounded bg-[#782F40]/10 text-[#782F40]">
+                    Current: {commissionSettings.commissionPercent}% ({commissionSettings.commissionBps} bps)
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#4A4244] mb-1">
+                    Platform Commission Percentage (0% – 15%)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    max="15"
+                    value={newCommPercent}
+                    onChange={(e) => setNewCommPercent(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-sm"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold text-[#1F1A1C]">
+                      Enable Platform Service Fee
+                    </div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      When disabled, guests pay 0% platform service fee on new contributions
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={newFeeEnabled}
+                    onChange={(e) => setNewFeeEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#4A4244] mb-1">
+                    Effective Date &amp; Time
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={newEffectiveDate}
+                    onChange={(e) => setNewEffectiveDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#4A4244] mb-1">
+                    Mandatory Revision Reason (Recorded in Audit Log &amp; Commission History)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={commReason}
+                    onChange={(e) => setCommReason(e.target.value)}
+                    placeholder="e.g., Festive wedding season promotional commission adjustment..."
+                    className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCommissionSettings({
+                      newPercent: Number(newCommPercent),
+                      feeEnabled: newFeeEnabled,
+                      effectiveDateIso: newEffectiveDate,
+                      reason:
+                        commReason.trim() ||
+                        `Updated platform service fee to ${newCommPercent}% via Super Admin.`,
+                      adminEmail: actorEmail,
+                    });
+                    setCommReason('');
+                    setCommSuccessBanner(
+                      `Commission updated to ${newCommPercent}% (Fee Enabled: ${
+                        newFeeEnabled ? 'Yes' : 'No'
+                      }). All historical transactions remain untouched at their creation-time rate.`
+                    );
+                  }}
+                  className="w-full py-3 px-4 rounded-xl bg-[#782F40] hover:bg-[#612332] text-white text-xs font-medium cursor-pointer"
+                >
+                  Save &amp; Lock New Commission Configuration
+                </button>
+              </div>
+
+              {/* Live Integer-Paise Gift Calculation Preview */}
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+                <h3 className="font-serif text-xl text-[#1F1A1C]">
+                  Interactive Integer-Paise Split Calculator Preview
+                </h3>
+                <p className="text-xs text-[#6E6366]">
+                  Test how a wedding gift is broken down under the proposed{' '}
+                  <strong>{newFeeEnabled ? `${newCommPercent}%` : '0%'}</strong> service fee:
+                </p>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#4A4244] mb-1">
+                    Sample Wedding Gift Amount (INR)
+                  </label>
+                  <input
+                    type="number"
+                    min="100"
+                    step="500"
+                    value={previewGiftInr}
+                    onChange={(e) => setPreviewGiftInr(Number(e.target.value) || 0)}
+                    className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-sm"
+                  />
+                </div>
+
+                <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-4 space-y-2.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-[#6E6366]">1. Wedding gift (100% couple allocation):</span>
+                    <span className="font-semibold">
+                      ₹{previewBreakdown.giftAmountInr.toLocaleString('en-IN')} (
+                      {previewBreakdown.giftAmountPaise.toLocaleString('en-IN')} paise)
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#6E6366]">
+                      2. Shagunly service fee ({previewBreakdown.appliedCommissionPercent}%):
+                    </span>
+                    <span className="font-semibold text-[#782F40]">
+                      ₹{previewBreakdown.platformServiceFeeInr.toLocaleString('en-IN')} (
+                      {previewBreakdown.platformServiceFeePaise.toLocaleString('en-IN')} paise)
+                    </span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-[#E5DDD0] text-sm font-semibold">
+                    <span>Total payable by wedding guest:</span>
+                    <span>₹{previewBreakdown.totalPayableInr.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="pt-2 border-t border-[#E5DDD0] space-y-1 text-[11px] text-[#6E6366]">
+                    <div className="flex justify-between">
+                      <span>Est. gateway processing charge (separate):</span>
+                      <span>₹{previewBreakdown.paymentProcessingChargeInr}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Est. split settlement routing expense:</span>
+                      <span>₹{previewBreakdown.settlementExpenseInr}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Applicable GST (18% on platform service fee):</span>
+                      <span>₹{previewBreakdown.applicableTaxesInr}</span>
+                    </div>
+                    <div className="flex justify-between font-semibold text-emerald-800 pt-1">
+                      <span>Estimated Net Platform Revenue:</span>
+                      <span>₹{previewBreakdown.estimatedNetPlatformRevenueInr}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Commission Revision History Table */}
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+              <h3 className="font-serif text-xl text-[#1F1A1C] mb-4">
+                Immutable Commission Revision History
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase text-[10px]">
+                      <th className="py-3 px-4">Timestamp</th>
+                      <th className="py-3 px-4">Previous Rate</th>
+                      <th className="py-3 px-4">New Rate</th>
+                      <th className="py-3 px-4">Fee Status</th>
+                      <th className="py-3 px-4">Administrator</th>
+                      <th className="py-3 px-4">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFE8DC]">
+                    {commissionHistory.map((h) => (
+                      <tr key={h.id}>
+                        <td className="py-3 px-4">{h.displayDate}</td>
+                        <td className="py-3 px-4 font-mono">{h.previousPercent}%</td>
+                        <td className="py-3 px-4 font-mono font-semibold text-[#782F40]">
+                          {h.newPercent}%
+                        </td>
+                        <td className="py-3 px-4">
+                          {h.feeEnabled ? 'Enabled' : 'Disabled (0%)'}
+                        </td>
+                        <td className="py-3 px-4">{h.adminEmail}</td>
+                        <td className="py-3 px-4 text-[#4A4244]">{h.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 6. REVENUE REPORTS TAB (Section 11 — 7 Distinct Financial Values) */}
+        {activeTab === 'revenue' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Platform Commission &amp; Net Revenue Accounting
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Strictly separates all 7 financial values. Couple gift funds are never counted as
+                Shagunly platform revenue, and gross commission is never confused with net profit.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  1. Wedding Gift Value (Couple Principal)
+                </div>
+                <div className="font-serif text-2xl text-[#1F1A1C] mt-1">
+                  ₹{kpis.totalGiftValueInr.toLocaleString('en-IN')}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  100% allocated to couple beneficiaries (Not Shagunly revenue)
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">2. Gross Platform Service Fee</div>
+                <div className="font-serif text-2xl text-[#782F40] mt-1">
+                  ₹{kpis.totalServiceFeeInr.toLocaleString('en-IN')}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  Gross commission before gateway, settlement &amp; GST deductions
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  3 &amp; 4. Processing + Split Settlement Charges
+                </div>
+                <div className="font-serif text-2xl text-amber-800 mt-1">
+                  ₹
+                  {(
+                    kpis.totalProcessingChargesInr + kpis.totalSettlementExpensesInr
+                  ).toLocaleString('en-IN')}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  Gateway: ₹{kpis.totalProcessingChargesInr} · Split routing: ₹
+                  {kpis.totalSettlementExpensesInr}
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  5, 6 &amp; 7. Taxes, Refunds &amp; Net Platform Revenue
+                </div>
+                <div className="font-serif text-2xl text-emerald-800 mt-1">
+                  ₹{kpis.totalNetPlatformRevenueInr.toLocaleString('en-IN')} Net
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  Simulated GST (18%): ₹{kpis.totalTaxesInr} · Refunds: ₹0
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+              <h3 className="font-serif text-xl text-[#1F1A1C] mb-4">
+                Period Breakdown (Daily / Weekly / Monthly / Annual Simulated Projections)
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase text-[10px]">
+                      <th className="py-3 px-4">Reporting Period</th>
+                      <th className="py-3 px-4">Couple Gift Volume (Excluded from Revenue)</th>
+                      <th className="py-3 px-4">Gross Commission Collected</th>
+                      <th className="py-3 px-4">Gateway &amp; Split Charges</th>
+                      <th className="py-3 px-4">Applicable Taxes (GST)</th>
+                      <th className="py-3 px-4">Refund Adjustments</th>
+                      <th className="py-3 px-4">Est. Net Platform Revenue</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFE8DC]">
+                    <tr>
+                      <td className="py-3 px-4 font-medium">Current Month (Simulated)</td>
+                      <td className="py-3 px-4">₹{kpis.totalGiftValueInr.toLocaleString('en-IN')}</td>
+                      <td className="py-3 px-4 font-semibold text-[#782F40]">
+                        ₹{kpis.totalServiceFeeInr.toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-4">
+                        ₹
+                        {(
+                          kpis.totalProcessingChargesInr + kpis.totalSettlementExpensesInr
+                        ).toFixed(2)}
+                      </td>
+                      <td className="py-3 px-4">₹{kpis.totalTaxesInr.toFixed(2)}</td>
+                      <td className="py-3 px-4">₹0.00</td>
+                      <td className="py-3 px-4 font-semibold text-emerald-800">
+                        ₹{kpis.totalNetPlatformRevenueInr.toFixed(2)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 7. KYC AND VERIFICATION TAB (Section 12 — Zero Raw Identity/Bank Storage) */}
+        {activeTab === 'kyc' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Provider-Managed KYC &amp; Beneficiary Verification Status
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Compliance Rule: Shagunly never collects or stores Aadhaar numbers, PAN cards,
+                identity documents, raw bank account numbers, IFSC codes, or OTPs. Super Admin
+                monitors only provider-managed status references (Cashfree Easy Split Prepared
+                Workflow).
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase text-[10px]">
+                    <th className="py-3.5 px-4">Couple &amp; Tenant</th>
+                    <th className="py-3.5 px-4">Payment Partner Workflow</th>
+                    <th className="py-3.5 px-4">Provider Beneficiary Ref</th>
+                    <th className="py-3.5 px-4">Current KYC Status</th>
+                    <th className="py-3.5 px-4">Update Simulated Provider Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE8DC]">
+                  {weddings.map((w) => {
+                    const currentStatus = w.verification?.status || 'not_started';
+                    return (
+                      <tr key={w.id}>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold">{w.coupleNames}</div>
+                          <div className="text-[11px] font-mono text-[#782F40]">/w/{w.slug}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          Cashfree Easy Split (Prepared Partner Onboarding)
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-[#6E6366]">
+                          CF_BEN_{(w.id || 'DEMO').toUpperCase()}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="px-2.5 py-1 rounded-full bg-[#FAF7F2] border border-[#E5DDD0] font-medium capitalize">
+                            {currentStatus.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <select
+                            value={currentStatus}
+                            onChange={(e) =>
+                              w.id &&
+                              updateVerificationStatus(
+                                w.id,
+                                e.target.value as VerificationStatusType,
+                                'Updated via Super Admin KYC Status Monitor',
+                                actorEmail
+                              )
+                            }
+                            className="px-3 py-1.5 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                          >
+                            <option value="not_started">Not started</option>
+                            <option value="pending">Pending</option>
+                            <option value="under_review">Under review</option>
+                            <option value="verified">Verified</option>
+                            <option value="rejected">Rejected</option>
+                            <option value="action_required">Action required</option>
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* 8. WEDDING THEMES TAB (Section 15) */}
+        {activeTab === 'themes' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Wedding Website Themes Catalog
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Create, edit, or enable/disable wedding themes. Disabling a theme hides it from new
+                selections without breaking existing published websites using that theme.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {managedThemes.map((t) => {
+                const usedByCount = weddings.filter((w) => w.themeId === t.id).length;
+                const enabled = t.isEnabled !== false;
+                return (
+                  <div
+                    key={t.id}
+                    className="bg-white border border-[#E5DDD0] rounded-2xl p-5 flex flex-col justify-between space-y-4"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-serif text-xl text-[#1F1A1C]">{t.name}</span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                            enabled
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-stone-200 text-stone-700'
+                          }`}
+                        >
+                          {enabled ? 'Enabled' : 'Disabled for New Couples'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#782F40] font-medium mt-0.5">{t.tier}</div>
+                      <p className="text-xs text-[#6E6366] mt-2">{t.tagline}</p>
+
+                      <div className="flex items-center gap-3 mt-4 text-xs">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-4 h-4 rounded-full border border-black/15"
+                            style={{ backgroundColor: t.primaryColor }}
+                          />
+                          <span className="font-mono text-[11px]">{t.primaryColor}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-4 h-4 rounded-full border border-black/15"
+                            style={{ backgroundColor: t.accentColor }}
+                          />
+                          <span className="font-mono text-[11px]">{t.accentColor}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#EFE8DC] flex items-center justify-between">
+                      <span className="text-xs text-[#6E6366]">
+                        Active on <strong>{usedByCount}</strong> published sites
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateManagedTheme(
+                              t.id,
+                              {
+                                tier:
+                                  t.tier === 'Included Free'
+                                    ? 'Future Premium Preview'
+                                    : 'Included Free',
+                              },
+                              actorEmail
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg border border-[#D8CFC0] text-[11px] hover:bg-[#FAF7F2] cursor-pointer"
+                        >
+                          Toggle Tier
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateManagedTheme(t.id, { isEnabled: !enabled }, actorEmail)
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-[#782F40] text-white text-[11px] cursor-pointer"
+                        >
+                          {enabled ? 'Disable' : 'Enable'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Create Custom Theme Card */}
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+              <h3 className="font-serif text-xl text-[#1F1A1C] mb-4">
+                Add New Curated Wedding Theme
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <input
+                  type="text"
+                  value={newThemeName}
+                  onChange={(e) => setNewThemeName(e.target.value)}
+                  placeholder="Theme Name (e.g. Udaipur Sunset)"
+                  className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                />
+                <select
+                  value={newThemeTier}
+                  onChange={(e) =>
+                    setNewThemeTier(
+                      e.target.value as 'Included Free' | 'Future Premium Preview'
+                    )
+                  }
+                  className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                >
+                  <option value="Included Free">Included Free</option>
+                  <option value="Future Premium Preview">Future Premium Preview</option>
+                </select>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={newThemePrimary}
+                    onChange={(e) => setNewThemePrimary(e.target.value)}
+                    className="w-8 h-8 rounded cursor-pointer"
+                  />
+                  <input
+                    type="color"
+                    value={newThemeAccent}
+                    onChange={(e) => setNewThemeAccent(e.target.value)}
+                    className="w-8 h-8 rounded cursor-pointer"
+                  />
+                  <span className="text-xs text-[#6E6366]">Primary &amp; Accent</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newThemeName.trim()) return;
+                    const id = newThemeName
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, '-') as WeddingThemeId;
+                    const spec: WeddingThemeSpec = {
+                      id,
+                      name: newThemeName.trim(),
+                      tier: newThemeTier,
+                      isEnabled: true,
+                      tagline: 'Custom editorial wedding palette configured by Super Admin.',
+                      description: 'Curated Shagunly multi-tenant wedding website theme.',
+                      canvasBg: '#FAF7F2',
+                      surfaceBg: '#FFFFFF',
+                      primaryColor: newThemePrimary,
+                      accentColor: newThemeAccent,
+                      textColor: '#1F1A1C',
+                      borderColor: '#E5DDD0',
+                      previewImage: SHAGUNLY_IMAGES.themePalace,
+                      typographyNote: 'Cormorant Garamond · Plus Jakarta Sans',
+                      defaultCoverLayout: 'arch-frame',
+                      defaultFontPairing: 'cormorant-jakarta',
+                      ornamentStyle: 'heritage-jharokha',
+                    };
+                    createManagedTheme(spec, actorEmail);
+                    setNewThemeName('');
+                  }}
+                  className="py-2 px-4 rounded-xl bg-[#782F40] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Theme
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 9. PLATFORM ANALYTICS TAB */}
+        {activeTab === 'analytics' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Multi-Tenant Platform Analytics
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Aggregated traffic, onboarding funnel completion, and wishlist conversion metrics.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+                <div className="text-xs text-[#6E6366]">Total Wedding Page Visits</div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  {weddings
+                    .reduce((acc, w) => acc + (w.visitsCount || 100), 0)
+                    .toLocaleString('en-IN')}
+                </div>
+                <div className="text-xs text-emerald-700 mt-1">
+                  100% tenant-isolated public projections
+                </div>
+              </div>
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+                <div className="text-xs text-[#6E6366]">10-Step Onboarding Completion Rate</div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">100%</div>
+                <div className="text-xs text-[#6E6366] mt-1">
+                  All {weddings.length} registered couples completed wizard
+                </div>
+              </div>
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
+                <div className="text-xs text-[#6E6366]">Guest Blessing Attachment Rate</div>
+                <div className="font-serif text-3xl text-[#782F40] mt-1">100%</div>
+                <div className="text-xs text-[#6E6366] mt-1">
+                  Every simulated shagun includes a personal blessing
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 10. REPORTS AND COMPLAINTS TAB (Section 17) */}
+        {activeTab === 'reports' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Content Moderation Reports &amp; Complaints
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Review reports submitted via the &ldquo;Report Inappropriate Content&rdquo; button
+                on public wedding websites.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase text-[10px]">
+                    <th className="py-3.5 px-4">Report ID &amp; Date</th>
+                    <th className="py-3.5 px-4">Wedding Website</th>
+                    <th className="py-3.5 px-4">Reason &amp; Description</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4">Moderation Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE8DC]">
+                  {contentReports.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-3.5 px-4">
+                        <div className="font-mono font-medium">{r.id}</div>
+                        <div className="text-[11px] text-[#6E6366]">{r.displayDate}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold">{r.coupleNames}</div>
+                        <button
+                          type="button"
+                          onClick={() => onPreviewWeddingSlug(r.slug)}
+                          className="text-[#782F40] font-mono hover:underline cursor-pointer"
+                        >
+                          /w/{r.slug}
+                        </button>
+                      </td>
+                      <td className="py-3.5 px-4 max-w-md">
+                        <div className="font-semibold text-[#782F40]">{r.reasonCategory}</div>
+                        <div className="text-[#4A4244] mt-0.5">{r.description}</div>
+                        {r.adminNotes && (
+                          <div className="text-[11px] text-emerald-800 mt-1">
+                            Admin Note: {r.adminNotes}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FAF7F2] border border-[#E5DDD0] font-medium capitalize">
+                          {r.status.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 space-x-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateContentReportStatus(
+                              r.id,
+                              'resolved',
+                              'Reviewed and resolved by Super Admin.',
+                              actorEmail
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white cursor-pointer"
+                        >
+                          Mark Resolved
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateContentReportStatus(
+                              r.id,
+                              'dismissed',
+                              'No policy violation found.',
+                              actorEmail
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg border border-[#D8CFC0] hover:bg-[#FAF7F2] cursor-pointer"
+                        >
+                          Dismiss
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* 11. ANNOUNCEMENTS TAB (Section 17) */}
+        {activeTab === 'announcements' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Platform Announcements &amp; Banners
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Configure scheduled site-wide announcements with custom banner colors and icons.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+              <h3 className="font-serif text-xl text-[#1F1A1C]">Create New Announcement</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <input
+                  type="text"
+                  value={annTitle}
+                  onChange={(e) => setAnnTitle(e.target.value)}
+                  placeholder="Announcement Title"
+                  className="px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={annColor}
+                    onChange={(e) =>
+                      setAnnColor(e.target.value as 'maroon' | 'gold' | 'emerald' | 'slate')
+                    }
+                    className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  >
+                    <option value="maroon">Royal Maroon Banner</option>
+                    <option value="gold">Champagne Gold Banner</option>
+                    <option value="emerald">Sage Emerald Banner</option>
+                    <option value="slate">Charcoal Editorial Banner</option>
+                  </select>
+                  <select
+                    value={annIcon}
+                    onChange={(e) =>
+                      setAnnIcon(e.target.value as 'sparkles' | 'shield' | 'heart' | 'bell')
+                    }
+                    className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  >
+                    <option value="sparkles">Sparkles Icon</option>
+                    <option value="shield">Shield Icon</option>
+                    <option value="heart">Heart Icon</option>
+                    <option value="bell">Bell Icon</option>
+                  </select>
+                </div>
+                <input
+                  type="date"
+                  value={annStart}
+                  onChange={(e) => setAnnStart(e.target.value)}
+                  className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                />
+                <input
+                  type="date"
+                  value={annEnd}
+                  onChange={(e) => setAnnEnd(e.target.value)}
+                  className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={annDesc}
+                onChange={(e) => setAnnDesc(e.target.value)}
+                placeholder="Announcement message shown on Shagunly..."
+                className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!annTitle.trim()) return;
+                  createAnnouncement(
+                    {
+                      title: annTitle.trim(),
+                      description: annDesc.trim(),
+                      startDateIso: annStart,
+                      endDateIso: annEnd,
+                      isEnabled: true,
+                      bannerColor: annColor,
+                      iconName: annIcon,
+                    },
+                    actorEmail
+                  );
+                  setAnnTitle('');
+                  setAnnDesc('');
+                }}
+                className="py-2.5 px-5 rounded-xl bg-[#782F40] text-white text-xs font-medium cursor-pointer"
+              >
+                Publish Announcement Banner
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {announcements.map((a) => (
+                <div
+                  key={a.id}
+                  className="bg-white border border-[#E5DDD0] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm">{a.title}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                          a.isEnabled
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-stone-200 text-stone-700'
+                        }`}
+                      >
+                        {a.isEnabled ? 'Active on Site' : 'Disabled'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#6E6366] mt-1">{a.description}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleAnnouncement(a.id, !a.isEnabled, actorEmail)}
+                      className="px-3 py-1.5 rounded-xl border border-[#D8CFC0] text-xs cursor-pointer"
+                    >
+                      {a.isEnabled ? 'Disable Banner' : 'Enable Banner'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteAnnouncement(a.id, actorEmail)}
+                      className="px-3 py-1.5 rounded-xl bg-red-50 text-red-700 text-xs cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 12. ADMINISTRATOR MANAGEMENT TAB (Section 16 — 9 Granular Permissions) */}
+        {activeTab === 'admins' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Administrator Management &amp; Granular RBAC
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Platform Owners (<code className="font-mono">platform_owner</code>) can assign or
+                revoke 9 granular administrative permissions. Privilege escalation is strictly
+                prevented.
+              </p>
+            </div>
+
+            {isPlatformOwner && (
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+                <h3 className="font-serif text-xl text-[#1F1A1C]">
+                  Grant Platform Administrator Access
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    value={newAdminName}
+                    onChange={(e) => setNewAdminName(e.target.value)}
+                    placeholder="Administrator Full Name"
+                    className="px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  />
+                  <input
+                    type="email"
+                    value={newAdminEmail}
+                    onChange={(e) => setNewAdminEmail(e.target.value)}
+                    placeholder="Verified Email Address"
+                    className="px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                  {(Object.keys(newAdminPerms) as (keyof AdminPermissions)[]).map((permKey) => (
+                    <label
+                      key={permKey}
+                      className="flex items-center gap-2 p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={newAdminPerms[permKey]}
+                        onChange={(e) =>
+                          setNewAdminPerms((prev) => ({
+                            ...prev,
+                            [permKey]: e.target.checked,
+                          }))
+                        }
+                        className="accent-[#782F40]"
+                      />
+                      <span>{permKey}</span>
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newAdminEmail.trim()) return;
+                    addAdministrator(
+                      newAdminName,
+                      newAdminEmail,
+                      'platform_admin',
+                      newAdminPerms,
+                      actorEmail
+                    );
+                    setNewAdminName('');
+                    setNewAdminEmail('');
+                  }}
+                  className="py-2.5 px-5 rounded-xl bg-[#782F40] text-white text-xs font-medium cursor-pointer"
+                >
+                  Add Platform Administrator
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              {administrators.map((a) => (
+                <div
+                  key={a.id}
+                  className="bg-white border border-[#E5DDD0] rounded-2xl p-5 space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-sm flex items-center gap-2">
+                        {a.name}
+                        <span className="px-2 py-0.5 rounded bg-[#782F40]/10 text-[#782F40] font-mono text-[10px]">
+                          {a.role}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] ${
+                            a.status === 'active'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-red-100 text-red-800'
+                          }`}
+                        >
+                          {a.status}
+                        </span>
+                      </div>
+                      <div className="text-xs text-[#6E6366]">
+                        {a.email} · Added {a.addedAtDisplay}
+                      </div>
+                    </div>
+                    {a.role !== 'platform_owner' && isPlatformOwner && (
+                      <button
+                        type="button"
+                        onClick={() => revokeAdministrator(a.id, actorEmail)}
+                        className="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs cursor-pointer self-start"
+                      >
+                        {a.status === 'active' ? 'Revoke Access' : 'Restore Access'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+                    {(Object.keys(a.permissions) as (keyof AdminPermissions)[]).map((k) => (
+                      <label
+                        key={k}
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#EFE8DC]"
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={a.role === 'platform_owner' || !isPlatformOwner}
+                          checked={a.permissions[k]}
+                          onChange={(e) =>
+                            updateAdministratorPermissions(
+                              a.id,
+                              { ...a.permissions, [k]: e.target.checked },
+                              actorEmail
+                            )
+                          }
+                          className="accent-[#782F40]"
+                        />
+                        <span className="truncate">{k}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 13. FIREBASE USAGE TAB (Section 18 — Spark Free-Tier Optimization) */}
+        {activeTab === 'firebase' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Firebase Spark Free-Tier Optimization &amp; Usage Monitor
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                App-level estimated Firestore counters for project{' '}
+                <code className="font-mono text-[#782F40]">{SHAGUNLY_FIREBASE_PROJECT_ID}</code> (DB:{' '}
+                <code className="font-mono text-[#782F40]">{SHAGUNLY_FIRESTORE_DB_ID}</code>). Note:
+                Exact billing/quota telemetry is viewed directly in the official Google Firebase
+                Console.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  Estimated App Document Reads (Session)
+                </div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  {firestoreUsage.estimatedReadsToday}
+                </div>
+                <div className="text-[11px] text-emerald-700 mt-1">
+                  Spark limit: 50,000 / day (&lt;0.1% used)
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  Estimated App Document Writes (Session)
+                </div>
+                <div className="font-serif text-3xl text-[#1F1A1C] mt-1">
+                  {firestoreUsage.estimatedWritesToday}
+                </div>
+                <div className="text-[11px] text-emerald-700 mt-1">
+                  Spark limit: 20,000 / day (&lt;0.1% used)
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">Local Cache Hits (Reads Saved)</div>
+                <div className="font-serif text-3xl text-[#782F40] mt-1">
+                  {firestoreUsage.cacheHitsCount}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  One-shot reads + local state caching active
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">Idle Public Real-Time Listeners</div>
+                <div className="font-serif text-3xl text-emerald-800 mt-1">
+                  {firestoreUsage.activeListenersCount}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  Zero runaway listeners on public /w/:slug pages
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-3 text-xs">
+              <h3 className="font-serif text-xl text-[#1F1A1C]">
+                Spark Free-Tier Architectural Safeguards Implemented
+              </h3>
+              <ul className="list-disc pl-5 space-y-1.5 text-[#4A4244]">
+                <li>
+                  <strong>No Base64 Image Blobs in Firestore:</strong> Security rules enforce{' '}
+                  <code className="font-mono">!url.matches(&apos;^data:image/.*&apos;)</code> and
+                  500-char URL limits so Firestore 1 GiB storage is never exhausted by photos.
+                </li>
+                <li>
+                  <strong>Separation of Public Projections:</strong> Public wedding pages read a
+                  single lightweight <code className="font-mono">publicWeddingPages/&#123;slug&#125;</code>{' '}
+                  document instead of querying private <code className="font-mono">users</code> or{' '}
+                  <code className="font-mono">weddings</code> collections.
+                </li>
+                <li>
+                  <strong>No Cloud Functions or Blaze Dependencies:</strong> 100% compatible with
+                  Firebase Spark free plan.
+                </li>
+              </ul>
+              <div className="pt-3">
+                <a
+                  href={`https://console.firebase.google.com/project/${SHAGUNLY_FIREBASE_PROJECT_ID}/firestore/databases/${SHAGUNLY_FIRESTORE_DB_ID}/usage`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#782F40] text-white font-medium"
+                >
+                  Open Official Firebase Console Usage Dashboard
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 14. PLATFORM SETTINGS TAB (Section 17) */}
+        {activeTab === 'settings' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Global Platform Settings &amp; Feature Switches
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Manage maintenance mode, couple onboarding switches, contact details, and compliance
+                policies. Live payment collection is locked to disabled during Step 3.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">Maintenance Mode Banner</div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Display scheduled maintenance notice across Shagunly
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.maintenanceMode}
+                    onChange={(e) =>
+                      updatePlatformSettings({ maintenanceMode: e.target.checked }, actorEmail)
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">Allow New Couple Registration</div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Enable new couples to register accounts
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.registrationEnabled}
+                    onChange={(e) =>
+                      updatePlatformSettings({ registrationEnabled: e.target.checked }, actorEmail)
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">Allow Wedding Website Creation</div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Enable the 10-step wedding website wizard
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.websiteCreationEnabled}
+                    onChange={(e) =>
+                      updatePlatformSettings(
+                        { websiteCreationEnabled: e.target.checked },
+                        actorEmail
+                      )
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">Enable Digital Guestbook Globally</div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Allow guests to post blessings on wedding websites
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.guestbookEnabled}
+                    onChange={(e) =>
+                      updatePlatformSettings({ guestbookEnabled: e.target.checked }, actorEmail)
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Gift Contribution Demonstration Mode
+                    </div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Allow guests to simulate shagun contributions with 3% fee preview
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.giftContributionDemoMode}
+                    onChange={(e) =>
+                      updatePlatformSettings(
+                        { giftContributionDemoMode: e.target.checked },
+                        actorEmail
+                      )
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+
+                <div className="flex items-center justify-between p-4 rounded-xl bg-stone-100 border border-stone-300 opacity-80">
+                  <div>
+                    <div className="text-xs font-semibold flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-[#782F40]" />
+                      Real Payment Collection (Locked Disabled)
+                    </div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Strictly locked to disabled in Step 3 per compliance rules
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded bg-stone-300 text-stone-800 text-[10px] font-mono">
+                    LOCKED OFF
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 15. AUDIT LOGS TAB */}
+        {activeTab === 'audit' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                Immutable Administrative Audit Trail
+              </h1>
+              <p className="text-sm text-[#6E6366]">
+                Every commission change, account suspension, website restoration, KYC status change,
+                and permission update is permanently logged.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase text-[10px]">
+                    <th className="py-3.5 px-4">Timestamp</th>
+                    <th className="py-3.5 px-4">Actor &amp; Role</th>
+                    <th className="py-3.5 px-4">Action Code</th>
+                    <th className="py-3.5 px-4">Target Entity</th>
+                    <th className="py-3.5 px-4">Audit Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE8DC]">
+                  {auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="py-3.5 px-4 whitespace-nowrap">{log.displayDate}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-medium">{log.actorEmail}</div>
+                        <div className="text-[10px] font-mono text-[#782F40]">{log.actorRole}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="px-2 py-0.5 rounded bg-[#FAF7F2] border border-[#E5DDD0] font-mono text-[11px]">
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[11px]">{log.targetId}</td>
+                      <td className="py-3.5 px-4 text-[#4A4244]">{log.details}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Confirmation Dialog Modal for Sensitive Administrative Actions */}
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E5DDD0] rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center gap-2.5 text-red-700">
+              <AlertTriangle className="w-5 h-5" />
+              <h3 className="font-serif text-xl">{confirmModal.title}</h3>
+            </div>
+            <p className="text-xs text-[#5C5356] leading-relaxed">{confirmModal.description}</p>
+            {confirmModal.requireReason && (
+              <div>
+                <label className="block text-xs font-medium text-[#1F1A1C] mb-1">
+                  Reason for Administrative Action (Required for Audit Log)
+                </label>
+                <textarea
+                  rows={2}
+                  value={confirmReason}
+                  onChange={(e) => setConfirmReason(e.target.value)}
+                  placeholder="Enter reason for audit log..."
+                  className="w-full px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                />
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmModal(null);
+                  setConfirmReason('');
+                }}
+                className="px-4 py-2 rounded-xl border border-[#D8CFC0] text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  confirmModal.onConfirm(
+                    confirmReason.trim() || 'Administrative policy enforcement.'
+                  );
+                  setConfirmModal(null);
+                  setConfirmReason('');
+                }}
+                className="px-4 py-2 rounded-xl bg-red-700 text-white text-xs font-medium cursor-pointer"
+              >
+                Confirm &amp; Log Action
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

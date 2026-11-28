@@ -1,0 +1,542 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_@.+:\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 3 && slug.size() <= 64 && slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Trusted Admin document lookup + bootstrapped verified owner email
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'adityaa.451485@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isCleanAssetOrHttpsUrl(url) {
+      return url is string && url.size() <= 500 && !url.matches('^data:image/.*');
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['id', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'email', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+        data.role in ['platform_owner', 'platform_admin'] &&
+        data.createdAt is int;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'email', 'role', 'accountStatus', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'accountStatus', 'emailVerified', 'primaryWeddingId', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == request.auth.uid && data.id.size() <= 128 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+        data.role in ['wedding_owner', 'wedding_co_owner', 'platform_admin', 'platform_owner'] &&
+        data.accountStatus in ['active', 'suspended'] &&
+        data.createdAt is int &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        (!('primaryWeddingId' in data) || (data.primaryWeddingId is string && data.primaryWeddingId.size() <= 128));
+    }
+
+    function isValidWedding(data) {
+      return data.keys().hasAll(['id', 'ownerUserId', 'slug', 'coupleNames', 'publicationStatus', 'visibility', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerUserId', 'slug', 'coupleNames', 'partnerOne', 'partnerTwo',
+          'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
+          'fullStory', 'heroImageUrl', 'coupleImageUrl', 'themeId',
+          'publicationStatus', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        isValidSlug(data.slug) &&
+        data.coupleNames is string && data.coupleNames.size() > 0 && data.coupleNames.size() <= 140 &&
+        data.publicationStatus in ['published', 'draft', 'unpublished', 'suspended'] &&
+        data.visibility in ['public', 'unlisted', 'private'] &&
+        data.createdAt is int &&
+        (!('heroImageUrl' in data) || isCleanAssetOrHttpsUrl(data.heroImageUrl)) &&
+        (!('coupleImageUrl' in data) || isCleanAssetOrHttpsUrl(data.coupleImageUrl));
+    }
+
+    function isValidWeddingMembership(data) {
+      return data.keys().hasAll(['id', 'weddingId', 'userId', 'ownerUserId', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'weddingId', 'userId', 'ownerUserId', 'role', 'createdAt']) &&
+        data.id is string && data.id.size() <= 160 &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        data.role in ['wedding_owner', 'wedding_co_owner'] &&
+        data.createdAt is int;
+    }
+
+    function isValidWeddingSlug(data) {
+      return data.keys().hasAll(['slug', 'weddingId', 'ownerUserId', 'reservedAt']) &&
+        data.keys().hasOnly(['slug', 'weddingId', 'ownerUserId', 'reservedAt']) &&
+        isValidSlug(data.slug) &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        data.reservedAt is int;
+    }
+
+    function isValidPublicWeddingPage(data) {
+      return data.keys().hasAll(['slug', 'weddingId', 'ownerUserId', 'coupleNames', 'publicationStatus', 'visibility']) &&
+        data.keys().hasOnly([
+          'slug', 'weddingId', 'ownerUserId', 'coupleNames', 'partnerOne', 'partnerTwo',
+          'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
+          'heroImageUrl', 'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+        ]) &&
+        isValidSlug(data.slug) &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        data.coupleNames is string && data.coupleNames.size() > 0 && data.coupleNames.size() <= 140 &&
+        data.publicationStatus in ['published', 'unpublished', 'suspended'] &&
+        data.visibility in ['public', 'unlisted', 'private'] &&
+        (!('heroImageUrl' in data) || isCleanAssetOrHttpsUrl(data.heroImageUrl)) &&
+        (!('coupleImageUrl' in data) || isCleanAssetOrHttpsUrl(data.coupleImageUrl));
+    }
+
+    function isValidWishlistGoal(data) {
+      return data.keys().hasAll(['id', 'weddingId', 'ownerUserId', 'title', 'category', 'targetAmountPaise', 'verifiedRaisedPaise', 'contributorsCount', 'isActive']) &&
+        data.keys().hasOnly([
+          'id', 'weddingId', 'ownerUserId', 'title', 'category', 'description',
+          'coupleNote', 'imageUrl', 'targetAmountPaise', 'verifiedRaisedPaise',
+          'contributorsCount', 'isActive', 'orderIndex', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 140 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 60 &&
+        data.targetAmountPaise is int && data.targetAmountPaise >= 50000 &&
+        data.verifiedRaisedPaise is int && data.verifiedRaisedPaise >= 0 &&
+        data.contributorsCount is int && data.contributorsCount >= 0 &&
+        data.isActive is bool &&
+        (!('imageUrl' in data) || isCleanAssetOrHttpsUrl(data.imageUrl));
+    }
+
+    function isValidGuestMessage(data) {
+      return data.keys().hasAll(['id', 'weddingId', 'ownerUserId', 'guestName', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'weddingId', 'ownerUserId', 'guestName', 'relation', 'message', 'status', 'createdAt']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId.size() <= 128 &&
+        data.guestName is string && data.guestName.size() > 0 && data.guestName.size() <= 80 &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 600 &&
+        data.status in ['approved', 'pending', 'hidden'] &&
+        data.createdAt is int;
+    }
+
+    function isValidContribution(data) {
+      return data.keys().hasAll([
+          'id', 'transactionRef', 'weddingId', 'ownerUserId', 'goalId',
+          'appliedCommissionBps', 'giftAmountPaise', 'platformServiceFeePaise',
+          'totalPayablePaise', 'paymentStatus', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'transactionRef', 'weddingId', 'ownerUserId', 'goalId', 'contributorName',
+          'isAnonymous', 'appliedCommissionBps', 'giftAmountPaise', 'platformServiceFeePaise',
+          'totalPayablePaise', 'paymentStatus', 'settlementStatus', 'refundStatus', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.transactionRef is string && data.transactionRef.size() > 0 && data.transactionRef.size() <= 64 &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId.size() <= 128 &&
+        data.goalId is string && data.goalId.size() <= 128 &&
+        data.appliedCommissionBps is int && data.appliedCommissionBps >= 0 && data.appliedCommissionBps <= 1500 &&
+        data.giftAmountPaise is int && data.giftAmountPaise >= 10000 &&
+        data.platformServiceFeePaise is int && data.platformServiceFeePaise >= 0 &&
+        data.totalPayablePaise == data.giftAmountPaise + data.platformServiceFeePaise &&
+        data.paymentStatus in ['succeeded', 'pending', 'failed', 'refunded'] &&
+        data.createdAt is int;
+    }
+
+    function isValidCommissionSetting(data) {
+      return data.keys().hasAll(['id', 'commissionPercent', 'commissionBps', 'feeEnabled', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'commissionPercent', 'commissionBps', 'feeEnabled', 'effectiveAt', 'updatedByAdmin', 'updatedAt']) &&
+        data.id is string && data.id.size() <= 64 &&
+        data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 15 &&
+        data.commissionBps is int && data.commissionBps >= 0 && data.commissionBps <= 1500 &&
+        data.feeEnabled is bool &&
+        data.updatedAt is int;
+    }
+
+    function isValidCommissionHistory(data) {
+      return data.keys().hasAll(['id', 'previousPercent', 'newPercent', 'reason', 'adminEmail', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'previousPercent', 'newPercent', 'feeEnabled', 'effectiveDate', 'reason', 'adminEmail', 'createdAt']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.previousPercent is number &&
+        data.newPercent is number &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 400 &&
+        data.adminEmail is string && data.adminEmail.size() > 0 && data.adminEmail.size() <= 160 &&
+        data.createdAt is int;
+    }
+
+    function isValidTheme(data) {
+      return data.keys().hasAll(['id', 'name', 'tier', 'isEnabled']) &&
+        data.keys().hasOnly(['id', 'name', 'tier', 'isEnabled', 'primaryColor', 'accentColor', 'canvasBg', 'updatedAt']) &&
+        data.id is string && data.id.size() <= 64 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.tier in ['Included Free', 'Future Premium Preview'] &&
+        data.isEnabled is bool;
+    }
+
+    function isValidPlatformSetting(data) {
+      return data.keys().hasAll(['id', 'maintenanceMode', 'registrationEnabled', 'livePaymentsEnabled']) &&
+        data.keys().hasOnly([
+          'id', 'maintenanceMode', 'maintenanceMessage', 'registrationEnabled',
+          'websiteCreationEnabled', 'guestbookEnabled', 'giftContributionDemoMode',
+          'livePaymentsEnabled', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 64 &&
+        data.maintenanceMode is bool &&
+        data.registrationEnabled is bool &&
+        data.livePaymentsEnabled == false;
+    }
+
+    function isValidAnalytics(data) {
+      return data.keys().hasAll(['id', 'totalVisits', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'totalVisits', 'updatedAt']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.totalVisits is int && data.totalVisits >= 0 &&
+        data.updatedAt is int;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'weddingId', 'slug', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'weddingId', 'slug', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        isValidSlug(data.slug) &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 400 &&
+        data.status in ['open', 'under_review', 'resolved', 'dismissed'] &&
+        data.createdAt is int;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorEmail', 'actorRole', 'action', 'details', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'actorEmail', 'actorRole', 'action', 'targetId', 'details', 'createdAt']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.actorRole is string && data.actorRole.size() <= 64 &&
+        data.action is string && data.action.size() <= 120 &&
+        data.details is string && data.details.size() <= 600 &&
+        data.createdAt is int;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks
+    // -------------------------------------------------------------------------
+
+    // Connection test endpoint
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Trusted Admin Registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(adminUid) && isValidAdminDoc(incoming()) && isAdmin();
+      allow update: if isValidId(adminUid) && isValidAdminDoc(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'permissions', 'updatedAt']);
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // 1. users/{userId} — Private Account Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && existing().id == request.auth.uid;
+      allow create: if isValidId(userId) && isVerifiedUser() && request.auth.uid == userId &&
+        isValidUser(incoming()) &&
+        incoming().role == 'wedding_owner' &&
+        incoming().accountStatus == 'active';
+      allow update: if isValidId(userId) && isVerifiedUser() && isValidUser(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().role == existing().role &&
+        incoming().accountStatus == existing().accountStatus &&
+        request.auth.uid == userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'primaryWeddingId', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. weddings/{weddingId} — Private Couple Tenant Document & Drafts
+    match /weddings/{weddingId} {
+      allow get: if isValidId(weddingId) && isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(weddingId) && isVerifiedUser() &&
+        isValidWedding(incoming()) &&
+        incoming().id == weddingId &&
+        incoming().publicationStatus in ['published', 'draft', 'unpublished'];
+      allow update: if isValidId(weddingId) && isVerifiedUser() && isValidWedding(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().publicationStatus != 'suspended' &&
+        incoming().publicationStatus in ['published', 'draft', 'unpublished'] &&
+        existing().ownerUserId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'coupleNames', 'partnerOne', 'partnerTwo', 'weddingDate', 'city', 'venue',
+          'welcomeNote', 'thankYouNote', 'storyExcerpt', 'fullStory', 'heroImageUrl',
+          'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+        ]);
+      allow delete: if isValidId(weddingId) && isAdmin();
+    }
+
+    // 3. weddingMemberships/{membershipId}
+    match /weddingMemberships/{membershipId} {
+      allow get: if isValidId(membershipId) && isSignedIn() && (
+        existing().userId == request.auth.uid || existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isValidId(membershipId) && isVerifiedUser() &&
+        isValidWeddingMembership(incoming()) &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+        get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(membershipId) && isVerifiedUser() && existing().ownerUserId == request.auth.uid;
+    }
+
+    // 4. weddingSlugs/{slug} — Atomic Slug Reservation (/w/{slug})
+    match /weddingSlugs/{slug} {
+      allow get: if isValidSlug(slug);
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidSlug(slug) && isVerifiedUser() &&
+        isValidWeddingSlug(incoming()) &&
+        incoming().slug == slug &&
+        !exists(/databases/$(database)/documents/weddingSlugs/$(slug)) &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+        get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidSlug(slug) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 5. publicWeddingPages/{slug} — Publicly Accessible Published Projection
+    match /publicWeddingPages/{slug} {
+      allow get: if isValidSlug(slug) && (
+        (existing().publicationStatus == 'published' && existing().visibility in ['public', 'unlisted']) ||
+        (isSignedIn() && existing().ownerUserId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().publicationStatus == 'published' && existing().visibility == 'public';
+      allow create: if isValidSlug(slug) && isVerifiedUser() &&
+        isValidPublicWeddingPage(incoming()) &&
+        incoming().slug == slug &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+        get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid;
+      allow update: if isValidSlug(slug) && isVerifiedUser() &&
+        isValidPublicWeddingPage(incoming()) &&
+        incoming().slug == existing().slug &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        existing().ownerUserId == request.auth.uid &&
+        existing().publicationStatus != 'suspended' &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'coupleNames', 'partnerOne', 'partnerTwo', 'weddingDate', 'city', 'venue',
+          'welcomeNote', 'thankYouNote', 'storyExcerpt', 'heroImageUrl', 'coupleImageUrl',
+          'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+        ]);
+      allow delete: if isValidSlug(slug) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 6. wishlistGoals/{goalId} — Dream Wishlist Goals (Verified Totals Protected)
+    match /wishlistGoals/{goalId} {
+      allow get: if isValidId(goalId) && (
+        existing().isActive == true ||
+        (isSignedIn() && existing().ownerUserId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().isActive == true || (isSignedIn() && existing().ownerUserId == request.auth.uid);
+      allow create: if isValidId(goalId) && isVerifiedUser() &&
+        isValidWishlistGoal(incoming()) &&
+        incoming().id == goalId &&
+        incoming().verifiedRaisedPaise == 0 &&
+        incoming().contributorsCount == 0 &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+        get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid;
+      allow update: if isValidId(goalId) && isVerifiedUser() &&
+        isValidWishlistGoal(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        incoming().verifiedRaisedPaise == existing().verifiedRaisedPaise &&
+        incoming().contributorsCount == existing().contributorsCount &&
+        existing().ownerUserId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'description', 'coupleNote', 'imageUrl',
+          'targetAmountPaise', 'isActive', 'orderIndex', 'updatedAt'
+        ]);
+      allow delete: if isValidId(goalId) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 7. guestMessages/{messageId} — Digital Guestbook
+    match /guestMessages/{messageId} {
+      allow get: if isValidId(messageId) && (
+        existing().status == 'approved' ||
+        (isSignedIn() && existing().ownerUserId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().status == 'approved' || (isSignedIn() && existing().ownerUserId == request.auth.uid);
+      allow create: if isValidId(messageId) &&
+        isValidGuestMessage(incoming()) &&
+        incoming().id == messageId &&
+        incoming().status in ['approved', 'pending'] &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId));
+      allow update: if isValidId(messageId) && isVerifiedUser() &&
+        isValidGuestMessage(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().ownerUserId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(messageId) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 8. contributions/{contributionId} — Immutable Simulated Transactions
+    match /contributions/{contributionId} {
+      allow get: if isValidId(contributionId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(contributionId) &&
+        isValidContribution(incoming()) &&
+        incoming().id == contributionId &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId));
+      allow update, delete: if false;
+    }
+
+    // 9. verificationStatuses/{weddingId} — Provider-Managed Beneficiary KYC Status
+    match /verificationStatuses/{weddingId} {
+      allow get: if isValidId(weddingId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // 10. commissionSettings & commissionHistory — Super Admin Exclusive
+    match /commissionSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isValidId(settingId) && isValidCommissionSetting(incoming()) && isAdmin();
+      allow update: if isValidId(settingId) && isValidCommissionSetting(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'commissionPercent', 'commissionBps', 'feeEnabled', 'effectiveAt', 'updatedByAdmin', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /commissionHistory/{revisionId} {
+      allow get: if isValidId(revisionId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(revisionId) && isValidCommissionHistory(incoming()) && isAdmin();
+      allow update, delete: if false;
+    }
+
+    // 11. themes/{themeId} — Wedding Website Themes Catalog
+    match /themes/{themeId} {
+      allow get: if isValidId(themeId);
+      allow list: if existing().isEnabled == true;
+      allow create: if isValidId(themeId) && isValidTheme(incoming()) && isAdmin();
+      allow update: if isValidId(themeId) && isValidTheme(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'tier', 'isEnabled', 'primaryColor', 'accentColor', 'canvasBg', 'updatedAt'
+        ]);
+      allow delete: if isValidId(themeId) && isAdmin();
+    }
+
+    // 12. platformSettings/{settingId} — Platform Owner Configuration
+    match /platformSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isValidId(settingId) && isValidPlatformSetting(incoming()) && isAdmin();
+      allow update: if isValidId(settingId) && isValidPlatformSetting(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'maintenanceMode', 'maintenanceMessage', 'registrationEnabled',
+          'websiteCreationEnabled', 'guestbookEnabled', 'giftContributionDemoMode', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 13. analytics/{docId} — Aggregated Platform Counters
+    match /analytics/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(docId) && isValidAnalytics(incoming()) && isAdmin();
+      allow update: if isValidId(docId) && isValidAnalytics(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 14. reports/{reportId} — Content Moderation Reports
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().status == 'open' &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId));
+      allow update: if isValidId(reportId) && isValidReport(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // 15. auditLogs/{logId} — Immutable Administrative Audit Trail
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(logId) && isValidAuditLog(incoming()) && isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

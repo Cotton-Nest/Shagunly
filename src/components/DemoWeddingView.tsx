@@ -1,0 +1,1595 @@
+import React, { useState } from 'react';
+import {
+  MapPin,
+  Heart,
+  Gift,
+  CheckCircle2,
+  Sparkles,
+  X,
+  Info,
+  Clock,
+  Lock,
+  EyeOff,
+  Maximize2,
+  MessageSquareHeart,
+  LayoutDashboard,
+  Share2,
+  ShieldAlert,
+} from 'lucide-react';
+import {
+  DemoWeddingData,
+  WishlistGoal,
+  GuestBlessing,
+  WEDDING_THEMES,
+  WeddingThemeSpec,
+  PRESET_SHAGUN_AMOUNTS,
+  calculateShagunBreakdown,
+  formatInr,
+  resolveWeddingTheme,
+  ContributionRecord,
+} from '../data/shagunlyData';
+import { useTenant, ContentReportItem } from '../context/TenantContext';
+import { getDynamicWeddingUrl } from '../utils/slugEngine';
+import { OptimizedPicture } from './OptimizedPicture';
+import { calculateDetailedCommissionBreakdownPaise } from '../services/cashfreeSplitPrep';
+
+interface DemoWeddingViewProps {
+  demoData: DemoWeddingData;
+  onAddSimulatedBlessing?: (goalId: string, blessing: GuestBlessing) => void;
+  onSelectTheme?: (themeId: string) => void;
+  onOpenCreateStudio: () => void;
+  onOpenDashboard?: () => void;
+  onSwitchCoupleSlug?: (slug: string) => void;
+}
+
+/**
+ * Theme-specific decorative SVG ornament header/divider
+ */
+const ThemeOrnamentMotif: React.FC<{
+  styleType: WeddingThemeSpec['ornamentStyle'];
+  primaryColor: string;
+  accentColor: string;
+}> = ({ styleType, primaryColor, accentColor }) => {
+  if (styleType === 'minimal-hairline') {
+    return (
+      <div className="flex items-center gap-3 py-1">
+        <span className="w-12 h-[1px]" style={{ backgroundColor: primaryColor }} />
+        <span className="text-[10px] uppercase tracking-[0.25em] font-semibold" style={{ color: primaryColor }}>
+          Editorial Celebration
+        </span>
+      </div>
+    );
+  }
+
+  if (styleType === 'floral-lotus') {
+    return (
+      <div className="flex items-center gap-2.5 py-1">
+        <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
+          <path
+            d="M16 4C13 10 9 14 9 19C9 22.866 12.134 26 16 26C19.866 26 23 22.866 23 19C23 14 19 10 16 4Z"
+            stroke={primaryColor}
+            strokeWidth="1.5"
+            fill={accentColor}
+            fillOpacity="0.2"
+          />
+          <path
+            d="M16 26C10 26 4 21 4 15C8 15 12 18 16 26ZM16 26C22 26 28 21 28 15C24 15 20 18 16 26Z"
+            stroke={accentColor}
+            strokeWidth="1.3"
+          />
+        </svg>
+        <span className="text-xs italic font-serif-luxury tracking-wide" style={{ color: primaryColor }}>
+          Floral Romance Collection
+        </span>
+      </div>
+    );
+  }
+
+  if (styleType === 'botanical-sage') {
+    return (
+      <div className="flex items-center gap-2.5 py-1">
+        <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
+          <path d="M6 26C12 20 18 14 26 6" stroke={primaryColor} strokeWidth="1.5" strokeLinecap="round" />
+          <path
+            d="M14 18C10 17 8 13 11 10C14 10 16 14 14 18ZM20 12C21 8 25 6 27 9C26 12 22 14 20 12Z"
+            fill={primaryColor}
+            fillOpacity="0.25"
+            stroke={primaryColor}
+            strokeWidth="1.2"
+          />
+        </svg>
+        <span className="text-xs uppercase tracking-[0.18em] font-semibold" style={{ color: primaryColor }}>
+          Botanical Sanctuary
+        </span>
+      </div>
+    );
+  }
+
+  if (styleType === 'champagne-monogram') {
+    return (
+      <div className="inline-flex items-center gap-2 px-3 py-1 border-y" style={{ borderColor: accentColor }}>
+        <span className="w-1.5 h-1.5 rotate-45" style={{ backgroundColor: accentColor }} />
+        <span className="text-[11px] uppercase tracking-[0.22em] font-semibold" style={{ color: primaryColor }}>
+          Champagne Couture Edition
+        </span>
+        <span className="w-1.5 h-1.5 rotate-45" style={{ backgroundColor: accentColor }} />
+      </div>
+    );
+  }
+
+  // Default: heritage-jharokha (Royal Heritage)
+  return (
+    <div className="flex items-center gap-2.5 py-1">
+      <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
+        <path
+          d="M4 26V14C4 8.5 10 4 16 4C22 4 28 8.5 28 14V26H4Z"
+          stroke={accentColor}
+          strokeWidth="1.6"
+        />
+        <path d="M16 8L19 14L16 20L13 14L16 8Z" fill={primaryColor} />
+      </svg>
+      <span className="text-xs uppercase tracking-[0.18em] font-semibold" style={{ color: primaryColor }}>
+        Shubh Vivah · Royal Heritage
+      </span>
+    </div>
+  );
+};
+
+function computeWeddingCountdown(weddingDateIso?: string, weddingDateStr?: string) {
+  const targetStr = weddingDateIso || weddingDateStr || '2027-02-14';
+  const parsed = new Date(targetStr);
+  const now = new Date();
+  const diffMs = parsed.getTime() - now.getTime();
+  if (isNaN(parsed.getTime()) || diffMs <= 0) {
+    return { days: 80, hours: 14, label: '80 Days · 14 Hours to Go' };
+  }
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diffMs / (1000 * 60 * 60)) % 24);
+  return { days, hours, label: `${days} Days · ${hours} Hours Until The Celebration` };
+}
+
+export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
+  demoData,
+  onSelectTheme,
+  onOpenCreateStudio,
+  onOpenDashboard,
+  onSwitchCoupleSlug,
+}) => {
+  const {
+    weddings,
+    commissionSettings,
+    simulateGuestContribution,
+    addGuestbookEntry,
+    updateThemeConfig,
+    setPublicationStatus,
+    submitContentReport,
+  } = useTenant();
+
+  const [selectedGoal, setSelectedGoal] = useState<WishlistGoal | null>(null);
+  const [giftAmount, setGiftAmount] = useState<number>(2101);
+  const [guestName, setGuestName] = useState<string>('');
+  const [guestRelation, setGuestRelation] = useState<string>('Family & Well-Wisher');
+  const [guestMessage, setGuestMessage] = useState<string>('');
+  const [isAnonymousGift, setIsAnonymousGift] = useState<boolean>(false);
+  const [contributionReceipt, setContributionReceipt] = useState<ContributionRecord | null>(null);
+
+  // Lightbox state for photo gallery
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; caption: string; eventTag: string } | null>(
+    null
+  );
+
+  // Digital Guestbook standalone wish modal
+  const [guestbookModalOpen, setGuestbookModalOpen] = useState<boolean>(false);
+  const [wishGuestName, setWishGuestName] = useState<string>('');
+  const [wishRelation, setWishRelation] = useState<string>('Wedding Guest');
+  const [wishMessage, setWishMessage] = useState<string>('');
+  const [wishSubmittedNotice, setWishSubmittedNotice] = useState<string | null>(null);
+
+  // Private mode owner bypass toggle in demonstration mode
+  const [demoOwnerBypassPrivate, setDemoOwnerBypassPrivate] = useState<boolean>(false);
+
+  // Content Reporting Modal State (Step 3 Section 17)
+  const [reportModalOpen, setReportModalOpen] = useState<boolean>(false);
+  const [reportEmail, setReportEmail] = useState<string>('');
+  const [reportReasonCategory, setReportReasonCategory] = useState<
+    ContentReportItem['reasonCategory']
+  >('Inappropriate imagery');
+  const [reportDescription, setReportDescription] = useState<string>('');
+  const [reportSubmittedMsg, setReportSubmittedMsg] = useState<string | null>(null);
+
+  const activeTheme: WeddingThemeSpec = resolveWeddingTheme(
+    demoData.themeConfig?.themeId || demoData.themeId
+  );
+
+  const primaryColor = demoData.themeConfig?.primaryColor || activeTheme.primaryColor;
+  const accentColor = demoData.themeConfig?.accentColor || activeTheme.accentColor;
+  const canvasBg = demoData.themeConfig?.canvasBg || activeTheme.canvasBg;
+  const coverLayout = demoData.themeConfig?.coverLayout || activeTheme.defaultCoverLayout;
+  const fontPairing = demoData.themeConfig?.fontPairing || activeTheme.defaultFontPairing;
+  const animationsEnabled = demoData.themeConfig?.animationsEnabled ?? true;
+
+  const sectionVisibility = demoData.themeConfig?.sectionVisibility || {
+    story: true,
+    milestones: true,
+    wishlist: true,
+    events: true,
+    gallery: true,
+    guestbook: true,
+    thankYou: true,
+  };
+
+  const privacy = demoData.privacy || {
+    visibility: 'public',
+    hideVenue: false,
+    hideTargetAmounts: false,
+    hideContributionProgress: false,
+    hideContributorNamesPublicly: false,
+    disableGuestbook: false,
+    guestbookModerationEnabled: false,
+    deletionRequested: false,
+  };
+
+  const activeWishlist = demoData.wishlist.filter((g) => g.isActive !== false);
+  const totalTarget = activeWishlist.reduce((sum, g) => sum + g.targetAmount, 0);
+  const totalRaised = activeWishlist.reduce((sum, g) => sum + g.raisedAmount, 0);
+  const totalContributors = activeWishlist.reduce((sum, g) => sum + g.contributorsCount, 0);
+  const overallProgressPercent =
+    totalTarget > 0 ? Math.min(100, Math.round((totalRaised / totalTarget) * 100)) : 0;
+
+  const countdown = computeWeddingCountdown(demoData.weddingDateIso, demoData.weddingDate);
+  const dynamicWeddingUrl = getDynamicWeddingUrl(demoData.slug);
+
+  const approvedGuestbookEntries = (demoData.guestbook || []).filter(
+    (entry) => entry.status === 'approved'
+  );
+
+  const handleThemeSwitch = (themeId: string) => {
+    if (demoData.id) {
+      const spec = resolveWeddingTheme(themeId);
+      updateThemeConfig(
+        demoData.id,
+        {
+          themeId: spec.id,
+          primaryColor: spec.primaryColor,
+          accentColor: spec.accentColor,
+          canvasBg: spec.canvasBg,
+          coverLayout: spec.defaultCoverLayout,
+          fontPairing: spec.defaultFontPairing,
+        },
+        spec.id
+      );
+    }
+    if (onSelectTheme) onSelectTheme(themeId);
+  };
+
+  const openContributionSimulator = (goal: WishlistGoal, presetAmt?: number) => {
+    setSelectedGoal(goal);
+    setGiftAmount(presetAmt || PRESET_SHAGUN_AMOUNTS[2]);
+    setGuestName('');
+    setGuestRelation('Family & Well-Wisher');
+    setGuestMessage('');
+    setIsAnonymousGift(false);
+    setContributionReceipt(null);
+  };
+
+  const handleSimulateSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedGoal) return;
+
+    const record = simulateGuestContribution({
+      weddingId: demoData.id || 'wedding_aarav_ananya',
+      goalId: selectedGoal.id,
+      giftAmountInr: giftAmount,
+      contributorName: guestName.trim() || `${demoData.coupleNames}’s Well-Wisher`,
+      relation: guestRelation.trim() || 'Wedding Guest',
+      blessingMessage:
+        guestMessage.trim() ||
+        `Wishing ${demoData.coupleNames} a lifetime of love, harmony, and unforgettable memories together!`,
+      isAnonymous: isAnonymousGift,
+    });
+
+    setContributionReceipt(record);
+  };
+
+  const handleLeaveGuestbookWish = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wishGuestName.trim() || !wishMessage.trim()) return;
+    const entry = addGuestbookEntry(
+      demoData.id || 'wedding_aarav_ananya',
+      wishGuestName,
+      wishRelation,
+      wishMessage
+    );
+    setWishGuestName('');
+    setWishMessage('');
+    setWishSubmittedNotice(
+      entry.status === 'pending'
+        ? 'Your wedding blessing has been submitted and is awaiting couple moderation!'
+        : 'Thank you! Your wedding blessing has been posted to the digital guestbook.'
+    );
+    setTimeout(() => {
+      setWishSubmittedNotice(null);
+      setGuestbookModalOpen(false);
+    }, 2800);
+  };
+
+  const dynamicCalc = calculateDetailedCommissionBreakdownPaise(
+    giftAmount,
+    commissionSettings.commissionPercent,
+    commissionSettings.feeEnabled
+  );
+  const feeBreakdown = {
+    ...calculateShagunBreakdown(giftAmount),
+    serviceFeePercent: dynamicCalc.appliedCommissionPercent,
+    coupleAllocation: dynamicCalc.giftAmountInr,
+    serviceFee: dynamicCalc.platformServiceFeeInr,
+    totalGuestPayable: dynamicCalc.totalPayableInr,
+    giftAmountPaise: dynamicCalc.giftAmountPaise,
+    serviceFeePaise: dynamicCalc.platformServiceFeePaise,
+    totalGuestPayablePaise: dynamicCalc.totalPayablePaise,
+  };
+
+  const headingFontClass =
+    fontPairing === 'editorial-clean'
+      ? 'font-serif-luxury tracking-tight'
+      : fontPairing === 'classic-serif'
+      ? 'font-serif-luxury italic'
+      : 'font-serif-luxury';
+
+  // Enforce Super Admin suspension on public wedding websites
+  if (
+    demoData.publicationStatus === 'suspended' ||
+    demoData.accountStatus === 'suspended'
+  ) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16">
+        <div className="bg-white rounded-2xl border border-red-200 p-8 sm:p-10 text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <div className="text-xs font-semibold text-red-700 uppercase tracking-wider">
+            Platform Governance Notice · /w/{demoData.slug}
+          </div>
+          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
+            This Wedding Website Is Temporarily Suspended
+          </h1>
+          <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
+            Access to <code>/w/{demoData.slug}</code> has been suspended by Shagunly Super Admin
+            governance. Platform administrators can restore this website from the{' '}
+            <code>/super-admin</code> control panel.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Check if website is unpublished or private
+  if (demoData.publicationStatus === 'unpublished') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16">
+        <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
+            {demoData.coupleNames}’s Wedding Website Is Currently Unpublished
+          </h1>
+          <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
+            The couple has temporarily unpublished <code>/w/{demoData.slug}</code>. In Demonstration Mode, you can republish it immediately below or manage it from the Couple Dashboard.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {demoData.id && (
+              <button
+                type="button"
+                onClick={() => setPublicationStatus(demoData.id!, 'published')}
+                className="px-5 py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold hover:bg-[#5E2331] cursor-pointer"
+              >
+                Republish /w/{demoData.slug} Now
+              </button>
+            )}
+            {onOpenDashboard && (
+              <button
+                type="button"
+                onClick={onOpenDashboard}
+                className="px-5 py-2.5 rounded-lg bg-[#262626] text-white text-xs font-semibold cursor-pointer"
+              >
+                Return to Couple Dashboard
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (privacy.visibility === 'private' && !demoOwnerBypassPrivate) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16">
+        <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-[#782F40]/10 text-[#782F40] flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="text-xs font-semibold text-[#782F40] uppercase tracking-wider">
+            Private Wedding Website · /w/{demoData.slug}
+          </div>
+          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
+            {demoData.coupleNames}’s Celebration Page Is Private
+          </h1>
+          <p className="text-sm text-[#262626]/75 max-w-lg mx-auto leading-relaxed">
+            This couple has configured their wedding website visibility to <strong>Private</strong>. Once backend authentication is connected in Step 3, only verified wedding owners and invited co-owners can load this tenant document.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setDemoOwnerBypassPrivate(true)}
+              className="px-5 py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold hover:bg-[#5E2331] cursor-pointer"
+            >
+              Preview as Authorized Couple Owner (Demo)
+            </button>
+            {onOpenDashboard && (
+              <button
+                type="button"
+                onClick={onOpenDashboard}
+                className="px-5 py-2.5 rounded-lg bg-white border border-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer"
+              >
+                Change Visibility in Dashboard
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`min-h-screen ${animationsEnabled ? 'transition-all duration-300' : ''}`}
+      style={{ backgroundColor: canvasBg, color: activeTheme.textColor }}
+    >
+      {/* Multi-Tenant Demonstration Control Bar */}
+      <div className="bg-[#262626] text-[#FAF7F2] border-b border-[#B89A5E]/40 py-2.5 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Sparkles className="w-4 h-4 text-[#B89A5E] shrink-0" />
+            <span>
+              <strong>Multi-Tenant Demo:</strong>{' '}
+              <code className="text-[#E4D5C3] font-mono">/w/{demoData.slug}</code>
+            </span>
+            {privacy.visibility === 'unlisted' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[11px]">
+                <EyeOff className="w-3 h-3" /> Unlisted (noindex)
+              </span>
+            )}
+            <span className="text-[#FAF7F2]/60 hidden sm:inline">| Switch Couple Website:</span>
+            <div className="flex flex-wrap items-center gap-1">
+              {weddings.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => onSwitchCoupleSlug && onSwitchCoupleSlug(w.slug)}
+                  className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                    w.slug === demoData.slug
+                      ? 'bg-[#782F40] text-white font-semibold border border-[#B89A5E]/50'
+                      : 'bg-white/10 text-[#FAF7F2]/80 hover:bg-white/20'
+                  }`}
+                >
+                  {w.coupleNames} (/w/{w.slug})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Theme Switcher & Dashboard Button */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 bg-white/10 p-1 rounded-lg flex-wrap">
+              {WEDDING_THEMES.map((theme) => (
+                <button
+                  key={theme.id}
+                  type="button"
+                  onClick={() => handleThemeSwitch(theme.id)}
+                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    activeTheme.id === theme.id
+                      ? 'bg-[#B89A5E] text-[#262626] font-semibold'
+                      : 'text-[#FAF7F2]/80 hover:text-white'
+                  }`}
+                >
+                  {theme.name}
+                </button>
+              ))}
+            </div>
+
+            {onOpenDashboard && (
+              <button
+                type="button"
+                onClick={onOpenDashboard}
+                className="px-3 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold border border-[#B89A5E]/40 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5 text-[#E4D5C3]" />
+                <span>Manage in Dashboard</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 1: WEDDING COVER (3 Distinct Cover Architectures based on Theme) */}
+      <section
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 border-b"
+        style={{ borderColor: activeTheme.borderColor }}
+      >
+        {coverLayout === 'cinematic-monogram' ? (
+          /* Centered Couture Monogram Layout (Champagne Luxury style) */
+          <div
+            className="rounded-3xl border-2 p-6 sm:p-12 text-center space-y-6 relative overflow-hidden"
+            style={{
+              backgroundColor: activeTheme.surfaceBg,
+              borderColor: accentColor,
+            }}
+          >
+            <div className="flex justify-center">
+              <ThemeOrnamentMotif
+                styleType={activeTheme.ornamentStyle}
+                primaryColor={primaryColor}
+                accentColor={accentColor}
+              />
+            </div>
+
+            <div
+              className="w-16 h-16 rounded-full border-2 mx-auto flex items-center justify-center font-serif-luxury text-2xl font-bold"
+              style={{ borderColor: accentColor, color: primaryColor }}
+            >
+              {demoData.partnerOne[0]}&amp;{demoData.partnerTwo[0]}
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-semibold tracking-widest uppercase" style={{ color: primaryColor }}>
+                {demoData.hashtag} · {demoData.weddingDate}
+                {!privacy.hideVenue && ` · ${demoData.venue}`}
+              </div>
+              <h1 className={`${headingFontClass} text-4xl sm:text-6xl font-bold tracking-tight`}>
+                {demoData.coupleNames}
+              </h1>
+            </div>
+
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg border text-xs font-semibold tabular-nums" style={{ borderColor: activeTheme.borderColor, color: primaryColor }}>
+              <Clock className="w-3.5 h-3.5" />
+              <span>{countdown.label}</span>
+            </div>
+
+            <p className="max-w-2xl mx-auto text-sm sm:text-base opacity-85 leading-relaxed">
+              {demoData.welcomeNote}
+            </p>
+
+            <div className="max-w-4xl mx-auto rounded-2xl overflow-hidden border aspect-16/9" style={{ borderColor: accentColor }}>
+              <OptimizedPicture
+                src={demoData.heroImage || demoData.coupleImage}
+                alt={`${demoData.coupleNames} wedding celebration`}
+                className="w-full h-full object-cover"
+                loading="eager"
+              />
+            </div>
+          </div>
+        ) : coverLayout === 'editorial-split' ? (
+          /* Asymmetric Editorial Split Layout (Modern Minimal & Elegant Sage style) */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-6 order-2 lg:order-1">
+              <div
+                className="rounded-xl overflow-hidden border aspect-4/3"
+                style={{ borderColor: activeTheme.borderColor }}
+              >
+                <OptimizedPicture
+                  src={demoData.coupleImage}
+                  alt={`${demoData.coupleNames} portrait`}
+                  className="w-full h-full object-cover"
+                  loading="eager"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 order-1 lg:order-2 space-y-5">
+              <ThemeOrnamentMotif
+                styleType={activeTheme.ornamentStyle}
+                primaryColor={primaryColor}
+                accentColor={accentColor}
+              />
+
+              <h1 className={`${headingFontClass} text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight`}>
+                {demoData.partnerOne} <br />
+                <span className="font-normal italic" style={{ color: primaryColor }}>
+                  &amp;
+                </span>{' '}
+                {demoData.partnerTwo}
+              </h1>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold" style={{ color: primaryColor }}>
+                <span>{demoData.weddingDate}</span>
+                <span>·</span>
+                <span>{privacy.hideVenue ? demoData.city : `${demoData.venue}, ${demoData.city}`}</span>
+                <span>·</span>
+                <span className="tabular-nums">{countdown.days} Days to Go</span>
+              </div>
+
+              <p className="text-sm sm:text-base opacity-80 leading-relaxed">
+                {demoData.welcomeNote}
+              </p>
+
+              {!privacy.hideContributionProgress && (
+                <div
+                  className="p-5 rounded-xl border space-y-2"
+                  style={{
+                    backgroundColor: activeTheme.surfaceBg,
+                    borderColor: activeTheme.borderColor,
+                  }}
+                >
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="font-semibold" style={{ color: primaryColor }}>
+                      {privacy.hideTargetAmounts
+                        ? `${totalContributors} Loved Ones Have Sent Their Blessings`
+                        : `₹${formatInr(totalRaised)} contributed across ${activeWishlist.length} dreams`}
+                    </span>
+                    {!privacy.hideTargetAmounts && (
+                      <span className="opacity-70">{overallProgressPercent}% Funded</span>
+                    )}
+                  </div>
+                  <div className="w-full h-2 rounded-full overflow-hidden bg-black/10">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${overallProgressPercent}%`,
+                        backgroundColor: primaryColor,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Default: Royal Arch-Framed Heritage Layout (Royal Heritage & Floral Romance style) */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-7 space-y-5">
+              <ThemeOrnamentMotif
+                styleType={activeTheme.ornamentStyle}
+                primaryColor={primaryColor}
+                accentColor={accentColor}
+              />
+
+              <div
+                className="flex flex-wrap items-center gap-2 text-xs font-semibold"
+                style={{ color: primaryColor }}
+              >
+                <span>{demoData.hashtag}</span>
+                <span aria-hidden="true">·</span>
+                <span>{demoData.weddingDate}</span>
+                <span aria-hidden="true">·</span>
+                <span>{privacy.hideVenue ? demoData.city : demoData.venue}</span>
+              </div>
+
+              <h1 className={`${headingFontClass} text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-tight`}>
+                {demoData.coupleNames}
+              </h1>
+
+              {/* Live Wedding Countdown Strip */}
+              <div
+                className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl border text-xs font-semibold tabular-nums"
+                style={{
+                  backgroundColor: activeTheme.surfaceBg,
+                  borderColor: activeTheme.borderColor,
+                  color: primaryColor,
+                }}
+              >
+                <Clock className="w-4 h-4" style={{ color: accentColor }} />
+                <span>{countdown.label}</span>
+              </div>
+
+              <p className="text-sm sm:text-base opacity-85 leading-relaxed max-w-2xl">
+                {demoData.welcomeNote}
+              </p>
+
+              {/* Collective Wishlist Progress Summary */}
+              {!privacy.hideContributionProgress && (
+                <div
+                  className="p-5 sm:p-6 rounded-xl border"
+                  style={{
+                    backgroundColor: activeTheme.surfaceBg,
+                    borderColor: activeTheme.borderColor,
+                  }}
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                    <div>
+                      <span className="text-xs font-medium opacity-70">
+                        Collective Dream Wishlist Progress
+                      </span>
+                      <div
+                        className="text-xl sm:text-2xl font-bold tabular-nums mt-0.5"
+                        style={{ color: primaryColor }}
+                      >
+                        {privacy.hideTargetAmounts ? (
+                          <span>{totalContributors} Blessings Received</span>
+                        ) : (
+                          <>
+                            ₹{formatInr(totalRaised)}{' '}
+                            <span className="text-sm font-normal opacity-70">
+                              contributed of ₹{formatInr(totalTarget)} goal
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-xs font-semibold opacity-80 tabular-nums">
+                      {totalContributors} Contributors · {overallProgressPercent}% Complete
+                    </div>
+                  </div>
+
+                  <div className="w-full h-2.5 bg-[#E4D5C3]/60 rounded-full overflow-hidden">
+                    <div
+                      className="h-full transition-all duration-500 rounded-full"
+                      style={{
+                        width: `${overallProgressPercent}%`,
+                        backgroundColor: primaryColor,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5">
+              <div
+                className="rounded-t-[140px] rounded-b-2xl overflow-hidden border-2 p-2 bg-white aspect-4/3"
+                style={{ borderColor: accentColor }}
+              >
+                <div className="w-full h-full rounded-t-[132px] rounded-b-xl overflow-hidden">
+                  <OptimizedPicture
+                    src={demoData.coupleImage}
+                    alt={`${demoData.coupleNames} wedding portrait`}
+                    className="w-full h-full object-cover"
+                    loading="eager"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 2: OUR STORY & RELATIONSHIP MILESTONES */}
+      {sectionVisibility.story && (
+        <section
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b"
+          style={{ borderColor: activeTheme.borderColor }}
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                Our Love Story
+              </div>
+              <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+                How Our Journey Together Began
+              </h2>
+              <p className="font-serif-luxury italic text-xl sm:text-2xl" style={{ color: primaryColor }}>
+                “{demoData.storyExcerpt}”
+              </p>
+              <p className="text-sm sm:text-base opacity-80 leading-relaxed">
+                {demoData.fullStory || demoData.storyExcerpt}
+              </p>
+            </div>
+
+            {sectionVisibility.milestones && demoData.milestones && demoData.milestones.length > 0 && (
+              <div
+                className="lg:col-span-5 p-6 rounded-2xl border space-y-4"
+                style={{
+                  backgroundColor: activeTheme.surfaceBg,
+                  borderColor: activeTheme.borderColor,
+                }}
+              >
+                <h3 className={`${headingFontClass} text-2xl font-bold`}>
+                  Relationship Milestones
+                </h3>
+                <div className="space-y-4">
+                  {demoData.milestones.map((ms) => (
+                    <div
+                      key={ms.id}
+                      className="pl-4 border-l-2 space-y-1"
+                      style={{ borderColor: accentColor }}
+                    >
+                      <div className="text-xs font-bold" style={{ color: primaryColor }}>
+                        {ms.year}
+                      </div>
+                      <div className="text-sm font-semibold">{ms.title}</div>
+                      <p className="text-xs opacity-75 leading-relaxed">{ms.description}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 3: DREAM WISHLIST */}
+      {sectionVisibility.wishlist && (
+        <section
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b"
+          style={{ borderColor: activeTheme.borderColor }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                Our Dream Wishlist
+              </p>
+              <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
+                Bless Our Shared Dreams &amp; Milestones
+              </h2>
+            </div>
+            <p className="text-xs opacity-70 max-w-md">
+              Select any dream goal below and click <strong>Send Shagun</strong> to contribute a simulated wedding gift with our transparent 3% service fee breakdown.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {activeWishlist.map((goal) => {
+              const percent =
+                goal.targetAmount > 0
+                  ? Math.min(100, Math.round((goal.raisedAmount / goal.targetAmount) * 100))
+                  : 0;
+              const hideTarget = privacy.hideTargetAmounts || goal.hideTargetPublicly;
+              const hideProgress = privacy.hideContributionProgress || goal.hideProgressPublicly;
+
+              return (
+                <article
+                  key={goal.id}
+                  className="rounded-2xl border overflow-hidden flex flex-col justify-between transition-all"
+                  style={{
+                    backgroundColor: activeTheme.surfaceBg,
+                    borderColor: activeTheme.borderColor,
+                  }}
+                >
+                  <div>
+                    <div
+                      className="aspect-4/3 w-full overflow-hidden border-b"
+                      style={{ borderColor: activeTheme.borderColor }}
+                    >
+                      <OptimizedPicture
+                        src={goal.image}
+                        alt={goal.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+
+                    <div className="p-6 space-y-3">
+                      <div className="flex items-center justify-between gap-2 text-xs opacity-70">
+                        <span className="font-semibold" style={{ color: primaryColor }}>
+                          {goal.category}
+                        </span>
+                        <span className="tabular-nums">{goal.contributorsCount} blessings</span>
+                      </div>
+
+                      <h3 className={`${headingFontClass} text-2xl font-bold`}>
+                        {goal.title}
+                      </h3>
+
+                      <p className="text-sm opacity-80 leading-relaxed">
+                        {goal.description}
+                      </p>
+
+                      {goal.coupleNote && (
+                        <p className="text-xs italic pt-1" style={{ color: primaryColor }}>
+                          Note from {demoData.coupleNames}: “{goal.coupleNote}”
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-6 pt-0 space-y-4">
+                    {!hideProgress && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-baseline justify-between text-xs tabular-nums">
+                          <span className="font-bold text-sm" style={{ color: primaryColor }}>
+                            ₹{formatInr(goal.raisedAmount)} blessed
+                          </span>
+                          {!hideTarget && (
+                            <span className="opacity-70">
+                              Target: ₹{formatInr(goal.targetAmount)} ({percent}%)
+                            </span>
+                          )}
+                        </div>
+                        <div className="w-full h-2.5 bg-[#E4D5C3]/50 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-700"
+                            style={{
+                              width: `${percent}%`,
+                              backgroundColor: primaryColor,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Preset Gift Amount Quick Buttons: ₹501, ₹1,001, ₹2,101, ₹5,001 */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {PRESET_SHAGUN_AMOUNTS.map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => openContributionSimulator(goal, amt)}
+                          className="px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer tabular-nums hover:opacity-90"
+                          style={{
+                            borderColor: activeTheme.borderColor,
+                            backgroundColor: canvasBg,
+                          }}
+                        >
+                          + ₹{formatInr(amt)}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openContributionSimulator(goal)}
+                      className="w-full py-3 px-4 rounded-lg text-xs sm:text-sm font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer flex items-center justify-center gap-2"
+                      style={{ backgroundColor: primaryColor }}
+                    >
+                      <Gift className="w-4 h-4" style={{ color: accentColor }} />
+                      <span>Send Shagun</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 4: PHOTO GALLERY WITH FULLSCREEN PREVIEW */}
+      {sectionVisibility.gallery && demoData.gallery && demoData.gallery.length > 0 && (
+        <section
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b"
+          style={{ borderColor: activeTheme.borderColor }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                Celebration Memories
+              </p>
+              <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
+                Photo Gallery
+              </h2>
+            </div>
+            <span className="text-xs opacity-70">Click any photograph for fullscreen view</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {demoData.gallery.map((photo) => (
+              <button
+                key={photo.id}
+                type="button"
+                onClick={() => setLightboxPhoto(photo)}
+                className="group rounded-2xl border overflow-hidden text-left cursor-pointer transition-all"
+                style={{
+                  backgroundColor: activeTheme.surfaceBg,
+                  borderColor: activeTheme.borderColor,
+                }}
+              >
+                <div className="relative aspect-4/3 overflow-hidden">
+                  <OptimizedPicture
+                    src={photo.url}
+                    alt={photo.caption}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                  <div className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+                <div className="p-3.5 space-y-0.5">
+                  <div className="text-[11px] font-semibold" style={{ color: primaryColor }}>
+                    {photo.eventTag}
+                  </div>
+                  <div className="text-xs font-medium truncate">{photo.caption}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 5: CELEBRATION ITINERARY & DIGITAL GUESTBOOK */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+          {/* Left 5 Cols: Wedding Events Schedule */}
+          {sectionVisibility.events && (
+            <div className="lg:col-span-5 space-y-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  Celebration Schedule
+                </p>
+                <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
+                  Wedding Festivities
+                </h2>
+              </div>
+
+              <div className="space-y-4">
+                {demoData.events.map((evt, index) => (
+                  <div
+                    key={evt.id}
+                    className="p-5 rounded-xl border space-y-2"
+                    style={{
+                      backgroundColor: activeTheme.surfaceBg,
+                      borderColor: activeTheme.borderColor,
+                    }}
+                  >
+                    <div className="text-xs font-semibold" style={{ color: primaryColor }}>
+                      0{index + 1}. {evt.date} · {evt.time}
+                    </div>
+                    <h3 className={`${headingFontClass} text-xl font-bold`}>
+                      {evt.title}
+                    </h3>
+                    <p className="text-xs opacity-75 leading-relaxed">
+                      {evt.description}
+                    </p>
+                    <div
+                      className="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-75"
+                      style={{ borderColor: activeTheme.borderColor }}
+                    >
+                      {!privacy.hideVenue && (
+                        <span className="flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                          {evt.venue}
+                        </span>
+                      )}
+                      <span>Attire: {evt.dressCode}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Right 7 Cols: Digital Guestbook & Blessings Wall */}
+          {sectionVisibility.guestbook && !privacy.disableGuestbook && (
+            <div className={sectionVisibility.events ? 'lg:col-span-7 space-y-6' : 'lg:col-span-12 space-y-6'}>
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                    Digital Guestbook &amp; Aashirwad
+                  </p>
+                  <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
+                    Wedding Wishes &amp; Blessings
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGuestbookModalOpen(true)}
+                  className="px-4 py-2.5 rounded-lg text-white text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer inline-flex items-center gap-2"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  <MessageSquareHeart className="w-4 h-4" style={{ color: accentColor }} />
+                  <span>Leave a Wish</span>
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                {approvedGuestbookEntries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="p-5 rounded-xl border space-y-2.5"
+                    style={{
+                      backgroundColor: activeTheme.surfaceBg,
+                      borderColor: activeTheme.borderColor,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold">
+                          {privacy.hideContributorNamesPublicly ? 'Loved One & Well-Wisher' : entry.guestName}
+                        </h3>
+                        <div className="text-xs opacity-60">{entry.relation}</div>
+                      </div>
+                      <span className="text-[11px] opacity-60">{entry.displayDate}</span>
+                    </div>
+                    <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
+                      “{entry.message}”
+                    </p>
+                  </div>
+                ))}
+
+                {demoData.recentBlessings.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-5 rounded-xl border space-y-2.5"
+                    style={{
+                      backgroundColor: activeTheme.surfaceBg,
+                      borderColor: activeTheme.borderColor,
+                    }}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold">
+                          {b.isAnonymous || privacy.hideContributorNamesPublicly
+                            ? 'Anonymous Well-Wisher'
+                            : b.guestName}
+                        </h3>
+                        <div className="text-xs opacity-65">
+                          {b.relation} · Blessed <strong>{b.goalTitle}</strong>
+                        </div>
+                      </div>
+                      {!privacy.hideTargetAmounts && (
+                        <div className="text-right tabular-nums">
+                          <div className="text-xs font-bold" style={{ color: primaryColor }}>
+                            ₹{formatInr(b.giftAmount)} Shagun
+                          </div>
+                          <div className="text-[10px] opacity-55">{b.timestamp}</div>
+                        </div>
+                      )}
+                    </div>
+                    <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
+                      “{b.message}”
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* SECTION 6: PERSONALISED THANK-YOU SECTION & SUBTLE SHAGUNLY BRANDING */}
+      {sectionVisibility.thankYou && (
+        <section
+          className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 text-center space-y-5 border-t"
+          style={{ borderColor: activeTheme.borderColor }}
+        >
+          <Heart className="w-6 h-6 mx-auto" style={{ color: primaryColor }} />
+          <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+            With Gratitude, {demoData.coupleNames}
+          </h2>
+          <p className="max-w-2xl mx-auto text-sm sm:text-base opacity-80 leading-relaxed font-serif-luxury italic text-xl">
+            “{demoData.thankYouNote ||
+              'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'}”
+          </p>
+          <div className="pt-4 flex flex-wrap items-center justify-center gap-4 text-xs opacity-65">
+            <span>Personalised Wedding Link: {dynamicWeddingUrl}</span>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={onOpenCreateStudio}
+              className="underline hover:opacity-100 cursor-pointer font-semibold"
+              style={{ color: primaryColor }}
+            >
+              Crafted with Shagunly — Create Your Free Wedding Page
+            </button>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={() => {
+                setReportSubmittedMsg(null);
+                setReportModalOpen(true);
+              }}
+              className="underline hover:opacity-100 cursor-pointer"
+            >
+              Report Inappropriate Content
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* REPORT INAPPROPRIATE CONTENT MODAL (Step 3 Section 17) */}
+      {reportModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 text-[#262626] space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="text-xs font-semibold text-[#782F40]">
+                  Trust &amp; Safety Moderation
+                </span>
+                <h3 className="font-serif-luxury text-2xl font-bold">
+                  Report Wedding Page (/w/{demoData.slug})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(false)}
+                className="p-1.5 rounded-lg text-[#262626]/60 hover:text-[#262626] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {reportSubmittedMsg ? (
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium space-y-2 text-center">
+                <CheckCircle2 className="w-6 h-6 text-emerald-700 mx-auto" />
+                <div>{reportSubmittedMsg}</div>
+              </div>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitContentReport({
+                    weddingId: demoData.id || 'wedding_aarav_ananya',
+                    slug: demoData.slug,
+                    coupleNames: demoData.coupleNames,
+                    reporterEmail: reportEmail.trim() || 'anonymous.guest@shagunly.in',
+                    reasonCategory: reportReasonCategory,
+                    description:
+                      reportDescription.trim() || 'Submitted via public wedding page report form.',
+                  });
+                  setReportDescription('');
+                  setReportSubmittedMsg(
+                    'Thank you. Your report has been logged for Shagunly Super Admin moderation review.'
+                  );
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Violation Category</label>
+                  <select
+                    value={reportReasonCategory}
+                    onChange={(e) =>
+                      setReportReasonCategory(
+                        e.target.value as ContentReportItem['reasonCategory']
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  >
+                    <option value="Inappropriate imagery">Inappropriate imagery</option>
+                    <option value="Fake/impersonated couple">Fake/impersonated couple</option>
+                    <option value="Spam or misleading links">Spam or misleading links</option>
+                    <option value="Other violation">Other violation</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Your Email (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={reportEmail}
+                    onChange={(e) => setReportEmail(e.target.value)}
+                    placeholder="guest@example.com"
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Details *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={reportDescription}
+                    onChange={(e) => setReportDescription(e.target.value)}
+                    placeholder="Describe the issue for our moderation team..."
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Submit Report to Super Admin
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* FULLSCREEN GALLERY LIGHTBOX MODAL */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <div
+            className="max-w-4xl w-full bg-[#262626] rounded-2xl overflow-hidden border border-[#B89A5E]/40"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3 text-white border-b border-white/10">
+              <div>
+                <span className="text-xs text-[#B89A5E] font-semibold">{lightboxPhoto.eventTag}</span>
+                <h4 className="font-serif-luxury text-xl font-bold">{lightboxPhoto.caption}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                className="p-1.5 rounded-lg text-white/70 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="max-h-[75vh] overflow-hidden bg-black flex items-center justify-center">
+              <OptimizedPicture
+                src={lightboxPhoto.url}
+                alt={lightboxPhoto.caption}
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DIGITAL GUESTBOOK LEAVE A WISH MODAL */}
+      {guestbookModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 sm:p-7 text-[#262626] space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="text-xs font-semibold text-[#782F40]">Digital Guestbook</span>
+                <h3 className="font-serif-luxury text-2xl font-bold">
+                  Leave a Wedding Blessing for {demoData.coupleNames}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGuestbookModalOpen(false)}
+                className="p-1.5 rounded-lg text-[#262626]/60 hover:text-[#262626] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {wishSubmittedNotice ? (
+              <div className="p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold text-center space-y-2">
+                <CheckCircle2 className="w-6 h-6 text-emerald-700 mx-auto" />
+                <div>{wishSubmittedNotice}</div>
+              </div>
+            ) : (
+              <form onSubmit={handleLeaveGuestbookWish} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Your Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={wishGuestName}
+                    onChange={(e) => setWishGuestName(e.target.value)}
+                    placeholder="e.g. Sunita & Rajesh Khanna"
+                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Relation to Couple</label>
+                  <input
+                    type="text"
+                    value={wishRelation}
+                    onChange={(e) => setWishRelation(e.target.value)}
+                    placeholder="e.g. Family Friends"
+                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Your Wedding Blessing *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={wishMessage}
+                    onChange={(e) => setWishMessage(e.target.value)}
+                    placeholder={`Write your heartfelt wishes for ${demoData.coupleNames}...`}
+                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Post Wedding Blessing
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* GIFT CONTRIBUTION CHECKOUT MODAL (Section 9) */}
+      {selectedGoal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto">
+          <div className="relative w-full max-w-lg rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 sm:p-8 shadow-2xl text-[#262626] my-8">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E4D5C3]">
+              <div>
+                <span className="text-xs font-semibold text-[#782F40]">
+                  Send Shagun · Simulated Demonstration Checkout
+                </span>
+                <h3 className="font-serif-luxury text-2xl font-bold text-[#262626] mt-0.5">
+                  {selectedGoal.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedGoal(null)}
+                className="p-1.5 rounded-lg text-[#262626]/60 hover:text-[#262626] hover:bg-[#E4D5C3]/40 transition-colors cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {contributionReceipt ? (
+              <div className="py-6 space-y-5 text-center">
+                <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto animate-bounce">
+                  <CheckCircle2 className="w-7 h-7" />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-xs font-mono font-bold text-[#782F40]">
+                    Ref: {contributionReceipt.transactionRef}
+                  </div>
+                  <h4 className="font-serif-luxury text-3xl font-bold text-[#262626]">
+                    Thank You for Your Shagun Blessing!
+                  </h4>
+                  <p className="text-xs text-[#262626]/75 max-w-md mx-auto leading-relaxed">
+                    Thank you, <strong>{contributionReceipt.contributorName}</strong>. Your simulated contribution has updated{' '}
+                    <strong>{demoData.coupleNames}</strong>’s dream wishlist, contribution history ledger, and dashboard statistics.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border border-[#E4D5C3] text-left text-xs space-y-2 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-[#262626]/70">Demonstration Reference</span>
+                    <span className="font-mono font-semibold text-[#782F40]">
+                      {contributionReceipt.transactionRef}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#262626]/70">
+                      Intended Couple Allocation (100%)
+                    </span>
+                    <span className="font-semibold text-[#262626]">
+                      ₹{formatInr(contributionReceipt.giftAmountInr)} ({contributionReceipt.giftAmountPaise} paise)
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#262626]/70">Gross Shagunly Service Fee (3%)</span>
+                    <span className="font-semibold text-[#262626]">
+                      ₹{formatInr(contributionReceipt.serviceFeeInr)} ({contributionReceipt.serviceFeePaise} paise)
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-[#E4D5C3] flex justify-between text-sm font-bold text-[#782F40]">
+                    <span>Total Simulated Guest Payment</span>
+                    <span>₹{formatInr(contributionReceipt.totalPayableInr)}</span>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                  Demonstration Notice: This is a simulated transaction. No real money has been transferred.
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedGoal(null)}
+                  className="w-full py-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Return to {demoData.coupleNames}’s Wedding Page
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSimulateSubmit} className="pt-5 space-y-4">
+                {/* Preset Gift Amounts: ₹501, ₹1,001, ₹2,101 and ₹5,001 + Custom */}
+                <div>
+                  <label className="block text-xs font-semibold text-[#262626] mb-2">
+                    Select Auspicious Shagun Gift Amount (INR)
+                  </label>
+                  <div className="grid grid-cols-4 gap-2 mb-2.5">
+                    {PRESET_SHAGUN_AMOUNTS.map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setGiftAmount(amt)}
+                        className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
+                          giftAmount === amt
+                            ? 'bg-[#782F40] text-white border-[#782F40]'
+                            : 'bg-white text-[#262626] border-[#E4D5C3] hover:border-[#B89A5E]'
+                        }`}
+                      >
+                        ₹{formatInr(amt)}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number"
+                    min={101}
+                    max={1000000}
+                    value={giftAmount}
+                    onChange={(e) => setGiftAmount(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E4D5C3] text-sm font-semibold text-[#262626] tabular-nums focus:outline-2 focus:outline-[#782F40]"
+                    placeholder="Enter custom gift amount (₹)"
+                    required
+                  />
+                </div>
+
+                {/* Accurate Integer-Paise 3% Service Fee Breakdown Box */}
+                <div className="p-4 rounded-xl bg-white border border-[#E4D5C3] space-y-2 text-xs tabular-nums">
+                  <div className="flex items-center justify-between text-[#262626]">
+                    <span>Wedding Gift (Intended Couple Allocation)</span>
+                    <span className="font-semibold">₹{formatInr(feeBreakdown.coupleAllocation)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#262626]/75">
+                    <span>Shagunly Service Fee ({feeBreakdown.serviceFeePercent}%)</span>
+                    <span>+ ₹{formatInr(feeBreakdown.serviceFee)}</span>
+                  </div>
+                  <div className="pt-2 border-t border-[#E4D5C3] flex items-center justify-between text-sm font-bold text-[#782F40]">
+                    <span>Total Payable</span>
+                    <span>₹{formatInr(feeBreakdown.totalGuestPayable)}</span>
+                  </div>
+                  <p className="text-[11px] text-[#262626]/60 pt-1">
+                    Calculated accurately in integer paise ({feeBreakdown.giftAmountPaise} + {feeBreakdown.serviceFeePaise} = {feeBreakdown.totalGuestPayablePaise} paise). Payment processing expenses and applicable taxes are kept separate from gross commission.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#262626] mb-1">
+                      Guest Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder="e.g. Priya & Rahul Verma"
+                      className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#262626] mb-1">
+                      Relation to Couple
+                    </label>
+                    <input
+                      type="text"
+                      value={guestRelation}
+                      onChange={(e) => setGuestRelation(e.target.value)}
+                      placeholder="e.g. Bride’s Cousin"
+                      className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#262626] mb-1">
+                    Optional Wedding Blessing
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={guestMessage}
+                    onChange={(e) => setGuestMessage(e.target.value)}
+                    placeholder={`Write a warm blessing for ${demoData.coupleNames}...`}
+                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-[#262626] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isAnonymousGift}
+                    onChange={(e) => setIsAnonymousGift(e.target.checked)}
+                    className="rounded border-[#E4D5C3] text-[#782F40]"
+                  />
+                  <span>Make my gift anonymous on the public wedding website (visible only to the couple)</span>
+                </label>
+
+                <div className="p-3 rounded-lg bg-[#E4D5C3]/35 text-[11px] text-[#262626]/80 flex items-start gap-2">
+                  <Info className="w-4 h-4 text-[#782F40] shrink-0 mt-0.5" />
+                  <span>
+                    Demonstration Payment Notice: No real payment gateway is active and no real money or financial credentials are collected.
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGoal(null)}
+                    className="px-4 py-2.5 rounded-lg border border-[#E4D5C3] text-xs font-semibold text-[#262626] hover:bg-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer tabular-nums"
+                  >
+                    Simulate Contribution (₹{formatInr(feeBreakdown.totalGuestPayable)})
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

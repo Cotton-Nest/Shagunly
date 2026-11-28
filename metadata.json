@@ -1,0 +1,8 @@
+{
+  "name": "Shugunly",
+  "description": "Shagunly — Turn Wedding Gifts Into Dreams. Personalized Indian wedding websites and dream wishlists where loved ones contribute towards meaningful milestones.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
