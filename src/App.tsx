@@ -37,6 +37,9 @@ const CoupleDashboard = lazy(() =>
 const SuperAdminPanel = lazy(() =>
   import('./components/SuperAdminPanel').then((m) => ({ default: m.SuperAdminPanel }))
 );
+const PublicWeddingCardView = lazy(() =>
+  import('./components/PublicWeddingCardView').then((m) => ({ default: m.PublicWeddingCardView }))
+);
 
 const VALID_URL_TABS = new Set<AppRouteTab>([
   'home',
@@ -48,6 +51,7 @@ const VALID_URL_TABS = new Set<AppRouteTab>([
   'create',
   'dashboard',
   'wedding-page',
+  'wedding-card-view',
   'super-admin',
 ]);
 
@@ -65,6 +69,13 @@ function resolveRouteFromLocation(): ResolvedLocationRoute {
     const parts = rawPath.split('/');
     const slug = normalizeCoupleSlug(parts[1] || 'aarav-ananya');
     return { tab: 'wedding-page', slug: slug || 'aarav-ananya' };
+  }
+
+  // Dynamic Web-Based Digital Wedding Card Invitation route: /card/:cardSlug
+  if (rawPath.startsWith('card/') || rawPath.startsWith('invite/')) {
+    const parts = rawPath.split('/');
+    const cardSlug = normalizeCoupleSlug(parts[1] || 'aarav-ananya-main-wedding');
+    return { tab: 'wedding-card-view', slug: cardSlug || 'aarav-ananya-main-wedding' };
   }
 
   if (rawPath === 'demo') {
@@ -121,6 +132,7 @@ export function App() {
     setActiveWeddingBySlug,
     updateThemeConfig,
     incrementVisitCount,
+    recordCardInvitationVisit,
   } = useTenant();
 
   const [routeState, setRouteState] = useState<ResolvedLocationRoute>(() =>
@@ -162,6 +174,26 @@ export function App() {
         const targetPath = `/w/${targetSlug}`;
         if (window.location.pathname !== targetPath) {
           window.history.pushState({ tab: 'wedding-page', slug: targetSlug }, '', targetPath);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (tab === 'wedding-card-view') {
+      const targetCardSlug = normalizeCoupleSlug(
+        slugOverride || `${activeWedding.slug}-main-wedding`
+      );
+      recordCardInvitationVisit(targetCardSlug);
+      setRouteState({ tab: 'wedding-card-view', slug: targetCardSlug });
+      if (typeof window !== 'undefined') {
+        const targetPath = `/card/${targetCardSlug}`;
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState(
+            { tab: 'wedding-card-view', slug: targetCardSlug },
+            '',
+            targetPath
+          );
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -364,6 +396,18 @@ export function App() {
               <CoupleDashboard
                 onOpenPublicWeddingPage={(slug) => navigateToTab('wedding-page', slug)}
                 onStartNewOnboarding={() => navigateToTab('create')}
+                onOpenWebInvitationCard={(cardSlug) =>
+                  navigateToTab('wedding-card-view', cardSlug)
+                }
+              />
+            )}
+
+            {activeTab === 'wedding-card-view' && (
+              <PublicWeddingCardView
+                cardSlug={activeSlug}
+                onVisitWeddingWebsite={(wSlug) => navigateToTab('wedding-page', wSlug)}
+                onSwitchCardSlug={(cSlug) => navigateToTab('wedding-card-view', cSlug)}
+                onOpenDashboard={() => navigateToTab('dashboard')}
               />
             )}
 

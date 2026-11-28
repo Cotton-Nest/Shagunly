@@ -53,10 +53,12 @@ import {
   downloadSvgFile,
 } from '../utils/qrCodeGenerator';
 import { OptimizedPicture } from './OptimizedPicture';
+import { WeddingCardStudio } from './WeddingCardStudio';
 
 export type DashboardSectionId =
   | 'overview'
   | 'website'
+  | 'card-studio'
   | 'wishlist'
   | 'themes'
   | 'gallery'
@@ -69,6 +71,7 @@ export type DashboardSectionId =
 interface CoupleDashboardProps {
   onOpenPublicWeddingPage: (slug: string) => void;
   onStartNewOnboarding: () => void;
+  onOpenWebInvitationCard?: (cardSlug: string) => void;
 }
 
 const NAV_SECTIONS: Array<{
@@ -78,6 +81,7 @@ const NAV_SECTIONS: Array<{
 }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'website', label: 'My Wedding Website', icon: Globe },
+  { id: 'card-studio', label: 'Wedding Card Studio', icon: Sparkles },
   { id: 'wishlist', label: 'Dream Wishlist', icon: Gift },
   { id: 'themes', label: 'Wedding Themes', icon: Palette },
   { id: 'gallery', label: 'Photo Gallery', icon: ImageIcon },
@@ -91,6 +95,7 @@ const NAV_SECTIONS: Array<{
 export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   onOpenPublicWeddingPage,
   onStartNewOnboarding,
+  onOpenWebInvitationCard,
 }) => {
   const {
     weddings,
@@ -666,9 +671,19 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
               {/* Quick Actions */}
               <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
-                <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                  Quick Actions
-                </h3>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                    Quick Actions
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('card-studio')}
+                    className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#E4D5C3]" />
+                    <span>Open Digital Wedding Card Studio →</span>
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   <button
                     type="button"
@@ -2343,6 +2358,15 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                 </button>
               </div>
             </div>
+          )}
+
+          {/* 11. DIGITAL WEDDING CARD STUDIO */}
+          {activeSection === 'card-studio' && (
+            <WeddingCardStudio
+              onOpenPublicWeddingWebsite={onOpenPublicWeddingPage}
+              onOpenWebInvitationCard={onOpenWebInvitationCard}
+              onNotify={showToast}
+            />
           )}
         </div>
       </div>

@@ -10,6 +10,7 @@ export type AppRouteTab =
   | 'create'
   | 'dashboard'
   | 'wedding-page'
+  | 'wedding-card-view'
   | 'super-admin';
 
 export type PublicRouteSlug =
@@ -93,9 +94,9 @@ export const ROUTE_SEO_MAP: Record<AppRouteTab, RouteSeoMetadata> = {
   dashboard: {
     tab: 'dashboard',
     path: '/dashboard',
-    title: `Couple Dashboard — Manage Your Wedding Website | ${BRAND_CONFIG.brandName}`,
+    title: `Couple Dashboard & Wedding Card Studio | ${BRAND_CONFIG.brandName}`,
     description:
-      'Manage your personalised ShagunShri wedding website, dream wishlist goals, 5 luxury themes, photo gallery, contributions ledger, QR code sharing, and privacy settings.',
+      'Manage your personalised ShagunShri wedding website, Digital Wedding Card Studio, dream wishlist goals, 5 luxury themes, photo gallery, contributions ledger, and QR code sharing.',
   },
   'wedding-page': {
     tab: 'wedding-page',
@@ -104,18 +105,28 @@ export const ROUTE_SEO_MAP: Record<AppRouteTab, RouteSeoMetadata> = {
     description:
       'Celebrate our wedding and explore our story, ceremony schedule, photo gallery, guestbook, and dream wishlist on ShagunShri.',
   },
+  'wedding-card-view': {
+    tab: 'wedding-card-view',
+    path: '/card/aarav-ananya-main-wedding',
+    title: `Digital Wedding Invitation — ${BRAND_CONFIG.brandName}`,
+    description:
+      'View our personalised digital wedding invitation card and explore our wedding wishlist on ShagunShri — Shagun se sapno tak...',
+  },
   'super-admin': {
     tab: 'super-admin',
     path: '/super-admin',
     title: `${BRAND_CONFIG.brandName} Super Admin — Platform Governance & Commission Control`,
     description:
-      'Dedicated ShagunShri Super Admin dashboard for multi-tenant governance, 3% commission management, revenue reporting, KYC monitoring, and audit logs.',
+      'Dedicated ShagunShri Super Admin dashboard for multi-tenant governance, 3% commission management, wedding card template management, revenue reporting, and audit logs.',
   },
 };
 
 export function getRoutePath(tab: AppRouteTab, slug?: string): string {
   if ((tab === 'wedding-page' || tab === 'demo') && slug) {
     return `/w/${slug}`;
+  }
+  if (tab === 'wedding-card-view' && slug) {
+    return `/card/${slug}`;
   }
   return ROUTE_SEO_MAP[tab]?.path ?? '/';
 }

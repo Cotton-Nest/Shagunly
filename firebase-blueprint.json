@@ -308,6 +308,118 @@
         "createdAt": { "type": "number" }
       },
       "required": ["id", "actorEmail", "actorRole", "action", "details", "createdAt"]
+    },
+    "WeddingCard": {
+      "title": "WeddingCard",
+      "description": "Tenant-isolated digital wedding card configuration and draft settings. Never stores Base64 or rendered PNG/JPG/PDF blobs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "cardSlug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "weddingSlug": { "type": "string", "maxLength": 64 },
+        "cardTitle": { "type": "string", "maxLength": 120 },
+        "templateId": { "type": "string", "maxLength": 64 },
+        "templateVersion": { "type": "number" },
+        "formatId": {
+          "type": "string",
+          "enum": [
+            "portrait",
+            "square",
+            "premium-portrait",
+            "landscape",
+            "printable-a5",
+            "printable-a4",
+            "multi-page"
+          ]
+        },
+        "cardMode": { "type": "string", "enum": ["single-page", "multi-page"] },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "coupleNamesDisplay": { "type": "string", "maxLength": 140 },
+        "weddingDate": { "type": "string", "maxLength": 60 },
+        "weddingVenue": { "type": "string", "maxLength": 160 },
+        "couplePhotoUrl": { "type": "string", "maxLength": 500 },
+        "shagunSectionEnabled": { "type": "boolean" },
+        "shagunRequestMessage": { "type": "string", "maxLength": 500 },
+        "personalisedWebsiteUrl": { "type": "string", "maxLength": 300 },
+        "showQrCode": { "type": "boolean" },
+        "showWebsiteUrl": { "type": "boolean" },
+        "qrCodeCaption": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "cardSlug",
+        "weddingId",
+        "ownerUserId",
+        "weddingSlug",
+        "cardTitle",
+        "templateId",
+        "formatId",
+        "cardMode",
+        "status",
+        "createdAt"
+      ]
+    },
+    "PublicWeddingCard": {
+      "title": "PublicWeddingCard",
+      "description": "Sanitized public projection of a published digital wedding card (/card/{cardSlug}).",
+      "type": "object",
+      "properties": {
+        "cardSlug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "cardId": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "weddingSlug": { "type": "string", "maxLength": 64 },
+        "cardTitle": { "type": "string", "maxLength": 120 },
+        "templateId": { "type": "string", "maxLength": 64 },
+        "formatId": { "type": "string", "maxLength": 64 },
+        "cardMode": { "type": "string", "enum": ["single-page", "multi-page"] },
+        "status": { "type": "string", "enum": ["published", "unpublished"] },
+        "websiteVisibility": { "type": "string", "enum": ["public", "unlisted", "private"] },
+        "coupleNamesDisplay": { "type": "string", "maxLength": 140 },
+        "weddingDate": { "type": "string", "maxLength": 60 },
+        "weddingVenue": { "type": "string", "maxLength": 160 },
+        "couplePhotoUrl": { "type": "string", "maxLength": 500 },
+        "shagunSectionEnabled": { "type": "boolean" },
+        "shagunRequestMessage": { "type": "string", "maxLength": 500 },
+        "personalisedWebsiteUrl": { "type": "string", "maxLength": 300 },
+        "showQrCode": { "type": "boolean" },
+        "showWebsiteUrl": { "type": "boolean" },
+        "qrCodeCaption": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "cardSlug",
+        "cardId",
+        "weddingId",
+        "ownerUserId",
+        "weddingSlug",
+        "cardTitle",
+        "templateId",
+        "status",
+        "websiteVisibility"
+      ]
+    },
+    "WeddingCardTemplate": {
+      "title": "WeddingCardTemplate",
+      "description": "Global wedding card template managed exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "tier": { "type": "string", "enum": ["Included Free", "Future Premium Preview"] },
+        "isEnabled": { "type": "boolean" },
+        "orderIndex": { "type": "number" },
+        "backgroundColor": { "type": "string", "maxLength": 16 },
+        "primaryTextColor": { "type": "string", "maxLength": 16 },
+        "accentGoldColor": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "name", "category", "tier", "isEnabled", "orderIndex"]
     }
   },
   "firestore": {
@@ -374,6 +486,18 @@
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Protected administrative audit log."
+    },
+    "/weddingCards/{cardId}": {
+      "schema": { "$ref": "#/entities/WeddingCard" },
+      "description": "Private tenant wedding card configurations and drafts."
+    },
+    "/publicWeddingCards/{cardSlug}": {
+      "schema": { "$ref": "#/entities/PublicWeddingCard" },
+      "description": "Publicly accessible projection of published digital wedding cards (/card/{cardSlug})."
+    },
+    "/weddingCardTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/WeddingCardTemplate" },
+      "description": "Global wedding card templates catalog managed by Super Admin."
     }
   }
 }

@@ -42,6 +42,7 @@ import {
 } from '../firebase';
 import { BRAND_CONFIG } from '../config/brandConfig';
 import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
+import { SuperAdminWeddingCardManager } from './SuperAdminWeddingCardManager';
 
 type SuperAdminTab =
   | 'overview'
@@ -52,6 +53,7 @@ type SuperAdminTab =
   | 'revenue'
   | 'kyc'
   | 'themes'
+  | 'wedding-cards'
   | 'analytics'
   | 'reports'
   | 'announcements'
@@ -74,6 +76,7 @@ const SIDEBAR_ITEMS: { id: SuperAdminTab; label: string; icon: React.ComponentTy
   { id: 'revenue', label: 'Revenue Reports', icon: TrendingUp },
   { id: 'kyc', label: 'KYC and Verification', icon: BadgeCheck },
   { id: 'themes', label: 'Wedding Themes', icon: Palette },
+  { id: 'wedding-cards', label: 'Wedding Card Management', icon: Palette },
   { id: 'analytics', label: 'Platform Analytics', icon: BarChart3 },
   { id: 'reports', label: 'Reports and Complaints', icon: Flag },
   { id: 'announcements', label: 'Announcements', icon: Megaphone },
@@ -2479,6 +2482,13 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
               </table>
             </div>
           </div>
+        )}
+
+        {/* 16. WEDDING CARD MANAGEMENT */}
+        {activeTab === 'wedding-cards' && (
+          <SuperAdminWeddingCardManager
+            adminEmail={user?.email || 'adityaa.451485@gmail.com'}
+          />
         )}
       </main>
 

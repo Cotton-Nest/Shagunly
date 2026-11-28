@@ -37,6 +37,16 @@ import {
   AdminPermissions,
   FULL_OWNER_PERMISSIONS,
 } from './AuthContext';
+import {
+  SavedWeddingCard,
+  WeddingCardTemplateSpec,
+  WEDDING_CARD_TEMPLATES,
+  PredefinedShagunMessageOption,
+  POLITE_SHAGUN_MESSAGES,
+  QR_CODE_CAPTION_OPTIONS,
+  buildInitialSeededWeddingCards,
+  buildDefaultCardFromWedding,
+} from '../data/weddingCardData';
 
 const TENANT_STORAGE_KEY = 'shagunly_saas_tenants_v3';
 const DRAFTS_STORAGE_KEY = 'shagunly_saas_drafts_v3';
@@ -49,6 +59,10 @@ const REPORTS_STORAGE_KEY = 'shagunly_content_reports_v3';
 const ANNOUNCEMENTS_STORAGE_KEY = 'shagunly_announcements_v3';
 const ADMINS_STORAGE_KEY = 'shagunly_admin_registry_v3';
 const AUDIT_LOGS_STORAGE_KEY = 'shagunly_audit_logs_v3';
+const WEDDING_CARDS_STORAGE_KEY = 'shagunshri_wedding_cards_v1';
+const CARD_TEMPLATES_STORAGE_KEY = 'shagunshri_card_templates_v1';
+const SHAGUN_MESSAGES_STORAGE_KEY = 'shagunshri_shagun_messages_v1';
+const QR_CAPTIONS_STORAGE_KEY = 'shagunshri_qr_captions_v1';
 
 export interface CommissionSettingsState {
   id: string;
@@ -269,6 +283,31 @@ interface TenantContextType {
     targetId: string,
     details: string
   ) => void;
+  // Digital Wedding Card Studio State & Methods
+  weddingCards: SavedWeddingCard[];
+  activeCoupleCards: SavedWeddingCard[];
+  cardTemplates: WeddingCardTemplateSpec[];
+  managedShagunMessages: PredefinedShagunMessageOption[];
+  managedQrCaptions: string[];
+  saveWeddingCard: (card: SavedWeddingCard, isDraft?: boolean) => SavedWeddingCard;
+  duplicateWeddingCard: (cardId: string) => SavedWeddingCard | null;
+  renameWeddingCard: (cardId: string, newTitle: string) => void;
+  deleteWeddingCard: (cardId: string) => void;
+  recordCardDownload: (cardId: string) => void;
+  recordCardInvitationVisit: (cardSlug: string) => void;
+  getWeddingCardBySlug: (cardSlug: string) => SavedWeddingCard | null;
+  createCardTemplate: (template: WeddingCardTemplateSpec, adminEmail: string) => void;
+  updateCardTemplate: (
+    templateId: string,
+    updates: Partial<WeddingCardTemplateSpec>,
+    adminEmail: string
+  ) => void;
+  reorderCardTemplate: (templateId: string, direction: 'up' | 'down', adminEmail: string) => void;
+  updatePredefinedShagunMessages: (
+    messages: PredefinedShagunMessageOption[],
+    adminEmail: string
+  ) => void;
+  updatePredefinedQrCaptions: (captions: string[], adminEmail: string) => void;
 }
 
 const DEFAULT_COMMISSION_SETTINGS: CommissionSettingsState = {
@@ -639,6 +678,93 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // ignore
     }
   }, [auditLogs]);
+
+  // Digital Wedding Card Studio State
+  const [cardTemplates, setCardTemplates] = useState<WeddingCardTemplateSpec[]>(() => {
+    try {
+      const saved = localStorage.getItem(CARD_TEMPLATES_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length >= 10) return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    return WEDDING_CARD_TEMPLATES;
+  });
+
+  const [managedShagunMessages, setManagedShagunMessages] = useState<
+    PredefinedShagunMessageOption[]
+  >(() => {
+    try {
+      const saved = localStorage.getItem(SHAGUN_MESSAGES_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    return POLITE_SHAGUN_MESSAGES;
+  });
+
+  const [managedQrCaptions, setManagedQrCaptions] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(QR_CAPTIONS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    return QR_CODE_CAPTION_OPTIONS;
+  });
+
+  const [weddingCards, setWeddingCards] = useState<SavedWeddingCard[]>(() => {
+    try {
+      const saved = localStorage.getItem(WEDDING_CARDS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    return buildInitialSeededWeddingCards(enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS));
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CARD_TEMPLATES_STORAGE_KEY, JSON.stringify(cardTemplates));
+    } catch {
+      // ignore
+    }
+  }, [cardTemplates]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHAGUN_MESSAGES_STORAGE_KEY, JSON.stringify(managedShagunMessages));
+    } catch {
+      // ignore
+    }
+  }, [managedShagunMessages]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(QR_CAPTIONS_STORAGE_KEY, JSON.stringify(managedQrCaptions));
+    } catch {
+      // ignore
+    }
+  }, [managedQrCaptions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WEDDING_CARDS_STORAGE_KEY, JSON.stringify(weddingCards));
+    } catch {
+      // ignore
+    }
+  }, [weddingCards]);
 
   const recordAuditLog = (
     actorEmail: string,
@@ -1972,10 +2098,316 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
+  // Filter saved wedding cards strictly to the active couple tenant
+  const activeCoupleCards = weddingCards.filter(
+    (c) => c.weddingId === activeWedding.id || c.weddingSlug === activeWedding.slug
+  );
+
+  // Sync Wedding Card metadata to Firestore without storing Base64 or rendered images
+  const syncWeddingCardToFirestoreIfAuthenticated = async (card: SavedWeddingCard) => {
+    const fbUser = auth.currentUser;
+    if (!fbUser || !fbUser.emailVerified || !card.id) return;
+    try {
+      const uid = fbUser.uid;
+      const safePhotoUrl = card.couplePhotoUrl.startsWith('data:image')
+        ? SHAGUNLY_IMAGES.demoCouple
+        : card.couplePhotoUrl.slice(0, 480);
+
+      await setDoc(doc(db, 'weddingCards', card.id), {
+        id: card.id,
+        cardSlug: normalizeCoupleSlug(card.cardSlug),
+        weddingId: card.weddingId,
+        ownerUserId: uid,
+        weddingSlug: normalizeCoupleSlug(card.weddingSlug),
+        cardTitle: sanitizeUserText(card.cardTitle, 120),
+        templateId: card.templateId.slice(0, 64),
+        templateVersion: card.templateVersion || 1,
+        formatId: card.formatId,
+        cardMode: card.cardMode,
+        status: card.status,
+        coupleNamesDisplay: sanitizeUserText(card.coupleNamesDisplay, 140),
+        weddingDate: sanitizeUserText(card.weddingDate, 60),
+        weddingVenue: sanitizeUserText(card.weddingVenue, 160),
+        couplePhotoUrl: safePhotoUrl,
+        shagunSectionEnabled: Boolean(card.shagunSectionEnabled),
+        shagunRequestMessage: sanitizeUserText(card.shagunRequestMessage, 500),
+        personalisedWebsiteUrl: card.personalisedWebsiteUrl.slice(0, 300),
+        showQrCode: Boolean(card.showQrCode),
+        showWebsiteUrl: Boolean(card.showWebsiteUrl),
+        qrCodeCaption: sanitizeUserText(card.qrCodeCaption, 120),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+
+      if (card.status === 'published' && activeWedding.privacy?.visibility !== 'private') {
+        const cleanCardSlug = normalizeCoupleSlug(card.cardSlug);
+        await setDoc(doc(db, 'publicWeddingCards', cleanCardSlug), {
+          cardSlug: cleanCardSlug,
+          cardId: card.id,
+          weddingId: card.weddingId,
+          ownerUserId: uid,
+          weddingSlug: normalizeCoupleSlug(card.weddingSlug),
+          cardTitle: sanitizeUserText(card.cardTitle, 120),
+          templateId: card.templateId.slice(0, 64),
+          formatId: card.formatId,
+          cardMode: card.cardMode,
+          status: 'published',
+          websiteVisibility: activeWedding.privacy?.visibility || 'public',
+          coupleNamesDisplay: sanitizeUserText(card.coupleNamesDisplay, 140),
+          weddingDate: sanitizeUserText(card.weddingDate, 60),
+          weddingVenue: activeWedding.privacy?.hideVenue
+            ? ''
+            : sanitizeUserText(card.weddingVenue, 160),
+          couplePhotoUrl: safePhotoUrl,
+          shagunSectionEnabled: Boolean(card.shagunSectionEnabled),
+          shagunRequestMessage: sanitizeUserText(card.shagunRequestMessage, 500),
+          personalisedWebsiteUrl: card.personalisedWebsiteUrl.slice(0, 300),
+          showQrCode: Boolean(card.showQrCode),
+          showWebsiteUrl: Boolean(card.showWebsiteUrl),
+          qrCodeCaption: sanitizeUserText(card.qrCodeCaption, 120),
+          updatedAt: Date.now(),
+        });
+        recordSparkWrite(2);
+      } else {
+        recordSparkWrite(1);
+      }
+    } catch {
+      // Demo tenant fallback
+    }
+  };
+
+  const saveWeddingCard = (card: SavedWeddingCard, isDraft = false): SavedWeddingCard => {
+    const cleanTitle = sanitizeUserText(card.cardTitle || 'Wedding Invitation', 120);
+    const slugSuffix =
+      cleanTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'card';
+    const cardSlug = normalizeCoupleSlug(
+      card.cardSlug || `${card.weddingSlug}-${slugSuffix}`
+    );
+
+    const updatedCard: SavedWeddingCard = {
+      ...card,
+      cardTitle: cleanTitle,
+      cardSlug,
+      weddingId: card.weddingId || activeWedding.id || `wedding_${activeWedding.slug}`,
+      ownerUserId: card.ownerUserId || activeWedding.ownerUserId || `uid_${activeWedding.slug}`,
+      weddingSlug: card.weddingSlug || activeWedding.slug,
+      status: isDraft ? 'draft' : card.status || 'published',
+      updatedAtIso: new Date().toISOString(),
+    };
+
+    setWeddingCards((prev) => {
+      const exists = prev.some((c) => c.id === updatedCard.id);
+      if (exists) {
+        return prev.map((c) => (c.id === updatedCard.id ? updatedCard : c));
+      }
+      return [updatedCard, ...prev];
+    });
+
+    // Update template popularity if newly saved
+    setCardTemplates((prev) =>
+      prev.map((t) =>
+        t.id === updatedCard.templateId
+          ? { ...t, popularityCount: t.popularityCount + 1 }
+          : t
+      )
+    );
+
+    void syncWeddingCardToFirestoreIfAuthenticated(updatedCard);
+    return updatedCard;
+  };
+
+  const duplicateWeddingCard = (cardId: string): SavedWeddingCard | null => {
+    const source = weddingCards.find((c) => c.id === cardId);
+    if (!source) return null;
+    // Enforce tenant ownership check
+    if (
+      source.weddingId !== activeWedding.id &&
+      source.weddingSlug !== activeWedding.slug
+    ) {
+      return null;
+    }
+    const nowIso = new Date().toISOString();
+    const newId = `card-${source.weddingSlug}-${Date.now().toString(36)}`;
+    const copyTitle = `${source.cardTitle} (Copy)`;
+    const copySlug = normalizeCoupleSlug(`${source.cardSlug}-copy-${Date.now().toString(36).slice(-3)}`);
+
+    const duplicated: SavedWeddingCard = {
+      ...source,
+      id: newId,
+      cardTitle: copyTitle,
+      cardSlug: copySlug,
+      downloadsCount: 0,
+      invitationVisitsCount: 0,
+      createdAtIso: nowIso,
+      updatedAtIso: nowIso,
+    };
+
+    setWeddingCards((prev) => [duplicated, ...prev]);
+    void syncWeddingCardToFirestoreIfAuthenticated(duplicated);
+    return duplicated;
+  };
+
+  const renameWeddingCard = (cardId: string, newTitle: string) => {
+    const clean = sanitizeUserText(newTitle, 120);
+    if (!clean) return;
+    setWeddingCards((prev) =>
+      prev.map((c) => {
+        if (c.id !== cardId) return c;
+        if (c.weddingId !== activeWedding.id && c.weddingSlug !== activeWedding.slug) return c;
+        return {
+          ...c,
+          cardTitle: clean,
+          updatedAtIso: new Date().toISOString(),
+        };
+      })
+    );
+  };
+
+  const deleteWeddingCard = (cardId: string) => {
+    const target = weddingCards.find((c) => c.id === cardId);
+    if (!target) return;
+    if (target.weddingId !== activeWedding.id && target.weddingSlug !== activeWedding.slug) {
+      return;
+    }
+    setWeddingCards((prev) => prev.filter((c) => c.id !== cardId));
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      deleteDoc(doc(db, 'weddingCards', cardId)).catch(() => {});
+      deleteDoc(doc(db, 'publicWeddingCards', normalizeCoupleSlug(target.cardSlug))).catch(() => {});
+    }
+  };
+
+  const recordCardDownload = (cardId: string) => {
+    setWeddingCards((prev) =>
+      prev.map((c) =>
+        c.id === cardId ? { ...c, downloadsCount: (c.downloadsCount || 0) + 1 } : c
+      )
+    );
+  };
+
+  const recordCardInvitationVisit = (cardSlug: string) => {
+    const clean = normalizeCoupleSlug(cardSlug);
+    setWeddingCards((prev) =>
+      prev.map((c) =>
+        normalizeCoupleSlug(c.cardSlug) === clean
+          ? { ...c, invitationVisitsCount: (c.invitationVisitsCount || 0) + 1 }
+          : c
+      )
+    );
+  };
+
+  const getWeddingCardBySlug = (cardSlug: string): SavedWeddingCard | null => {
+    const clean = normalizeCoupleSlug(cardSlug);
+    return (
+      weddingCards.find((c) => normalizeCoupleSlug(c.cardSlug) === clean) ||
+      weddingCards.find((c) => normalizeCoupleSlug(c.weddingSlug) === clean) ||
+      null
+    );
+  };
+
+  const createCardTemplate = (template: WeddingCardTemplateSpec, adminEmail: string) => {
+    setCardTemplates((prev) => [...prev, { ...template, orderIndex: prev.length + 1 }]);
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      setDoc(doc(db, 'weddingCardTemplates', template.id), {
+        id: template.id,
+        name: template.name.slice(0, 100),
+        category: template.category,
+        tier: template.tier,
+        isEnabled: template.isEnabled,
+        orderIndex: template.orderIndex,
+        backgroundColor: template.backgroundColor,
+        primaryTextColor: template.primaryTextColor,
+        accentGoldColor: template.accentGoldColor,
+        updatedAt: Date.now(),
+      })
+        .then(() => recordSparkWrite(1))
+        .catch(() => {});
+    }
+    recordAuditLog(
+      adminEmail,
+      'platform_admin',
+      'CARD_TEMPLATE_CREATED',
+      template.id,
+      `Added wedding card template "${template.name}" (${template.tier}).`
+    );
+  };
+
+  const updateCardTemplate = (
+    templateId: string,
+    updates: Partial<WeddingCardTemplateSpec>,
+    adminEmail: string
+  ) => {
+    setCardTemplates((prev) =>
+      prev.map((t) => (t.id === templateId ? { ...t, ...updates } : t))
+    );
+    recordAuditLog(
+      adminEmail,
+      'platform_admin',
+      'CARD_TEMPLATE_UPDATED',
+      templateId,
+      `Updated wedding card template ${templateId} (${Object.keys(updates).join(', ')}). Existing couple cards remain intact.`
+    );
+  };
+
+  const reorderCardTemplate = (
+    templateId: string,
+    direction: 'up' | 'down',
+    adminEmail: string
+  ) => {
+    setCardTemplates((prev) => {
+      const idx = prev.findIndex((t) => t.id === templateId);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const temp = copy[idx];
+      copy[idx] = copy[targetIdx];
+      copy[targetIdx] = temp;
+      return copy.map((item, i) => ({ ...item, orderIndex: i + 1 }));
+    });
+    recordAuditLog(
+      adminEmail,
+      'platform_admin',
+      'CARD_TEMPLATE_REORDERED',
+      templateId,
+      `Reordered wedding card template ${templateId} (${direction}).`
+    );
+  };
+
+  const updatePredefinedShagunMessages = (
+    messages: PredefinedShagunMessageOption[],
+    adminEmail: string
+  ) => {
+    setManagedShagunMessages(messages);
+    recordAuditLog(
+      adminEmail,
+      'platform_admin',
+      'SHAGUN_MESSAGES_UPDATED',
+      'polite_shagun_messages',
+      `Updated predefined polite shagun request messages catalog (${messages.length} options).`
+    );
+  };
+
+  const updatePredefinedQrCaptions = (captions: string[], adminEmail: string) => {
+    setManagedQrCaptions(captions);
+    recordAuditLog(
+      adminEmail,
+      'platform_admin',
+      'QR_CAPTIONS_UPDATED',
+      'qr_code_captions',
+      `Updated predefined QR code captions (${captions.length} options).`
+    );
+  };
+
   const resetAllDemoTenants = () => {
     localStorage.removeItem(TENANT_STORAGE_KEY);
     localStorage.removeItem(DRAFTS_STORAGE_KEY);
-    setWeddings(enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS));
+    localStorage.removeItem(WEDDING_CARDS_STORAGE_KEY);
+    const freshWeddings = enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS);
+    setWeddings(freshWeddings);
+    setWeddingCards(buildInitialSeededWeddingCards(freshWeddings));
     setDrafts({});
     setActiveWeddingId(INITIAL_AARAV_ANANYA_DEMO.id || 'wedding_aarav_ananya');
   };
@@ -2041,6 +2473,23 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         revokeAdministrator,
         updatePlatformSettings,
         recordAuditLog,
+        weddingCards,
+        activeCoupleCards,
+        cardTemplates,
+        managedShagunMessages,
+        managedQrCaptions,
+        saveWeddingCard,
+        duplicateWeddingCard,
+        renameWeddingCard,
+        deleteWeddingCard,
+        recordCardDownload,
+        recordCardInvitationVisit,
+        getWeddingCardBySlug,
+        createCardTemplate,
+        updateCardTemplate,
+        reorderCardTemplate,
+        updatePredefinedShagunMessages,
+        updatePredefinedQrCaptions,
       }}
     >
       {children}

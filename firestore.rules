@@ -253,6 +253,79 @@ service cloud.firestore {
         data.createdAt is int;
     }
 
+    function isValidWeddingCard(data) {
+      return data.keys().hasAll([
+          'id', 'cardSlug', 'weddingId', 'ownerUserId', 'weddingSlug',
+          'cardTitle', 'templateId', 'formatId', 'cardMode', 'status',
+          'coupleNamesDisplay', 'personalisedWebsiteUrl', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'cardSlug', 'weddingId', 'ownerUserId', 'weddingSlug',
+          'cardTitle', 'templateId', 'templateVersion', 'formatId', 'cardMode',
+          'status', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
+          'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl',
+          'qrCodeCaption', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        isValidSlug(data.cardSlug) &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        isValidSlug(data.weddingSlug) &&
+        data.cardTitle is string && data.cardTitle.size() > 0 && data.cardTitle.size() <= 120 &&
+        data.templateId is string && data.templateId.size() > 0 && data.templateId.size() <= 64 &&
+        data.formatId in ['portrait_1080_1920', 'square_1080_1080', 'premium_portrait_1200_1800', 'landscape_1920_1080', 'printable_a5', 'printable_a4', 'multipage_digital'] &&
+        data.cardMode in ['single', 'multipage'] &&
+        data.status in ['draft', 'published'] &&
+        data.coupleNamesDisplay is string && data.coupleNamesDisplay.size() > 0 && data.coupleNamesDisplay.size() <= 140 &&
+        data.personalisedWebsiteUrl is string && data.personalisedWebsiteUrl.size() > 0 && data.personalisedWebsiteUrl.size() <= 300 &&
+        data.createdAt is int &&
+        (!('couplePhotoUrl' in data) || isCleanAssetOrHttpsUrl(data.couplePhotoUrl));
+    }
+
+    function isValidPublicWeddingCard(data) {
+      return data.keys().hasAll([
+          'cardSlug', 'cardId', 'weddingId', 'ownerUserId', 'weddingSlug',
+          'cardTitle', 'templateId', 'formatId', 'cardMode', 'status',
+          'websiteVisibility', 'coupleNamesDisplay', 'personalisedWebsiteUrl'
+        ]) &&
+        data.keys().hasOnly([
+          'cardSlug', 'cardId', 'weddingId', 'ownerUserId', 'weddingSlug',
+          'cardTitle', 'templateId', 'formatId', 'cardMode', 'status',
+          'websiteVisibility', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
+          'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl',
+          'qrCodeCaption', 'updatedAt'
+        ]) &&
+        isValidSlug(data.cardSlug) &&
+        data.cardId is string && data.cardId.size() <= 128 &&
+        data.weddingId is string && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        isValidSlug(data.weddingSlug) &&
+        data.cardTitle is string && data.cardTitle.size() > 0 && data.cardTitle.size() <= 120 &&
+        data.templateId is string && data.templateId.size() > 0 && data.templateId.size() <= 64 &&
+        data.formatId in ['portrait_1080_1920', 'square_1080_1080', 'premium_portrait_1200_1800', 'landscape_1920_1080', 'printable_a5', 'printable_a4', 'multipage_digital'] &&
+        data.cardMode in ['single', 'multipage'] &&
+        data.status in ['published', 'draft'] &&
+        data.websiteVisibility in ['public', 'unlisted', 'private'] &&
+        data.coupleNamesDisplay is string && data.coupleNamesDisplay.size() > 0 && data.coupleNamesDisplay.size() <= 140 &&
+        data.personalisedWebsiteUrl is string && data.personalisedWebsiteUrl.size() > 0 && data.personalisedWebsiteUrl.size() <= 300 &&
+        (!('couplePhotoUrl' in data) || isCleanAssetOrHttpsUrl(data.couplePhotoUrl));
+    }
+
+    function isValidWeddingCardTemplate(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'tier', 'isEnabled']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'category', 'tier', 'isEnabled', 'orderIndex',
+          'backgroundColor', 'primaryTextColor', 'accentGoldColor', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 64 &&
+        data.tier in ['Included Free', 'Future Premium Preview'] &&
+        data.isEnabled is bool;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Match Blocks
     // -------------------------------------------------------------------------
@@ -537,6 +610,77 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isValidId(logId) && isValidAuditLog(incoming()) && isAdmin();
       allow update, delete: if false;
+    }
+
+    // 16. weddingCards/{cardId} — Couple-Owned Wedding Card Configurations & Drafts
+    match /weddingCards/{cardId} {
+      allow get: if isValidId(cardId) && isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(cardId) && isVerifiedUser() &&
+        isValidWeddingCard(incoming()) &&
+        incoming().id == cardId &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+        get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid;
+      allow update: if isValidId(cardId) && isVerifiedUser() &&
+        isValidWeddingCard(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().ownerUserId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'cardSlug', 'cardTitle', 'templateId', 'templateVersion', 'formatId',
+          'cardMode', 'status', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
+          'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl', 'qrCodeCaption', 'updatedAt'
+        ]);
+      allow delete: if isValidId(cardId) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 17. publicWeddingCards/{cardSlug} — Publicly Shareable Digital Invitations (/card/{cardSlug})
+    match /publicWeddingCards/{cardSlug} {
+      allow get: if isValidSlug(cardSlug) && (
+        (existing().status == 'published' && existing().websiteVisibility in ['public', 'unlisted']) ||
+        (isSignedIn() && existing().ownerUserId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().status == 'published' && existing().websiteVisibility == 'public';
+      allow create: if isValidSlug(cardSlug) && isVerifiedUser() &&
+        isValidPublicWeddingCard(incoming()) &&
+        incoming().cardSlug == cardSlug &&
+        exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+        get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid;
+      allow update: if isValidSlug(cardSlug) && isVerifiedUser() &&
+        isValidPublicWeddingCard(incoming()) &&
+        incoming().cardSlug == existing().cardSlug &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        existing().ownerUserId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'cardId', 'cardTitle', 'templateId', 'formatId', 'cardMode', 'status',
+          'websiteVisibility', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
+          'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl', 'qrCodeCaption', 'updatedAt'
+        ]);
+      allow delete: if isValidSlug(cardSlug) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 18. weddingCardTemplates/{templateId} — Super Admin Managed Card Templates Catalog
+    match /weddingCardTemplates/{templateId} {
+      allow get: if isValidId(templateId);
+      allow list: if existing().isEnabled == true;
+      allow create: if isValidId(templateId) && isValidWeddingCardTemplate(incoming()) && isAdmin();
+      allow update: if isValidId(templateId) && isValidWeddingCardTemplate(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'tier', 'isEnabled', 'orderIndex',
+          'backgroundColor', 'primaryTextColor', 'accentGoldColor', 'updatedAt'
+        ]);
+      allow delete: if isValidId(templateId) && isAdmin();
     }
   }
 }
