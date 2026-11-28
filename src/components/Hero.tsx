@@ -33,27 +33,30 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
           {/* Left Column: ShagunShri Brand Identity & Editorial Value Proposition */}
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-            <div className="flex items-center gap-4">
-              <ShagunShriCircularLogo variant="light" className="w-20 h-20 sm:w-24 sm:h-24 shrink-0" />
-              <div className="space-y-1">
-                <div className="text-xs sm:text-sm font-medium text-[#782F40]">
+            <div className="flex items-center gap-5">
+              <ShagunShriCircularLogo
+                variant="light"
+                className="w-22 h-22 sm:w-26 sm:h-26 shrink-0 rounded-full ring-1 ring-[#9C6A2C]/30 shadow-xs"
+              />
+              <div className="space-y-1.5">
+                <div className="text-xs sm:text-sm font-semibold text-[#782F40]">
                   Indian Wedding Gift Registry &amp; Dream Wishlist Platform
                 </div>
-                <div className="text-xs text-[#262626]/70">
+                <div className="text-xs text-[#262626]/75">
                   Royal Maroon &amp; Muted Gold · Culturally Rooted Indian Wedding Celebrations
                 </div>
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <h1
-                className="font-serif-luxury text-5xl sm:text-6xl lg:text-[64px] font-semibold text-[#782F40] leading-[1.08] tracking-tight"
+                className="font-serif-luxury text-5xl sm:text-6xl lg:text-[64px] font-semibold text-[#782F40] leading-[1.06] tracking-tight"
                 style={{ textWrap: 'balance' }}
               >
                 {BRAND_CONFIG.brandName}
               </h1>
 
-              <p className="shagunshri-tagline-fade font-serif-luxury font-medium italic text-2xl sm:text-3xl text-[#B89A5E]">
+              <p className="shagunshri-tagline-fade font-serif-luxury font-semibold italic text-[26px] sm:text-[32px] text-[#9C6A2C] tracking-[0.025em] leading-snug">
                 {BRAND_CONFIG.officialTagline}
               </p>
             </div>

@@ -92,7 +92,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
       <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-[#E4D5C3] p-6 sm:p-10 space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <ShagunShriCircularLogo variant="light" className="w-20 h-20 shrink-0" />
+          <ShagunShriCircularLogo
+            variant="light"
+            className="w-20 h-20 shrink-0 rounded-full ring-1 ring-[#9C6A2C]/30 shadow-xs"
+          />
           <div className="space-y-1.5">
             <div className="text-xs font-semibold text-[#782F40] flex items-center gap-2 flex-wrap">
               <span>{BRAND_CONFIG.brandName} · Independent Firebase Authentication &amp; Multi-Tenant RBAC</span>
@@ -100,12 +103,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 Project: {SHAGUNLY_FIREBASE_PROJECT_ID}
               </span>
             </div>
-            <h1 className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-[#262626]">
+            <h1 className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-[#782F40]">
               {isAuthenticated && user
                 ? `Active Session: ${user.coupleNames} (${user.role})`
                 : `Sign In to ${BRAND_CONFIG.brandName}`}
             </h1>
-            <p className="font-serif-luxury font-medium italic text-lg text-[#B89A5E]">
+            <p className="font-serif-luxury font-semibold italic text-[19px] text-[#9C6A2C] tracking-[0.025em]">
               {BRAND_CONFIG.officialTagline}
             </p>
             <p className="text-sm text-[#262626]/75 leading-relaxed">

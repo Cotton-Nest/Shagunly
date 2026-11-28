@@ -37,8 +37,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E4D5C3]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-6">
+    <header className="sticky top-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#D5C3AA] shadow-[0_2px_8px_rgba(120,47,64,0.04)]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-19 flex items-center justify-between gap-6">
         {/* Zone 1: ShagunShri Circular Logo & Brand Wordmark */}
         <a
           href="/"
@@ -46,14 +46,17 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
             e.preventDefault();
             handleNavClick('home');
           }}
-          className="flex items-center gap-3 text-[#262626] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#782F40] rounded-lg"
+          className="flex items-center gap-3.5 sm:gap-4 text-[#262626] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#782F40] rounded-lg py-1"
         >
-          <ShagunShriSimplifiedIcon variant="light" className="w-10 h-10 shrink-0" />
-          <div className="flex flex-col leading-none">
-            <span className="font-serif-luxury text-2xl sm:text-[28px] font-semibold tracking-tight text-[#782F40]">
+          <ShagunShriSimplifiedIcon
+            variant="dark"
+            className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full shadow-xs ring-1 ring-[#B89A5E]/45"
+          />
+          <div className="flex flex-col justify-center">
+            <span className="font-serif-luxury text-2xl sm:text-[29px] font-semibold tracking-tight text-[#782F40] leading-none">
               {BRAND_CONFIG.brandName}
             </span>
-            <span className="font-serif-luxury font-medium italic text-xs text-[#B89A5E] tracking-wide">
+            <span className="font-serif-luxury font-semibold italic text-[13.5px] sm:text-[14px] text-[#9C6A2C] tracking-[0.03em] mt-1 leading-snug">
               {BRAND_CONFIG.officialTagline}
             </span>
           </div>

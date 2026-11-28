@@ -24,7 +24,10 @@ export const BRAND_CONFIG = {
   },
   colors: {
     royalMaroon: '#782F40',
+    darkMaroon: '#6D1F34',
     mutedGold: '#B89A5E',
+    taglineGold: '#9C6A2C',
+    warmBronzeGold: '#A8742A',
     ivory: '#FAF7F2',
     champagne: '#E4D5C3',
     charcoal: '#262626',
@@ -37,7 +40,7 @@ export const BRAND_CONFIG = {
     },
     tagline: {
       fontFamily: "'Cormorant Garamond', Georgia, serif",
-      fontWeight: 500,
+      fontWeight: 600,
       style: 'italic',
     },
     headings: {

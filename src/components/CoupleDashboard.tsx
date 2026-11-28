@@ -424,7 +424,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
       <rect x="90" y="618" width="420" height="44" rx="10" fill="#FFFFFF" stroke="${activeTheme.borderColor}" />
       <text x="300" y="645" text-anchor="middle" font-family="monospace" font-size="14" font-weight="bold" fill="${activeTheme.primaryColor}">${fullWeddingUrl}</text>
       <text x="300" y="740" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="18" font-weight="600" fill="${activeTheme.primaryColor}">ShagunShri · ${activeTheme.name} Theme</text>
-      <text x="300" y="764" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="13" font-style="italic" fill="#B89A5E">Shagun se sapno tak...</text>
+      <text x="300" y="764" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="14.5" font-weight="600" font-style="italic" fill="#9C6A2C">Shagun se sapno tak...</text>
     </svg>`;
     downloadSvgFile(invitationSvg, `shagunshri-invitation-${activeWedding.slug}.svg`);
     showToast('Downloaded personalised ShagunShri digital wedding invitation card (.svg)!');
@@ -2079,8 +2079,8 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                           {fullWeddingUrl}
                         </div>
                       </div>
-                      <div className="text-[11px] text-[#262626]/60">
-                        Theme: {activeTheme.name} · Crafted with ShagunShri (<em className="font-serif-luxury text-[#B89A5E]">Shagun se sapno tak...</em>)
+                      <div className="text-[11px] text-[#262626]/65">
+                        Theme: {activeTheme.name} · Crafted with ShagunShri (<em className="font-serif-luxury font-semibold text-[13px] text-[#9C6A2C]">Shagun se sapno tak...</em>)
                       </div>
                     </div>
 

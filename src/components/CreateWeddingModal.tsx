@@ -465,7 +465,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             Create Your Personalised Wedding Website
           </h1>
           <p className="text-sm text-[#262626]/75 leading-relaxed">
-            Set up your independent ShagunShri wedding website (<em className="font-serif-luxury text-[#B89A5E]">Shagun se sapno tak...</em>), claim your unique <strong>/w/couple-slug</strong> URL, and curate your dream wishlist in 10 guided steps.
+            Set up your independent ShagunShri wedding website (<em className="font-serif-luxury font-semibold text-[15px] text-[#9C6A2C]">Shagun se sapno tak...</em>), claim your unique <strong>/w/couple-slug</strong> URL, and curate your dream wishlist in 10 guided steps.
           </p>
         </div>
 
