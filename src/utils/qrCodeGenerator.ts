@@ -331,14 +331,14 @@ export function generateQrMatrixForUrl(rawUrl: string): boolean[][] {
 
 export function buildQrSvgMarkup(
   url: string,
-  primaryColor = '#262626',
+  primaryColor = '#000000',
   bgColor = '#FFFFFF',
-  accentColor = '#B89A5E'
+  accentColor = '#D4AF37'
 ): string {
   const matrix = generateQrMatrixForUrl(url);
   const size = matrix.length;
-  const cellSize = 7;
-  // Minimum 4-module quiet zone for reliable camera scanning
+  const cellSize = 8;
+  // Minimum 4-module quiet zone for reliable camera scanning after WhatsApp compression
   const quietZone = cellSize * 4;
   const totalSize = size * cellSize + quietZone * 2;
 
@@ -354,7 +354,7 @@ export function buildQrSvgMarkup(
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalSize} ${totalSize}" width="${totalSize}" height="${totalSize}" shape-rendering="crispEdges">
-    <rect width="${totalSize}" height="${totalSize}" rx="14" fill="${bgColor}" stroke="${accentColor}" stroke-width="2" />
+    <rect width="${totalSize}" height="${totalSize}" rx="18" fill="${bgColor}" stroke="${accentColor}" stroke-width="3" />
     ${rects}
   </svg>`;
 }
@@ -365,9 +365,9 @@ export function drawQrCodeOnCanvas(
   x: number,
   y: number,
   boxSize: number,
-  fgColor = '#1A1A1A',
+  fgColor = '#000000',
   bgColor = '#FFFFFF',
-  borderColor = '#B89A5E'
+  borderColor = '#D4AF37'
 ): void {
   const matrix = generateQrMatrixForUrl(url);
   const modules = matrix.length;
@@ -376,22 +376,26 @@ export function drawQrCodeOnCanvas(
   const cellSize = boxSize / totalModules;
 
   ctx.save();
-  // Quiet-zone white background card for guaranteed QR scanner contrast
-  ctx.fillStyle = bgColor;
+  ctx.imageSmoothingEnabled = false;
+  // Solid white background with 4-module quiet zone and subtle rounded outer frame
+  ctx.fillStyle = '#FFFFFF';
   ctx.strokeStyle = borderColor;
-  ctx.lineWidth = Math.max(2, boxSize * 0.015);
+  ctx.lineWidth = Math.max(2.5, boxSize * 0.014);
   ctx.beginPath();
-  ctx.roundRect(x, y, boxSize, boxSize, Math.max(8, boxSize * 0.05));
+  ctx.roundRect(x, y, boxSize, boxSize, Math.max(12, Math.round(boxSize * 0.06)));
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = fgColor;
+  // Pure black modules (#000000) without gradients or decorative overlays
+  ctx.fillStyle = fgColor === '#1A1A1A' ? '#000000' : fgColor;
   for (let r = 0; r < modules; r++) {
     for (let c = 0; c < modules; c++) {
       if (matrix[r][c]) {
-        const rx = x + (quietModules + c) * cellSize;
-        const ry = y + (quietModules + r) * cellSize;
-        ctx.fillRect(Math.floor(rx), Math.floor(ry), Math.ceil(cellSize), Math.ceil(cellSize));
+        const rx = Math.round(x + (quietModules + c) * cellSize);
+        const ry = Math.round(y + (quietModules + r) * cellSize);
+        const nextRx = Math.round(x + (quietModules + c + 1) * cellSize);
+        const nextRy = Math.round(y + (quietModules + r + 1) * cellSize);
+        ctx.fillRect(rx, ry, Math.max(1, nextRx - rx), Math.max(1, nextRy - ry));
       }
     }
   }

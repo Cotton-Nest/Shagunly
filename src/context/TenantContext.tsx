@@ -685,7 +685,21 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const saved = localStorage.getItem(CARD_TEMPLATES_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length >= 10) return parsed;
+        if (Array.isArray(parsed) && parsed.length >= 10) {
+          // Ensure Royal Heritage and updated template palette defaults stay synchronized
+          return WEDDING_CARD_TEMPLATES.map((freshTpl) => {
+            const existing = parsed.find((p: WeddingCardTemplateSpec) => p.id === freshTpl.id);
+            return existing
+              ? {
+                  ...freshTpl,
+                  isEnabled: existing.isEnabled ?? freshTpl.isEnabled,
+                  tier: existing.tier ?? freshTpl.tier,
+                  orderIndex: existing.orderIndex ?? freshTpl.orderIndex,
+                  popularityCount: existing.popularityCount ?? freshTpl.popularityCount,
+                }
+              : freshTpl;
+          });
+        }
       }
     } catch {
       // fallback
@@ -722,16 +736,24 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
 
   const [weddingCards, setWeddingCards] = useState<SavedWeddingCard[]>(() => {
+    const freshSeeded = buildInitialSeededWeddingCards(enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS));
     try {
       const saved = localStorage.getItem(WEDDING_CARDS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((c: SavedWeddingCard) => ({
+            ...c,
+            formatId: c.formatId === 'premium-portrait' ? 'portrait' : c.formatId || 'portrait',
+            layoutMode: c.layoutMode || (c.cardMode === 'multi-page' ? 'multi-page' : 'detailed'),
+            showAuspiciousInvocation: c.showAuspiciousInvocation ?? true,
+          }));
+        }
       }
     } catch {
       // fallback
     }
-    return buildInitialSeededWeddingCards(enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS));
+    return freshSeeded;
   });
 
   useEffect(() => {
@@ -2113,6 +2135,22 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? SHAGUNLY_IMAGES.demoCouple
         : card.couplePhotoUrl.slice(0, 480);
 
+      const firestoreFormatMap: Record<string, string> = {
+        portrait: 'portrait_1080_1920',
+        'portrait-4-5': 'portrait_1080_1920',
+        square: 'square_1080_1080',
+        'premium-portrait': 'premium_portrait_1200_1800',
+        landscape: 'landscape_1920_1080',
+        'printable-a5': 'printable_a5',
+        'printable-a4': 'printable_a4',
+        'multi-page': 'multipage_digital',
+      };
+      const mappedFormatId = firestoreFormatMap[card.formatId] || 'portrait_1080_1920';
+      const mappedCardMode =
+        card.cardMode === 'multi-page' || card.layoutMode === 'multi-page'
+          ? 'multipage'
+          : 'single';
+
       await setDoc(doc(db, 'weddingCards', card.id), {
         id: card.id,
         cardSlug: normalizeCoupleSlug(card.cardSlug),
@@ -2122,8 +2160,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         cardTitle: sanitizeUserText(card.cardTitle, 120),
         templateId: card.templateId.slice(0, 64),
         templateVersion: card.templateVersion || 1,
-        formatId: card.formatId,
-        cardMode: card.cardMode,
+        formatId: mappedFormatId,
+        cardMode: mappedCardMode,
         status: card.status,
         coupleNamesDisplay: sanitizeUserText(card.coupleNamesDisplay, 140),
         weddingDate: sanitizeUserText(card.weddingDate, 60),
@@ -2149,8 +2187,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           weddingSlug: normalizeCoupleSlug(card.weddingSlug),
           cardTitle: sanitizeUserText(card.cardTitle, 120),
           templateId: card.templateId.slice(0, 64),
-          formatId: card.formatId,
-          cardMode: card.cardMode,
+          formatId: mappedFormatId,
+          cardMode: mappedCardMode,
           status: 'published',
           websiteVisibility: activeWedding.privacy?.visibility || 'public',
           coupleNamesDisplay: sanitizeUserText(card.coupleNamesDisplay, 140),

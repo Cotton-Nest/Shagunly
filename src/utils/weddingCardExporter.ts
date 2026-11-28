@@ -1,15 +1,15 @@
 /**
  * Client-Side High-Resolution Wedding Card Canvas Renderer & Clickable PDF 1.4 Generator
  *
- * Exports:
- * - High-Resolution PNG (.png)
- * - High-Resolution JPG (.jpg)
- * - Standards-Compliant PDF 1.4 (.pdf) with embedded clickable /URI hyperlink annotation
- *   pointing directly to the couple's personalised `/w/:slug` wedding website
- * - Multi-Page PDF when `cardMode === 'multi-page'` or `formatId === 'multi-page'`
- * - Native Web Share API / WhatsApp Share helper with fallback
- *
- * Zero server or Firestore binary storage required (Firebase Spark free-tier optimized).
+ * Mobile & WhatsApp Optimised (Default 9:16 — 1080 × 1920 px):
+ * - Follows Section A (Traditional Opening) -> Section B (Couple Introduction) ->
+ *   Section C (Wedding Details with Calendar & Location icons) -> Section D (Wedding Events) ->
+ *   Section E (Your Blessings, Our Dreams + 220-280px Black-on-White QR + Highlighted URL Pill) ->
+ *   Section F (ShagunShri | Shagun se sapno tak...)
+ * - Content-aware vertical spacing: zero excessive blank space between wedding details and Shagun section.
+ * - Mobile-first typography scale (Couple names 90-100px, Headings 46-54px, Date 42-48px,
+ *   Venue/Events 36-42px, Messages 34-40px, URL 32-38px, Footer 28-32px on 1080×1920).
+ * - Standards-compliant PDF 1.4 with clickable /Subtype /Link /URI annotation over the QR & URL pill.
  */
 import {
   SavedWeddingCard,
@@ -17,10 +17,14 @@ import {
   WeddingCardFormatSpec,
   resolveCardTemplate,
   WeddingCardTemplateSpec,
+  formatCleanVenueAndCity,
+  formatCleanCeremonyTitle,
+  isValidDesignatedCouplePhoto,
 } from '../data/weddingCardData';
 import { drawQrCodeOnCanvas } from './qrCodeGenerator';
+import { formatDisplayWeddingUrl } from './slugEngine';
 
-interface RenderedPageCanvas {
+export interface RenderedPageCanvas {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
@@ -28,18 +32,30 @@ interface RenderedPageCanvas {
   clickableUrlRect: { x: number; y: number; width: number; height: number } | null;
 }
 
-function getFontFamilyStack(fontStyle: SavedWeddingCard['fontStyle']): string {
+function getHeadingFontStack(fontStyle: SavedWeddingCard['fontStyle']): string {
   switch (fontStyle) {
     case 'modern-editorial':
-      return '"Plus Jakarta Sans", "Noto Serif Devanagari", sans-serif';
+      return '"Poppins", "Plus Jakarta Sans", "Noto Serif Devanagari", sans-serif';
     case 'devanagari-classic':
       return '"Noto Serif Devanagari", "Cormorant Garamond", Georgia, serif';
     case 'classic-imperial':
-      return '"Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif';
     case 'cormorant-serif':
     default:
       return '"Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif';
   }
+}
+
+const BODY_FONT_STACK = '"Poppins", "Plus Jakarta Sans", "Noto Serif Devanagari", sans-serif';
+
+function isDarkTemplateBg(bg: string): boolean {
+  const lower = (bg || '').toLowerCase();
+  return (
+    lower === '#4a1222' ||
+    lower === '#5b1a28' ||
+    lower === '#13233a' ||
+    lower === '#1a1417' ||
+    lower === '#262626'
+  );
 }
 
 function loadImageElement(src: string): Promise<HTMLImageElement | null> {
@@ -63,6 +79,10 @@ function loadImageElement(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+/**
+ * Wraps text onto multiple lines within maxWidth, breaking overly long tokens (such as URLs)
+ * cleanly at `/` or `-` so text never overflows or clips.
+ */
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -77,17 +97,38 @@ function wrapCanvasText(
     if (words.length === 0 || (words.length === 1 && words[0] === '')) {
       continue;
     }
-    let currentLine = words[0];
-    for (let i = 1; i < words.length; i++) {
-      const candidate = `${currentLine} ${words[i]}`;
+    let currentLine = '';
+
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      const candidate = currentLine ? `${currentLine} ${word}` : word;
       if (ctx.measureText(candidate).width <= maxWidth) {
         currentLine = candidate;
       } else {
-        lines.push(currentLine);
-        currentLine = words[i];
+        if (currentLine) {
+          lines.push(currentLine);
+          currentLine = '';
+        }
+        // If single word (e.g. long URL) exceeds maxWidth, break cleanly on '/' or '-' or characters
+        if (ctx.measureText(word).width > maxWidth) {
+          let chunk = '';
+          for (const ch of word) {
+            if (ctx.measureText(chunk + ch).width > maxWidth && chunk.length > 0) {
+              lines.push(chunk);
+              chunk = ch;
+            } else {
+              chunk += ch;
+            }
+          }
+          currentLine = chunk;
+        } else {
+          currentLine = word;
+        }
       }
     }
-    lines.push(currentLine);
+    if (currentLine) {
+      lines.push(currentLine);
+    }
   }
   return lines;
 }
@@ -99,186 +140,234 @@ function drawTemplateBorderAndOrnaments(
   W: number,
   H: number
 ): void {
-  const pad = Math.round(Math.min(W, H) * 0.045);
+  const pad = Math.round(Math.min(W, H) * 0.042);
   const gold = card.accentGoldColor || template.accentGoldColor;
   const secondaryBg = card.secondaryBgColor || template.secondaryBgColor;
 
   ctx.save();
 
-  // Fill primary background
+  // Primary background fill
   ctx.fillStyle = card.backgroundColor || template.backgroundColor;
   ctx.fillRect(0, 0, W, H);
 
   // Subtle inner panel surface
   ctx.fillStyle = secondaryBg;
-  ctx.globalAlpha = 0.42;
+  ctx.globalAlpha = 0.45;
   ctx.beginPath();
   ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, 24);
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  // Border style variations
+  // Double gold border & corner flourishes
   ctx.strokeStyle = gold;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, 22);
+  ctx.stroke();
 
-  switch (card.borderStyle) {
-    case 'mughlai-arch': {
-      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(pad + 14, pad + 14, W - (pad + 14) * 2, H - (pad + 14) * 2);
-      // Mughlai arch crown at top
-      ctx.beginPath();
-      ctx.moveTo(pad + 14, pad + 110);
-      ctx.quadraticCurveTo(W * 0.28, pad + 14, W * 0.5, pad + 18);
-      ctx.quadraticCurveTo(W * 0.72, pad + 14, W - pad - 14, pad + 110);
-      ctx.stroke();
-      break;
-    }
-    case 'double-hairline': {
-      ctx.lineWidth = 2;
-      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(pad + 12, pad + 12, W - (pad + 12) * 2, H - (pad + 12) * 2);
-      break;
-    }
-    case 'floral-corner':
-    case 'scalloped-pastel': {
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, 36);
-      ctx.stroke();
-      // Corner floral medallions
-      const corners = [
-        [pad + 26, pad + 26],
-        [W - pad - 26, pad + 26],
-        [pad + 26, H - pad - 26],
-        [W - pad - 26, H - pad - 26],
-      ];
-      for (const [cx, cy] of corners) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(cx, cy, 7, 0, Math.PI * 2);
-        ctx.fillStyle = gold;
-        ctx.fill();
-      }
-      break;
-    }
-    case 'mandala-corner': {
-      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-      const corners = [
-        [pad, pad],
-        [W - pad, pad],
-        [pad, H - pad],
-        [W - pad, H - pad],
-      ];
-      for (const [cx, cy] of corners) {
-        for (const r of [24, 42, 60]) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.globalAlpha = 0.25;
-          ctx.stroke();
-        }
-      }
-      ctx.globalAlpha = 1;
-      break;
-    }
-    case 'palace-pillars':
-    case 'traditional-festive': {
-      ctx.lineWidth = 4;
-      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(pad + 18, pad + 18, W - (pad + 18) * 2, H - (pad + 18) * 2);
-      // Festive top toran scallops
-      const scallopCount = 12;
-      const innerW = W - (pad + 18) * 2;
-      const step = innerW / scallopCount;
-      for (let i = 0; i < scallopCount; i++) {
-        const sx = pad + 18 + i * step;
-        ctx.beginPath();
-        ctx.arc(sx + step / 2, pad + 18, step / 2, 0, Math.PI);
-        ctx.stroke();
-      }
-      break;
-    }
-    default: {
-      ctx.lineWidth = 2;
-      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-      break;
-    }
-  }
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(pad + 14, pad + 14, W - (pad + 14) * 2, H - (pad + 14) * 2, 16);
+  ctx.stroke();
 
-  // Optional floral/ornament header crest at top center
-  if (card.showFloralIllustrations) {
-    const cx = W / 2;
-    const cy = pad + 54;
-    ctx.strokeStyle = gold;
+  // Elegant corner flourishes
+  const corners = [
+    [pad + 26, pad + 26],
+    [W - pad - 26, pad + 26],
+    [pad + 26, H - pad - 26],
+    [W - pad - 26, H - pad - 26],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
     ctx.fillStyle = gold;
-    ctx.lineWidth = 1.8;
-
-    // Lotus / Kalash centerpiece motif
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 22);
-    ctx.quadraticCurveTo(cx + 16, cy - 6, cx, cy + 12);
-    ctx.quadraticCurveTo(cx - 16, cy - 6, cx, cy - 22);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + 12);
-    ctx.quadraticCurveTo(cx + 26, cy - 8, cx + 32, cy + 6);
-    ctx.quadraticCurveTo(cx + 16, cy + 16, cx, cy + 12);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + 12);
-    ctx.quadraticCurveTo(cx - 26, cy - 8, cx - 32, cy + 6);
-    ctx.quadraticCurveTo(cx - 16, cy + 16, cx, cy + 12);
-    ctx.stroke();
-
-    // Horizontal decorative line wings
-    ctx.beginPath();
-    ctx.moveTo(cx - 140, cy + 2);
-    ctx.lineTo(cx - 46, cy + 2);
-    ctx.moveTo(cx + 46, cy + 2);
-    ctx.lineTo(cx + 140, cy + 2);
-    ctx.stroke();
+    ctx.fill();
   }
 
+  ctx.restore();
+}
+
+function drawTopTraditionalSymbol(
+  ctx: CanvasRenderingContext2D,
+  gold: string,
+  cx: number,
+  cy: number,
+  scale: number
+): void {
+  ctx.save();
+  ctx.strokeStyle = gold;
+  ctx.fillStyle = gold;
+  ctx.lineWidth = 2.2 * scale;
+
+  // Center auspicious lotus / kalash crest
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 22 * scale);
+  ctx.quadraticCurveTo(cx + 18 * scale, cy - 4 * scale, cx, cy + 14 * scale);
+  ctx.quadraticCurveTo(cx - 18 * scale, cy - 4 * scale, cx, cy - 22 * scale);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + 14 * scale);
+  ctx.quadraticCurveTo(cx + 28 * scale, cy - 8 * scale, cx + 36 * scale, cy + 8 * scale);
+  ctx.quadraticCurveTo(cx + 18 * scale, cy + 18 * scale, cx, cy + 14 * scale);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + 14 * scale);
+  ctx.quadraticCurveTo(cx - 28 * scale, cy - 8 * scale, cx - 36 * scale, cy + 8 * scale);
+  ctx.quadraticCurveTo(cx - 18 * scale, cy + 18 * scale, cx, cy + 14 * scale);
+  ctx.stroke();
+
+  // Wing lines + dots
+  ctx.beginPath();
+  ctx.moveTo(cx - 170 * scale, cy + 2 * scale);
+  ctx.lineTo(cx - 52 * scale, cy + 2 * scale);
+  ctx.moveTo(cx + 52 * scale, cy + 2 * scale);
+  ctx.lineTo(cx + 170 * scale, cy + 2 * scale);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx - 44 * scale, cy + 2 * scale, 3.5 * scale, 0, Math.PI * 2);
+  ctx.arc(cx + 44 * scale, cy + 2 * scale, 3.5 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGoldDiamondDivider(
+  ctx: CanvasRenderingContext2D,
+  gold: string,
+  cx: number,
+  y: number,
+  halfSpan: number
+): void {
+  ctx.save();
+  ctx.strokeStyle = gold;
+  ctx.fillStyle = gold;
+  ctx.lineWidth = 1.8;
+
+  ctx.beginPath();
+  ctx.moveTo(cx - halfSpan, y);
+  ctx.lineTo(cx - 16, y);
+  ctx.moveTo(cx + 16, y);
+  ctx.lineTo(cx + halfSpan, y);
+  ctx.stroke();
+
+  // Center diamond
+  ctx.beginPath();
+  ctx.moveTo(cx, y - 7);
+  ctx.lineTo(cx + 7, y);
+  ctx.lineTo(cx, y + 7);
+  ctx.lineTo(cx - 7, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCalendarIcon(
+  ctx: CanvasRenderingContext2D,
+  gold: string,
+  x: number,
+  y: number,
+  size: number
+): void {
+  ctx.save();
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = 2.4;
+  const r = size / 2;
+  ctx.beginPath();
+  ctx.roundRect(x - r, y - r, size, size, 5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - r, y - r * 0.25);
+  ctx.lineTo(x + r, y - r * 0.25);
+  ctx.moveTo(x - r * 0.45, y - r - 4);
+  ctx.lineTo(x - r * 0.45, y - r + 4);
+  ctx.moveTo(x + r * 0.45, y - r - 4);
+  ctx.lineTo(x + r * 0.45, y - r + 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLocationPinIcon(
+  ctx: CanvasRenderingContext2D,
+  gold: string,
+  x: number,
+  y: number,
+  size: number
+): void {
+  ctx.save();
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = 2.4;
+  const r = size * 0.38;
+  ctx.beginPath();
+  ctx.arc(x, y - r * 0.3, r, Math.PI, 0, false);
+  ctx.quadraticCurveTo(x + r, y + r * 0.6, x, y + r * 1.45);
+  ctx.quadraticCurveTo(x - r, y + r * 0.6, x - r, y - r * 0.3);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(x, y - r * 0.3, r * 0.38, 0, Math.PI * 2);
+  ctx.fillStyle = gold;
+  ctx.fill();
   ctx.restore();
 }
 
 function drawShagunShriFooterBranding(
   ctx: CanvasRenderingContext2D,
   card: SavedWeddingCard,
+  template: WeddingCardTemplateSpec,
   W: number,
-  H: number,
-  pad: number
+  footerY: number,
+  scale: number
 ): void {
   ctx.save();
-  const footerY = H - pad - 24;
-  const gold = card.accentGoldColor || '#9C6A2C';
-  const primaryText = card.primaryTextColor || '#782F40';
+  const gold = card.accentGoldColor || template.accentGoldColor || '#D4AF37';
+  const bg = card.backgroundColor || template.backgroundColor;
+  const isDark = isDarkTemplateBg(bg);
+  const brandColor = isDark ? '#FAF7F2' : '#782F40';
+  const taglineColor = isDark ? '#EEDCC7' : '#9C6A2C';
 
   // Subtle divider line above footer
   ctx.strokeStyle = gold;
-  ctx.globalAlpha = 0.35;
-  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.4;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.moveTo(W * 0.25, footerY - 30);
-  ctx.lineTo(W * 0.75, footerY - 30);
+  ctx.moveTo(W * 0.18, footerY - 36 * scale);
+  ctx.lineTo(W * 0.82, footerY - 36 * scale);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // Mini circular ShagunShri emblem + Brand Name + Official Tagline
-  ctx.textAlign = 'center';
-  ctx.fillStyle = primaryText;
-  ctx.font = '600 20px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('ShagunShri', W / 2 - 75, footerY - 6);
+  // Section F — ShagunShri | Shagun se sapno tak... (28–32px on 1080×1920)
+  const fontSize = Math.round(30 * scale);
+  ctx.font = `700 ${fontSize}px "Cormorant Garamond", Georgia, serif`;
+  const brandText = 'ShagunShri';
+  const sepText = '  |  ';
+  const taglineText = 'Shagun se sapno tak...';
+
+  const brandW = ctx.measureText(brandText).width;
+  const sepW = ctx.measureText(sepText).width;
+  ctx.font = `600 italic ${fontSize}px "Cormorant Garamond", Georgia, serif`;
+  const tagW = ctx.measureText(taglineText).width;
+
+  const totalW = brandW + sepW + tagW;
+  let startX = (W - totalW) / 2;
+
+  ctx.textAlign = 'left';
+  ctx.font = `700 ${fontSize}px "Cormorant Garamond", Georgia, serif`;
+  ctx.fillStyle = brandColor;
+  ctx.fillText(brandText, startX, footerY);
+  startX += brandW;
 
   ctx.fillStyle = gold;
-  ctx.font = '600 italic 18px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('·  Shagun se sapno tak...', W / 2 + 45, footerY - 6);
+  ctx.fillText(sepText, startX, footerY);
+  startX += sepW;
+
+  ctx.font = `600 italic ${fontSize}px "Cormorant Garamond", Georgia, serif`;
+  ctx.fillStyle = taglineColor;
+  ctx.fillText(taglineText, startX, footerY);
 
   ctx.restore();
 }
@@ -299,246 +388,671 @@ export async function renderWeddingCardPageToCanvas(
     return { canvas, width: W, height: H, clickableUrlRect: null };
   }
 
-  const pad = Math.round(Math.min(W, H) * 0.045);
-  const contentWidth = W - pad * 2 - 100;
-  const fontStack = getFontFamilyStack(card.fontStyle);
-  const scaleMul =
-    card.fontSizeScale === 'small' ? 0.9 : card.fontSizeScale === 'large' ? 1.1 : 1.0;
+  // Base scale relative to 1080px width and aspect ratio
+  const widthScale = W / 1080;
+  const heightRatio = H / W; // 1.777 for 9:16, 1.25 for 4:5, 1.0 for 1:1
+  const aspectDensityScale =
+    heightRatio >= 1.65 ? 1.0 : heightRatio >= 1.2 ? 0.84 : heightRatio >= 0.95 ? 0.72 : 0.65;
+  const userScale =
+    card.fontSizeScale === 'small' ? 0.93 : card.fontSizeScale === 'large' ? 1.07 : 1.0;
+  const S = widthScale * aspectDensityScale * userScale;
+
+  const pad = Math.round(Math.min(W, H) * 0.042);
+  const innerPadX = pad + Math.round(48 * widthScale);
+  const contentWidth = W - innerPadX * 2;
+  const centerX = W / 2;
+
+  const headingFont = getHeadingFontStack(card.fontStyle);
+  const bg = card.backgroundColor || template.backgroundColor;
+  const isDark = isDarkTemplateBg(bg);
+  const primaryText = card.primaryTextColor || template.primaryTextColor;
+  const secondaryText = card.secondaryTextColor || template.secondaryTextColor;
+  const gold = card.accentGoldColor || template.accentGoldColor;
 
   drawTemplateBorderAndOrnaments(ctx, card, template, W, H);
 
-  const isMulti = card.cardMode === 'multi-page' || formatSpec.id === 'multi-page';
-  let currentY = pad + (card.showFloralIllustrations ? 105 : 65);
-  const centerX = W / 2;
+  const effectiveLayoutMode =
+    card.layoutMode ||
+    (card.cardMode === 'multi-page' || formatSpec.id === 'multi-page'
+      ? 'multi-page'
+      : 'detailed');
+  const isMulti =
+    effectiveLayoutMode === 'multi-page' ||
+    card.cardMode === 'multi-page' ||
+    formatSpec.id === 'multi-page';
+  const isCompactMode = effectiveLayoutMode === 'compact' && !isMulti;
+
+  // Typography Scale (Section 4 specification for 1080×1920):
+  // Couple names: 90–100px
+  // Section headings: 46–54px
+  // Wedding date: 42–48px
+  // Venue and event details: 36–42px
+  // Invitation message: 34–40px
+  // Shagun request message: 34–38px
+  // Website URL: 32–38px
+  // Footer branding: 28–32px
+  const fInvocation = Math.round(34 * S);
+  const fParents = Math.round(32 * S);
+  const fHostMsg = Math.round(34 * S);
+  let fCoupleNames = Math.round(92 * S);
+  const fInviteMsg = Math.round(35 * S);
+  const fSectionHead = Math.round(48 * S);
+  const fWeddingDate = Math.round(43 * S);
+  const fVenue = Math.round(36 * S);
+  const fEventTitle = Math.round(38 * S);
+  const fEventMeta = Math.round(31 * S);
+  const fShagunMsg = Math.round(34 * S);
+  const fQrCaption = Math.round(31 * S);
+  const fWebsiteUrl = Math.round(33 * S);
+
+  // Pre-load designated couple photo if enabled (never load wishlist product images!)
+  const hasValidPhoto =
+    card.showCouplePhoto &&
+    !isCompactMode &&
+    isValidDesignatedCouplePhoto(card.couplePhotoUrl);
+  const loadedCoupleImg =
+    hasValidPhoto && (!isMulti || pageIndex === 0)
+      ? await loadImageElement(card.couplePhotoUrl)
+      : null;
+
+  const photoRadius = Math.round(105 * S);
+
+  // Deduplicated venue & city
+  const { venueLine, cityLine, combinedLine } = formatCleanVenueAndCity(
+    card.weddingVenue,
+    card.city
+  );
+
+  // Clean display URL without https:// prefix
+  const displayUrl = formatDisplayWeddingUrl(card.personalisedWebsiteUrl);
+
+  // QR Code size: 220–280px on 1080px-wide card (Section 7)
+  const baseQrPx =
+    card.qrCodeSize === 'small' ? 220 : card.qrCodeSize === 'large' ? 275 : 245;
+  const qrBoxDim = Math.round(baseQrPx * S);
+
   let clickableUrlRect: { x: number; y: number; width: number; height: number } | null = null;
+  const footerBaselineY = H - pad - Math.round(34 * widthScale);
+  const availableTopY = pad + Math.round(44 * widthScale);
+  const availableBottomY = footerBaselineY - Math.round(58 * S);
 
   ctx.textAlign = 'center';
 
-  // Auspicious invocation header
-  if (card.auspiciousInvocation) {
-    ctx.fillStyle = card.accentGoldColor || template.accentGoldColor;
-    ctx.font = `600 ${Math.round(22 * scaleMul)}px ${fontStack}`;
-    ctx.fillText(card.auspiciousInvocation, centerX, currentY);
-    currentY += Math.round(42 * scaleMul);
-  }
-
-  // PAGE 1 (or Single-Page Main Header)
-  if (!isMulti || pageIndex === 0) {
-    // Parents & Family Host line
-    if (card.partnerOneParents || card.partnerTwoParents) {
-      ctx.fillStyle = card.secondaryTextColor || template.secondaryTextColor;
-      ctx.font = `500 ${Math.round(20 * scaleMul)}px "Plus Jakarta Sans", sans-serif`;
-      const parentsLine = [card.partnerOneParents, card.partnerTwoParents]
-        .filter(Boolean)
-        .join('  &  ');
-      const lines = wrapCanvasText(ctx, parentsLine, contentWidth);
-      for (const line of lines.slice(0, 2)) {
-        ctx.fillText(line, centerX, currentY);
-        currentY += Math.round(28 * scaleMul);
-      }
+  // =========================================================================
+  // MULTI-PAGE PAGE 2: DEDICATED WEDDING EVENTS & CEREMONY DETAILS
+  // =========================================================================
+  if (isMulti && pageIndex === 1) {
+    let y = availableTopY + Math.round(35 * S);
+    if (card.showFloralIllustrations) {
+      drawTopTraditionalSymbol(ctx, gold, centerX, y, S);
+      y += Math.round(52 * S);
+    }
+    if (card.showAuspiciousInvocation !== false && card.auspiciousInvocation) {
+      ctx.fillStyle = gold;
+      ctx.font = `600 ${fInvocation}px "Noto Serif Devanagari", ${headingFont}`;
+      ctx.fillText(card.auspiciousInvocation, centerX, y);
+      y += Math.round(58 * S);
     }
 
-    if (card.familyHostLine) {
-      ctx.fillStyle = card.secondaryTextColor || template.secondaryTextColor;
-      ctx.font = `italic 500 ${Math.round(22 * scaleMul)}px ${fontStack}`;
-      const hostLines = wrapCanvasText(ctx, card.familyHostLine, contentWidth);
-      for (const line of hostLines.slice(0, 2)) {
-        ctx.fillText(line, centerX, currentY);
-        currentY += Math.round(30 * scaleMul);
-      }
-      currentY += 10;
-    }
-
-    // Optional Couple Photo Medallion
-    if (card.showCouplePhoto && card.couplePhotoUrl && H >= 1200) {
-      const img = await loadImageElement(card.couplePhotoUrl);
-      const photoRadius = isMulti ? 135 : H >= 1800 ? 105 : 80;
-      const photoCy = currentY + photoRadius;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(centerX, photoCy, photoRadius + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = card.accentGoldColor || template.accentGoldColor;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      if (img) {
-        ctx.beginPath();
-        ctx.arc(centerX, photoCy, photoRadius, 0, Math.PI * 2);
-        ctx.clip();
-        const aspect = img.width / img.height;
-        let drawW = photoRadius * 2;
-        let drawH = photoRadius * 2;
-        if (aspect > 1) {
-          drawW = drawH * aspect;
-        } else {
-          drawH = drawW / aspect;
-        }
-        ctx.drawImage(img, centerX - drawW / 2, photoCy - drawH / 2, drawW, drawH);
-      } else {
-        ctx.beginPath();
-        ctx.arc(centerX, photoCy, photoRadius, 0, Math.PI * 2);
-        ctx.fillStyle = card.secondaryBgColor || '#E4D5C3';
-        ctx.fill();
-      }
-      ctx.restore();
-      currentY += photoRadius * 2 + 46;
-    } else {
-      currentY += 16;
-    }
-
-    // Couple Names Display
-    ctx.fillStyle = card.primaryTextColor || template.primaryTextColor;
-    const coupleFontSize = Math.round((W >= 1400 ? 74 : 64) * scaleMul);
-    ctx.font = `700 ${coupleFontSize}px ${fontStack}`;
+    ctx.fillStyle = primaryText;
+    ctx.font = `700 ${Math.round(72 * S)}px ${headingFont}`;
     const coupleDisplay =
       card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`;
-    ctx.fillText(coupleDisplay, centerX, currentY);
-    currentY += Math.round(coupleFontSize * 0.72);
+    ctx.fillText(coupleDisplay, centerX, y);
+    y += Math.round(30 * S);
+    drawGoldDiamondDivider(ctx, gold, centerX, y, Math.round(180 * S));
+    y += Math.round(62 * S);
 
-    // Invitation Wording
-    if (card.invitationWording) {
-      ctx.fillStyle = card.secondaryTextColor || template.secondaryTextColor;
-      ctx.font = `italic 500 ${Math.round(25 * scaleMul)}px ${fontStack}`;
-      const wordingLines = wrapCanvasText(ctx, card.invitationWording, contentWidth * 0.9);
-      for (const line of wordingLines.slice(0, 3)) {
-        ctx.fillText(line, centerX, currentY);
-        currentY += Math.round(33 * scaleMul);
-      }
-      currentY += 12;
-    }
+    ctx.fillStyle = gold;
+    ctx.font = `700 ${fSectionHead}px ${headingFont}`;
+    ctx.fillText('Wedding Ceremonies & Celebrations', centerX, y);
+    y += Math.round(56 * S);
 
-    // Date, Time & Venue Pill/Banner
-    ctx.fillStyle = card.primaryTextColor || template.primaryTextColor;
-    ctx.font = `700 ${Math.round(28 * scaleMul)}px ${fontStack}`;
-    const dateTimeStr = [card.weddingDate, card.weddingTime].filter(Boolean).join('  ·  ');
-    ctx.fillText(dateTimeStr, centerX, currentY);
-    currentY += Math.round(36 * scaleMul);
-
-    if (card.weddingVenue || card.city) {
-      ctx.fillStyle = card.secondaryTextColor || template.secondaryTextColor;
-      ctx.font = `600 ${Math.round(21 * scaleMul)}px "Plus Jakarta Sans", sans-serif`;
-      const venueLine = [card.weddingVenue, card.city].filter(Boolean).join(', ');
-      const venueLines = wrapCanvasText(ctx, venueLine, contentWidth);
-      for (const line of venueLines.slice(0, 2)) {
-        ctx.fillText(line, centerX, currentY);
-        currentY += Math.round(28 * scaleMul);
-      }
-    }
-    currentY += 18;
-  }
-
-  // CEREMONIES & EVENTS SECTION (Single-Page or Page 2 of Multi-Page)
-  if (
-    card.showEventsSection &&
-    card.events.length > 0 &&
-    ((!isMulti && H >= 1080) || (isMulti && pageIndex === 1))
-  ) {
-    if (isMulti && pageIndex === 1) {
-      ctx.fillStyle = card.primaryTextColor || template.primaryTextColor;
-      ctx.font = `700 ${Math.round(52 * scaleMul)}px ${fontStack}`;
-      ctx.fillText('Wedding Ceremonies & Celebrations', centerX, currentY + 20);
-      currentY += 68;
-      ctx.fillStyle = card.secondaryTextColor || template.secondaryTextColor;
-      ctx.font = `italic 500 ${Math.round(26 * scaleMul)}px ${fontStack}`;
-      ctx.fillText(
-        `${card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`} · ${card.weddingDate}`,
-        centerX,
-        currentY
-      );
-      currentY += 54;
-    } else {
-      // Divider
-      ctx.strokeStyle = card.accentGoldColor || template.accentGoldColor;
-      ctx.globalAlpha = 0.45;
+    const eventsToShow = card.events.slice(0, 5);
+    for (const ev of eventsToShow) {
+      const cardBoxH = Math.round(170 * S);
+      ctx.save();
+      ctx.fillStyle = isDark ? 'rgba(0,0,0,0.24)' : 'rgba(255,255,255,0.72)';
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(centerX - 160, currentY - 6);
-      ctx.lineTo(centerX + 160, currentY - 6);
+      ctx.roundRect(innerPadX, y, contentWidth, cardBoxH, 18);
+      ctx.fill();
       ctx.stroke();
-      ctx.globalAlpha = 1;
-      currentY += 24;
-    }
+      ctx.restore();
 
-    const maxEventsToShow = isMulti ? 6 : H >= 1700 ? 3 : 2;
-    const displayedEvents = card.events.slice(0, maxEventsToShow);
+      let ey = y + Math.round(50 * S);
+      ctx.fillStyle = primaryText;
+      ctx.font = `700 ${Math.round(42 * S)}px ${headingFont}`;
+      ctx.fillText(formatCleanCeremonyTitle(ev.eventName), centerX, ey);
+      ey += Math.round(44 * S);
 
-    for (const ev of displayedEvents) {
-      ctx.fillStyle = card.primaryTextColor || template.primaryTextColor;
-      ctx.font = `700 ${Math.round((isMulti ? 30 : 23) * scaleMul)}px ${fontStack}`;
-      ctx.fillText(`${ev.eventName} (${ev.category})`, centerX, currentY);
-      currentY += Math.round((isMulti ? 34 : 26) * scaleMul);
+      ctx.fillStyle = secondaryText;
+      ctx.font = `500 ${Math.round(34 * S)}px ${BODY_FONT_STACK}`;
+      ctx.fillText([ev.date, ev.time].filter(Boolean).join('  |  '), centerX, ey);
+      ey += Math.round(40 * S);
 
-      ctx.fillStyle = card.secondaryTextColor || template.secondaryTextColor;
-      ctx.font = `500 ${Math.round((isMulti ? 21 : 17) * scaleMul)}px "Plus Jakarta Sans", sans-serif`;
-      const meta = [ev.date, ev.time, ev.venue, ev.dressCode ? `Dress Code: ${ev.dressCode}` : '']
+      const evSub = [
+        formatCleanVenueAndCity(ev.venue, '').venueLine,
+        ev.dressCode ? `Dress Code: ${ev.dressCode}` : '',
+      ]
         .filter(Boolean)
-        .join(' · ');
-      const metaLines = wrapCanvasText(ctx, meta, contentWidth);
-      for (const mLine of metaLines.slice(0, isMulti ? 2 : 1)) {
-        ctx.fillText(mLine, centerX, currentY);
-        currentY += Math.round((isMulti ? 28 : 22) * scaleMul);
+        .join('  ·  ');
+      if (evSub) {
+        ctx.fillStyle = gold;
+        ctx.font = `500 ${Math.round(30 * S)}px ${BODY_FONT_STACK}`;
+        ctx.fillText(evSub, centerX, ey);
       }
-      currentY += isMulti ? 26 : 12;
+
+      y += cardBoxH + Math.round(26 * S);
     }
+
+    drawShagunShriFooterBranding(ctx, card, template, W, footerBaselineY, S);
+    return { canvas, width: W, height: H, clickableUrlRect: null };
   }
 
-  // POLITE SHAGUN REQUEST SECTION ("Your Blessings, Our Dreams") + QR CODE + PERSONALISED URL
-  // Shown on Single-Page or Page 3 of Multi-Page
-  if (card.shagunSectionEnabled && (!isMulti || pageIndex === 2)) {
-    const qrBoxDim =
-      card.qrCodeSize === 'small' ? 145 : card.qrCodeSize === 'large' ? 205 : 175;
-    const footerReserve = pad + 65;
-    const sectionHeightNeeded =
-      (card.showQrCode ? qrBoxDim + 185 : 150) + (isMulti ? 120 : 0);
+  // =========================================================================
+  // MULTI-PAGE PAGE 3: DEDICATED SHAGUN MESSAGE, WEBSITE URL & QR CODE
+  // =========================================================================
+  if (isMulti && pageIndex === 2) {
+    let y = availableTopY + Math.round(45 * S);
+    if (card.showFloralIllustrations) {
+      drawTopTraditionalSymbol(ctx, gold, centerX, y, S);
+      y += Math.round(58 * S);
+    }
+    if (card.showAuspiciousInvocation !== false && card.auspiciousInvocation) {
+      ctx.fillStyle = gold;
+      ctx.font = `600 ${fInvocation}px "Noto Serif Devanagari", ${headingFont}`;
+      ctx.fillText(card.auspiciousInvocation, centerX, y);
+      y += Math.round(64 * S);
+    }
 
-    let shagunStartY = isMulti
-      ? currentY + 40
-      : Math.max(currentY + 12, H - footerReserve - sectionHeightNeeded);
+    ctx.fillStyle = primaryText;
+    ctx.font = `700 ${Math.round(76 * S)}px ${headingFont}`;
+    const coupleDisplay =
+      card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`;
+    ctx.fillText(coupleDisplay, centerX, y);
+    y += Math.round(32 * S);
+    drawGoldDiamondDivider(ctx, gold, centerX, y, Math.round(180 * S));
+    y += Math.round(75 * S);
 
-    // Draw framed box for "Your Blessings, Our Dreams"
+    // Full-page Section E box
+    const boxX = innerPadX;
     const boxW = contentWidth;
-    const boxX = (W - boxW) / 2;
-    const boxH = Math.min(H - footerReserve - shagunStartY, sectionHeightNeeded + 24);
+    const boxH = Math.min(availableBottomY - y, Math.round(880 * S));
 
     ctx.save();
-    ctx.fillStyle = card.secondaryBgColor || template.secondaryBgColor;
-    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = isDark ? 'rgba(36, 7, 16, 0.62)' : 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.roundRect(boxX, shagunStartY, boxW, boxH, 20);
+    ctx.roundRect(boxX, y, boxW, boxH, 24);
     ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = card.accentGoldColor || template.accentGoldColor;
-    ctx.lineWidth = 1.8;
     ctx.stroke();
     ctx.restore();
 
-    let innerY = shagunStartY + 36;
-
-    // Section Title: "Your Blessings, Our Dreams"
-    ctx.fillStyle = card.primaryTextColor || template.primaryTextColor;
-    ctx.font = `700 ${Math.round((isMulti ? 38 : 27) * scaleMul)}px ${fontStack}`;
+    let innerY = y + Math.round(78 * S);
+    ctx.fillStyle = isDark ? gold : primaryText;
+    ctx.font = `700 ${Math.round(52 * S)}px ${headingFont}`;
     ctx.fillText(card.shagunSectionTitle || 'Your Blessings, Our Dreams', centerX, innerY);
-    innerY += Math.round((isMulti ? 42 : 30) * scaleMul);
+    innerY += Math.round(58 * S);
 
-    // Polite Shagun Request Message (supports both English & Traditional Hindi Devanagari)
     if (card.shagunRequestMessage) {
-      ctx.fillStyle = card.secondaryTextColor || template.secondaryTextColor;
-      ctx.font = `500 ${Math.round((isMulti ? 23 : 18.5) * scaleMul)}px "Noto Serif Devanagari", ${fontStack}`;
-      const msgLines = wrapCanvasText(ctx, card.shagunRequestMessage, boxW - 70);
-      for (const line of msgLines.slice(0, 3)) {
+      ctx.fillStyle = isDark ? primaryText : secondaryText;
+      ctx.font = `500 ${Math.round(36 * S)}px ${BODY_FONT_STACK}`;
+      const msgLines = wrapCanvasText(ctx, card.shagunRequestMessage, boxW - Math.round(90 * S));
+      for (const line of msgLines.slice(0, 4)) {
         ctx.fillText(line, centerX, innerY);
-        innerY += Math.round((isMulti ? 31 : 25) * scaleMul);
+        innerY += Math.round(48 * S);
       }
-      innerY += 8;
+      innerY += Math.round(24 * S);
     }
 
-    // Scannable QR Code with quiet zone
+    if (card.showQrCode) {
+      const largeQr = Math.round(280 * S);
+      const qrX = centerX - largeQr / 2;
+      drawQrCodeOnCanvas(
+        ctx,
+        card.personalisedWebsiteUrl,
+        qrX,
+        innerY,
+        largeQr,
+        '#000000',
+        '#FFFFFF',
+        gold
+      );
+      innerY += largeQr + Math.round(48 * S);
+    }
+
+    if (card.qrCodeCaption) {
+      ctx.fillStyle = secondaryText;
+      ctx.font = `500 ${fQrCaption}px ${BODY_FONT_STACK}`;
+      ctx.fillText(card.qrCodeCaption, centerX, innerY);
+      innerY += Math.round(34 * S);
+    }
+
+    if (card.showWebsiteUrl && displayUrl) {
+      ctx.font = `700 ${fWebsiteUrl}px ${BODY_FONT_STACK}`;
+      const urlLines = wrapCanvasText(ctx, displayUrl, boxW - Math.round(110 * S)).slice(0, 2);
+      const pillPadX = Math.round(36 * S);
+      const pillPadY = Math.round(16 * S);
+      const lineH = Math.round(40 * S);
+      const maxLineW = Math.max(...urlLines.map((l) => ctx.measureText(l).width), 240);
+      const pillW = Math.min(boxW - Math.round(48 * S), maxLineW + pillPadX * 2);
+      const pillH = urlLines.length * lineH + pillPadY * 2;
+      const pillX = centerX - pillW / 2;
+      const pillY = innerY;
+
+      ctx.save();
+      ctx.fillStyle = isDark ? gold : '#782F40';
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, Math.round(pillH / 2));
+      ctx.fill();
+
+      ctx.fillStyle = isDark ? '#380C18' : '#FAF7F2';
+      let textY = pillY + pillPadY + Math.round(fWebsiteUrl * 0.84);
+      for (const uLine of urlLines) {
+        ctx.fillText(uLine, centerX, textY);
+        textY += lineH;
+      }
+      ctx.restore();
+    }
+
+    clickableUrlRect = { x: boxX, y, width: boxW, height: boxH };
+    drawShagunShriFooterBranding(ctx, card, template, W, footerBaselineY, S);
+    return { canvas, width: W, height: H, clickableUrlRect };
+  }
+
+  // =========================================================================
+  // SINGLE-PAGE (OR PAGE 1 OF MULTI-PAGE): CONTENT-AWARE ZERO-BLANK-SPACE FLOW
+  // =========================================================================
+
+  // 1. Pre-measure text lines and active section heights so we can distribute
+  //    vertical space evenly with zero large empty gaps!
+  const coupleDisplay =
+    card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`;
+
+  // Auto-fit couple names font size (90–100px default on 1080×1920) so long names never clip
+  ctx.font = `700 ${fCoupleNames}px ${headingFont}`;
+  while (ctx.measureText(coupleDisplay).width > contentWidth - 20 && fCoupleNames > Math.round(52 * S)) {
+    fCoupleNames -= 2;
+    ctx.font = `700 ${fCoupleNames}px ${headingFont}`;
+  }
+
+  ctx.font = `500 ${fParents}px ${BODY_FONT_STACK}`;
+  const parentsCombined =
+    !isCompactMode && (card.partnerOneParents || card.partnerTwoParents)
+      ? [card.partnerOneParents, card.partnerTwoParents].filter(Boolean).join('  &  ')
+      : '';
+  const parentsLines = parentsCombined
+    ? wrapCanvasText(ctx, parentsCombined, contentWidth).slice(0, 2)
+    : [];
+
+  ctx.font = `400 ${fHostMsg}px ${BODY_FONT_STACK}`;
+  const hostLines =
+    !isCompactMode && card.familyHostLine
+      ? wrapCanvasText(ctx, card.familyHostLine, contentWidth * 0.94).slice(0, 2)
+      : [];
+
+  ctx.font = `italic 500 ${fInviteMsg}px ${headingFont}`;
+  const inviteLines = card.invitationWording
+    ? wrapCanvasText(ctx, card.invitationWording, contentWidth * 0.92).slice(0, 2)
+    : [];
+
+  ctx.font = `500 ${fVenue}px ${BODY_FONT_STACK}`;
+  const venueWrapped = combinedLine
+    ? wrapCanvasText(ctx, combinedLine, contentWidth - Math.round(90 * S)).slice(0, 2)
+    : [];
+
+  const showEventsOnThisPage =
+    !isMulti && !isCompactMode && card.showEventsSection && card.events.length > 0;
+  const displayedEvents = showEventsOnThisPage ? card.events.slice(0, 3) : [];
+
+  const showShagunOnThisPage = !isMulti && card.shagunSectionEnabled;
+  ctx.font = `400 ${fShagunMsg}px ${BODY_FONT_STACK}`;
+  const shagunMsgLines =
+    showShagunOnThisPage && card.shagunRequestMessage
+      ? wrapCanvasText(ctx, card.shagunRequestMessage, contentWidth - Math.round(80 * S)).slice(0, 3)
+      : [];
+
+  ctx.font = `700 ${fWebsiteUrl}px ${BODY_FONT_STACK}`;
+  const urlLines =
+    showShagunOnThisPage && card.showWebsiteUrl && displayUrl
+      ? wrapCanvasText(ctx, displayUrl, contentWidth - Math.round(110 * S)).slice(0, 2)
+      : [];
+
+  // Calculate intrinsic heights of each active section
+  let hSectionA = 0;
+  if (card.showFloralIllustrations) hSectionA += Math.round(44 * S);
+  if (card.showAuspiciousInvocation !== false && card.auspiciousInvocation) {
+    hSectionA += Math.round(44 * S);
+  }
+  if (parentsLines.length > 0) hSectionA += parentsLines.length * Math.round(38 * S);
+  if (hostLines.length > 0) hSectionA += hostLines.length * Math.round(40 * S);
+
+  let hSectionB = 0;
+  if (loadedCoupleImg) hSectionB += photoRadius * 2 + Math.round(28 * S);
+  hSectionB += fCoupleNames + Math.round(26 * S); // Couple names + divider
+  if (inviteLines.length > 0) hSectionB += inviteLines.length * Math.round(42 * S);
+
+  const hSectionC =
+    Math.round(52 * S) +
+    (venueWrapped.length > 0 ? venueWrapped.length * Math.round(42 * S) + Math.round(14 * S) : 0);
+
+  const hSectionD = showEventsOnThisPage ? Math.round(195 * S) : 0;
+
+  let hSectionE = 0;
+  if (showShagunOnThisPage) {
+    hSectionE += Math.round(72 * S); // Box top pad + heading
+    if (shagunMsgLines.length > 0) {
+      hSectionE += shagunMsgLines.length * Math.round(42 * S) + Math.round(14 * S);
+    }
+    if (card.showQrCode) {
+      hSectionE += qrBoxDim + Math.round(26 * S);
+    }
+    if (card.qrCodeCaption && (card.showQrCode || card.showWebsiteUrl)) {
+      hSectionE += Math.round(38 * S);
+    }
+    if (urlLines.length > 0) {
+      hSectionE += urlLines.length * Math.round(40 * S) + Math.round(44 * S);
+    }
+    hSectionE += Math.round(24 * S); // Box bottom pad
+  }
+
+  const activeSectionCount =
+    (hSectionA > 0 ? 1 : 0) +
+    1 + // Section B
+    1 + // Section C
+    (hSectionD > 0 ? 1 : 0) +
+    (hSectionE > 0 ? 1 : 0);
+
+  const totalIntrinsicHeight = hSectionA + hSectionB + hSectionC + hSectionD + hSectionE;
+  const totalAvailableHeight = availableBottomY - availableTopY;
+  const extraSpace = Math.max(Math.round(36 * S), totalAvailableHeight - totalIntrinsicHeight);
+
+  // Distribute extra vertical space evenly across top margin, bottom margin, and inter-section gaps
+  // so there is NEVER a blank void between Wedding Details and the Shagun section!
+  const sectionGap = Math.min(
+    Math.round(44 * S),
+    Math.max(Math.round(18 * S), Math.round(extraSpace / (activeSectionCount + 1.4)))
+  );
+  const usedHeightWithGaps =
+    totalIntrinsicHeight + sectionGap * Math.max(1, activeSectionCount - 1);
+  let cursorY =
+    availableTopY + Math.max(Math.round(14 * S), Math.round((totalAvailableHeight - usedHeightWithGaps) / 2));
+
+  // -------------------------------------------------------------------------
+  // DRAW SECTION A — TRADITIONAL OPENING
+  // -------------------------------------------------------------------------
+  if (card.showFloralIllustrations) {
+    drawTopTraditionalSymbol(ctx, gold, centerX, cursorY + Math.round(14 * S), S);
+    cursorY += Math.round(46 * S);
+  }
+
+  if (card.showAuspiciousInvocation !== false && card.auspiciousInvocation) {
+    ctx.fillStyle = gold;
+    ctx.font = `600 ${fInvocation}px "Noto Serif Devanagari", ${headingFont}`;
+    ctx.fillText(card.auspiciousInvocation, centerX, cursorY + Math.round(24 * S));
+    cursorY += Math.round(44 * S);
+  }
+
+  if (parentsLines.length > 0) {
+    ctx.fillStyle = secondaryText;
+    ctx.font = `500 ${fParents}px ${BODY_FONT_STACK}`;
+    for (const line of parentsLines) {
+      cursorY += Math.round(36 * S);
+      ctx.fillText(line, centerX, cursorY);
+    }
+    cursorY += Math.round(6 * S);
+  }
+
+  if (hostLines.length > 0) {
+    ctx.fillStyle = secondaryText;
+    ctx.font = `400 ${fHostMsg}px ${BODY_FONT_STACK}`;
+    for (const line of hostLines) {
+      cursorY += Math.round(38 * S);
+      ctx.fillText(line, centerX, cursorY);
+    }
+  }
+
+  if (hSectionA > 0) {
+    cursorY += sectionGap;
+  }
+
+  // -------------------------------------------------------------------------
+  // DRAW SECTION B — COUPLE INTRODUCTION
+  // -------------------------------------------------------------------------
+  if (loadedCoupleImg) {
+    const photoCy = cursorY + photoRadius;
+    ctx.save();
+    // Outer decorative gold halo ring
+    ctx.beginPath();
+    ctx.arc(centerX, photoCy, photoRadius + Math.round(8 * S), 0, Math.PI * 2);
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Inner gold ring
+    ctx.beginPath();
+    ctx.arc(centerX, photoCy, photoRadius + Math.round(2 * S), 0, Math.PI * 2);
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    // Circular couple portrait clip
+    ctx.beginPath();
+    ctx.arc(centerX, photoCy, photoRadius, 0, Math.PI * 2);
+    ctx.clip();
+    const aspect = loadedCoupleImg.width / loadedCoupleImg.height;
+    let drawW = photoRadius * 2;
+    let drawH = photoRadius * 2;
+    if (aspect > 1) {
+      drawW = drawH * aspect;
+    } else {
+      drawH = drawW / aspect;
+    }
+    ctx.drawImage(
+      loadedCoupleImg,
+      centerX - drawW / 2,
+      photoCy - drawH / 2,
+      drawW,
+      drawH
+    );
+    ctx.restore();
+    cursorY += photoRadius * 2 + Math.round(26 * S);
+  }
+
+  // Both Partners' Names (90–100px on 1080×1920)
+  cursorY += Math.round(fCoupleNames * 0.84);
+  ctx.fillStyle = primaryText;
+  ctx.font = `700 ${fCoupleNames}px ${headingFont}`;
+  ctx.fillText(coupleDisplay, centerX, cursorY);
+
+  // Decorative Gold Divider Beneath Names
+  cursorY += Math.round(22 * S);
+  drawGoldDiamondDivider(ctx, gold, centerX, cursorY, Math.round(185 * S));
+  cursorY += Math.round(12 * S);
+
+  // Short Personalised Welcome Message
+  if (inviteLines.length > 0) {
+    ctx.fillStyle = secondaryText;
+    ctx.font = `italic 500 ${fInviteMsg}px ${headingFont}`;
+    for (const line of inviteLines) {
+      cursorY += Math.round(40 * S);
+      ctx.fillText(line, centerX, cursorY);
+    }
+  }
+
+  cursorY += sectionGap;
+
+  // -------------------------------------------------------------------------
+  // DRAW SECTION C — WEDDING DETAILS (With Calendar & Location Pin Icons)
+  // -------------------------------------------------------------------------
+  const dateTimeStr = [card.weddingDate, card.weddingTime].filter(Boolean).join('  |  ');
+  ctx.font = `600 ${fWeddingDate}px ${BODY_FONT_STACK}`;
+  const dtWidth = ctx.measureText(dateTimeStr).width;
+  const calIconSize = Math.round(32 * S);
+
+  cursorY += Math.round(fWeddingDate * 0.85);
+  drawCalendarIcon(
+    ctx,
+    gold,
+    centerX - dtWidth / 2 - calIconSize * 0.85,
+    cursorY - Math.round(fWeddingDate * 0.32),
+    calIconSize
+  );
+  ctx.fillStyle = primaryText;
+  ctx.fillText(dateTimeStr, centerX + calIconSize * 0.35, cursorY);
+
+  if (venueWrapped.length > 0) {
+    ctx.font = `500 ${fVenue}px ${BODY_FONT_STACK}`;
+    ctx.fillStyle = secondaryText;
+    const firstLineW = ctx.measureText(venueWrapped[0]).width;
+    const pinSize = Math.round(30 * S);
+
+    cursorY += Math.round(44 * S);
+    drawLocationPinIcon(
+      ctx,
+      gold,
+      centerX - firstLineW / 2 - pinSize * 0.75,
+      cursorY - Math.round(fVenue * 0.32),
+      pinSize
+    );
+    ctx.fillText(venueWrapped[0], centerX + pinSize * 0.25, cursorY);
+
+    for (let i = 1; i < venueWrapped.length; i++) {
+      cursorY += Math.round(40 * S);
+      ctx.fillText(venueWrapped[i], centerX, cursorY);
+    }
+  }
+
+  cursorY += sectionGap;
+
+  // -------------------------------------------------------------------------
+  // DRAW SECTION D — WEDDING EVENTS (Compact Structured Layout)
+  // -------------------------------------------------------------------------
+  if (showEventsOnThisPage && displayedEvents.length > 0) {
+    // Heading: Wedding Events with ornamental wing lines
+    const evHeadY = cursorY + Math.round(fSectionHead * 0.75);
+    ctx.fillStyle = gold;
+    ctx.font = `700 ${fSectionHead}px ${headingFont}`;
+    ctx.fillText('Wedding Events', centerX, evHeadY);
+
+    const headW = ctx.measureText('Wedding Events').width;
+    ctx.save();
+    ctx.strokeStyle = gold;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(innerPadX + 20, evHeadY - Math.round(fSectionHead * 0.28));
+    ctx.lineTo(centerX - headW / 2 - 22, evHeadY - Math.round(fSectionHead * 0.28));
+    ctx.moveTo(centerX + headW / 2 + 22, evHeadY - Math.round(fSectionHead * 0.28));
+    ctx.lineTo(W - innerPadX - 20, evHeadY - Math.round(fSectionHead * 0.28));
+    ctx.stroke();
+    ctx.restore();
+
+    cursorY = evHeadY + Math.round(18 * S);
+
+    // Structured multi-column events bar
+    const evBoxH = Math.round(128 * S);
+    ctx.save();
+    ctx.fillStyle = isDark ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.68)';
+    ctx.strokeStyle = `${gold}88`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(innerPadX, cursorY, contentWidth, evBoxH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    const colCount = displayedEvents.length;
+    const colW = contentWidth / colCount;
+
+    for (let i = 0; i < colCount; i++) {
+      const ev = displayedEvents[i];
+      const colCenterX = innerPadX + colW * i + colW / 2;
+
+      if (i > 0) {
+        ctx.strokeStyle = `${gold}55`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(innerPadX + colW * i, cursorY + Math.round(18 * S));
+        ctx.lineTo(innerPadX + colW * i, cursorY + evBoxH - Math.round(18 * S));
+        ctx.stroke();
+      }
+
+      const cleanEvName = formatCleanCeremonyTitle(ev.eventName);
+      ctx.fillStyle = primaryText;
+      ctx.font = `700 ${fEventTitle}px ${headingFont}`;
+      ctx.fillText(cleanEvName, colCenterX, cursorY + Math.round(48 * S));
+
+      ctx.fillStyle = secondaryText;
+      ctx.font = `500 ${fEventMeta}px ${BODY_FONT_STACK}`;
+      const dateOrTime = [ev.date, ev.time].filter(Boolean).join(' · ');
+      const wrappedMeta = wrapCanvasText(ctx, dateOrTime, colW - Math.round(24 * S)).slice(0, 2);
+      let metaY = cursorY + Math.round(86 * S);
+      for (const mLine of wrappedMeta) {
+        ctx.fillText(mLine, colCenterX, metaY);
+        metaY += Math.round(33 * S);
+      }
+    }
+    ctx.restore();
+
+    cursorY += evBoxH + sectionGap;
+  }
+
+  // -------------------------------------------------------------------------
+  // DRAW SECTION E — YOUR BLESSINGS, OUR DREAMS + QR + HIGHLIGHTED URL PILL
+  // -------------------------------------------------------------------------
+  if (showShagunOnThisPage) {
+    const boxX = innerPadX;
+    const boxW = contentWidth;
+    const boxY = cursorY;
+    const boxH = Math.min(availableBottomY - boxY, hSectionE);
+
+    // Ornate double-bordered Shagun frame
+    ctx.save();
+    ctx.fillStyle = isDark ? 'rgba(36, 7, 16, 0.58)' : 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(boxX + 8, boxY + 8, boxW - 16, boxH - 16, 15);
+    ctx.stroke();
+    ctx.restore();
+
+    let innerY = boxY + Math.round(52 * S);
+
+    // Heading: Your Blessings, Our Dreams
+    const shagunTitle = card.shagunSectionTitle || 'Your Blessings, Our Dreams';
+    ctx.fillStyle = isDark ? gold : primaryText;
+    ctx.font = `700 ${fSectionHead}px ${headingFont}`;
+    ctx.fillText(shagunTitle, centerX, innerY);
+    innerY += Math.round(14 * S);
+
+    // Polite Shagun Message
+    if (shagunMsgLines.length > 0) {
+      ctx.fillStyle = isDark ? primaryText : secondaryText;
+      ctx.font = `400 ${fShagunMsg}px ${BODY_FONT_STACK}`;
+      for (const line of shagunMsgLines) {
+        innerY += Math.round(40 * S);
+        ctx.fillText(line, centerX, innerY);
+      }
+      innerY += Math.round(18 * S);
+    } else {
+      innerY += Math.round(16 * S);
+    }
+
+    // Scannable Black-on-White QR Code (220-280px on 1080px card)
     if (card.showQrCode) {
       const qrX =
         card.qrCodePosition === 'left'
-          ? boxX + 46
+          ? boxX + Math.round(46 * S)
           : card.qrCodePosition === 'right'
-            ? boxX + boxW - qrBoxDim - 46
+            ? boxX + boxW - qrBoxDim - Math.round(46 * S)
             : centerX - qrBoxDim / 2;
 
       drawQrCodeOnCanvas(
@@ -547,40 +1061,61 @@ export async function renderWeddingCardPageToCanvas(
         qrX,
         innerY,
         qrBoxDim,
-        '#1A1A1A',
+        '#000000',
         '#FFFFFF',
-        card.accentGoldColor || '#B89A5E'
+        gold
       );
-
-      innerY += qrBoxDim + 26;
+      innerY += qrBoxDim + Math.round(34 * S);
     }
 
-    // QR Code Caption ("Scan or visit our wedding website")
+    // Caption: Scan or visit our wedding website
     if (card.qrCodeCaption && (card.showQrCode || card.showWebsiteUrl)) {
-      ctx.fillStyle = card.primaryTextColor || template.primaryTextColor;
-      ctx.font = `700 ${Math.round(18 * scaleMul)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillStyle = secondaryText;
+      ctx.font = `500 ${fQrCaption}px ${BODY_FONT_STACK}`;
       ctx.fillText(card.qrCodeCaption, centerX, innerY);
-      innerY += Math.round(26 * scaleMul);
+      innerY += Math.round(18 * S);
     }
 
-    // Complete Personalised Wedding Website URL
-    if (card.showWebsiteUrl && card.personalisedWebsiteUrl) {
-      ctx.fillStyle = card.websiteUrlTextColor || card.primaryTextColor || '#782F40';
-      ctx.font = `700 ${Math.round(20 * scaleMul)}px "Plus Jakarta Sans", monospace`;
-      ctx.fillText(card.personalisedWebsiteUrl, centerX, innerY);
+    // Highlighted Rounded Website URL Container (Gold with deep maroon text for Royal Heritage)
+    if (urlLines.length > 0) {
+      ctx.font = `700 ${fWebsiteUrl}px ${BODY_FONT_STACK}`;
+      const pillPadX = Math.round(34 * S);
+      const pillPadY = Math.round(13 * S);
+      const lineH = Math.round(38 * S);
+      const maxLineW = Math.max(...urlLines.map((l) => ctx.measureText(l).width), 220);
+      const pillW = Math.min(boxW - Math.round(44 * S), maxLineW + pillPadX * 2);
+      const pillH = urlLines.length * lineH + pillPadY * 2;
+      const pillX = centerX - pillW / 2;
+      const pillY = innerY;
+
+      ctx.save();
+      ctx.fillStyle = isDark ? gold : '#782F40';
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, Math.round(pillH / 2));
+      ctx.fill();
+
+      ctx.fillStyle = isDark ? '#380C18' : '#FAF7F2';
+      let textY = pillY + pillPadY + Math.round(fWebsiteUrl * 0.82);
+      for (const uLine of urlLines) {
+        ctx.fillText(uLine, centerX, textY);
+        textY += lineH;
+      }
+      ctx.restore();
     }
 
-    // Record clickable bounding box for PDF Link Annotation covering the QR code & Website URL
+    // Record clickable bounding box for PDF 1.4 Link Annotation
     clickableUrlRect = {
       x: boxX,
-      y: shagunStartY,
+      y: boxY,
       width: boxW,
       height: boxH,
     };
   }
 
-  // Subtle ShagunShri branding at bottom
-  drawShagunShriFooterBranding(ctx, card, W, H, pad);
+  // -------------------------------------------------------------------------
+  // DRAW SECTION F — SHAGUNSHRI BRANDING
+  // -------------------------------------------------------------------------
+  drawShagunShriFooterBranding(ctx, card, template, W, footerBaselineY, S);
 
   return {
     canvas,
@@ -591,21 +1126,60 @@ export async function renderWeddingCardPageToCanvas(
 }
 
 /**
- * Downloads the rendered Wedding Card as a high-resolution PNG or JPG image.
+ * Generates an in-memory Blob/File of the rendered wedding card for native Web Share API
+ * (e.g., sharing the 1080×1920 WhatsApp JPG directly with the invitation text).
+ */
+export async function renderWeddingCardAsShareableFile(
+  card: SavedWeddingCard,
+  customTemplates?: WeddingCardTemplateSpec[]
+): Promise<File | null> {
+  try {
+    const whatsappFormat =
+      WEDDING_CARD_FORMATS.find((f) => f.id === 'portrait') || WEDDING_CARD_FORMATS[0];
+    const template = resolveCardTemplate(card.templateId, customTemplates);
+    const rendered = await renderWeddingCardPageToCanvas(card, whatsappFormat, template, 0);
+
+    return await new Promise<File | null>((resolve) => {
+      rendered.canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            resolve(null);
+            return;
+          }
+          const file = new File(
+            [blob],
+            `shagunshri-invitation-${card.weddingSlug}.jpg`,
+            { type: 'image/jpeg' }
+          );
+          resolve(file);
+        },
+        'image/jpeg',
+        0.94
+      );
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Downloads the rendered Wedding Card as a high-resolution PNG or WhatsApp-optimised 1080×1920 JPG image.
  */
 export async function exportWeddingCardAsImage(
   card: SavedWeddingCard,
   format: 'png' | 'jpg',
   customTemplates?: WeddingCardTemplateSpec[],
-  pageIndex = 0
+  pageIndex = 0,
+  forceWhatsAppPortrait = false
 ): Promise<Blob | null> {
-  const formatSpec =
-    WEDDING_CARD_FORMATS.find((f) => f.id === card.formatId) || WEDDING_CARD_FORMATS[2];
+  const formatSpec = forceWhatsAppPortrait
+    ? WEDDING_CARD_FORMATS.find((f) => f.id === 'portrait') || WEDDING_CARD_FORMATS[0]
+    : WEDDING_CARD_FORMATS.find((f) => f.id === card.formatId) || WEDDING_CARD_FORMATS[0];
   const template = resolveCardTemplate(card.templateId, customTemplates);
 
   const rendered = await renderWeddingCardPageToCanvas(card, formatSpec, template, pageIndex);
   const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
-  const quality = format === 'png' ? undefined : 0.95;
+  const quality = format === 'png' ? undefined : 0.94;
 
   return new Promise((resolve) => {
     rendered.canvas.toBlob(
@@ -614,12 +1188,14 @@ export async function exportWeddingCardAsImage(
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           const ext = format === 'png' ? 'png' : 'jpg';
-          const pageSuffix =
-            card.cardMode === 'multi-page' || card.formatId === 'multi-page'
-              ? `-page-${pageIndex + 1}`
-              : '';
+          const isMulti =
+            card.layoutMode === 'multi-page' ||
+            card.cardMode === 'multi-page' ||
+            card.formatId === 'multi-page';
+          const pageSuffix = isMulti ? `-page-${pageIndex + 1}` : '';
+          const waSuffix = forceWhatsAppPortrait ? '-whatsapp-1080x1920' : '';
           link.href = url;
-          link.download = `shagunshri-card-${card.weddingSlug}${pageSuffix}.${ext}`;
+          link.download = `shagunshri-invitation-${card.weddingSlug}${waSuffix}${pageSuffix}.${ext}`;
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
@@ -654,9 +1230,12 @@ export async function exportWeddingCardAsClickablePdf(
   customTemplates?: WeddingCardTemplateSpec[]
 ): Promise<void> {
   const formatSpec =
-    WEDDING_CARD_FORMATS.find((f) => f.id === card.formatId) || WEDDING_CARD_FORMATS[2];
+    WEDDING_CARD_FORMATS.find((f) => f.id === card.formatId) || WEDDING_CARD_FORMATS[0];
   const template = resolveCardTemplate(card.templateId, customTemplates);
-  const isMulti = card.cardMode === 'multi-page' || formatSpec.id === 'multi-page';
+  const isMulti =
+    card.layoutMode === 'multi-page' ||
+    card.cardMode === 'multi-page' ||
+    formatSpec.id === 'multi-page';
   const pageCount = isMulti ? 3 : 1;
 
   const renderedPages: RenderedPageCanvas[] = [];
@@ -731,7 +1310,7 @@ export async function exportWeddingCardAsClickablePdf(
     const jpegBytes = dataUrlToUint8Array(jpegDataUrl);
 
     // Compute clickable link rectangle in PDF Bottom-Left coordinate space
-    let linkRectPdf = `[0 0 ${pageW} ${Math.round(pageH * 0.25)}]`;
+    let linkRectPdf = `[0 0 ${pageW} ${Math.round(pageH * 0.28)}]`;
     if (rendered.clickableUrlRect) {
       const rx1 = Math.round(rendered.clickableUrlRect.x * pdfScale);
       const rx2 = Math.round(

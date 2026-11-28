@@ -196,15 +196,66 @@ export function validateAndCheckSlug(
 }
 
 /**
- * Builds the full dynamic wedding URL using the application's configured origin dynamically.
- * Never hardcodes an unconfirmed domain.
+ * Returns the configured production domain if explicitly set in environment variables
+ * (VITE_PRODUCTION_DOMAIN), otherwise null so we never hardcode an unconfirmed domain.
+ */
+export function getConfiguredProductionDomain(): string | null {
+  try {
+    const envDomain = (import.meta as unknown as { env?: Record<string, string> }).env
+      ?.VITE_PRODUCTION_DOMAIN;
+    if (envDomain && envDomain.trim()) {
+      return envDomain.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/**
+ * Builds the full dynamic wedding URL using the configured production domain (when present)
+ * or the application's actual working origin dynamically.
+ * Never hardcodes an unconfirmed domain or generates fake short URLs.
  */
 export function getDynamicWeddingUrl(slug: string): string {
   const cleanSlug = normalizeCoupleSlug(slug) || 'aarav-ananya';
+  const prodDomain = getConfiguredProductionDomain();
+  if (prodDomain) {
+    return `https://${prodDomain}/w/${cleanSlug}`;
+  }
   if (typeof window !== 'undefined' && window.location?.origin) {
     return `${window.location.origin}/w/${cleanSlug}`;
   }
   return `/w/${cleanSlug}`;
+}
+
+/**
+ * Formats the wedding website URL for visual display on the wedding card by removing
+ * the visible `https://` or `http://` prefix while keeping the actual working address intact.
+ */
+export function formatDisplayWeddingUrl(rawUrl: string): string {
+  if (!rawUrl) return '';
+  return rawUrl
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '');
+}
+
+/**
+ * Detects whether the couple's current wedding website URL is using a temporary
+ * development or cloud preview host (e.g. .run.app, localhost) rather than a custom domain.
+ */
+export function isTemporaryDevelopmentUrl(rawUrl: string): boolean {
+  if (!rawUrl) return false;
+  const lower = rawUrl.toLowerCase();
+  return (
+    lower.includes('.run.app') ||
+    lower.includes('localhost') ||
+    lower.includes('127.0.0.1') ||
+    lower.includes('ais-dev-') ||
+    lower.includes('ais-pre-')
+  );
 }
 
 /**

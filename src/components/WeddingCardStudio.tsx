@@ -32,6 +32,9 @@ import {
   Calendar,
   HeartHandshake,
   Users,
+  ZoomIn,
+  ZoomOut,
+  Wand2,
 } from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
 import {
@@ -41,20 +44,30 @@ import {
   WeddingCardEventCategory,
   WeddingCardFormatId,
   WeddingCardTemplateId,
+  WeddingCardLayoutMode,
   CardFontStyleId,
   CardOrnamentStyleId,
   CardBorderStyleId,
   buildDefaultCardFromWedding,
   buildDefaultWhatsAppShareMessage,
   resolveCardTemplate,
+  isValidDesignatedCouplePhoto,
+  recommendCardLayoutMode,
+  formatCleanCeremonyTitle,
 } from '../data/weddingCardData';
 import { SHAGUNLY_IMAGES } from '../data/shagunlyData';
-import { getDynamicWeddingUrl, sanitizeUserText } from '../utils/slugEngine';
+import {
+  getDynamicWeddingUrl,
+  sanitizeUserText,
+  formatDisplayWeddingUrl,
+  isTemporaryDevelopmentUrl,
+} from '../utils/slugEngine';
 import { WeddingCardCanvasPreview } from './WeddingCardCanvasPreview';
 import { TemplateGallery } from './TemplateGallery';
 import {
   exportWeddingCardAsImage,
   exportWeddingCardAsClickablePdf,
+  renderWeddingCardAsShareableFile,
 } from '../utils/weddingCardExporter';
 
 type StudioSubTab =
@@ -97,8 +110,9 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
   const [studioTab, setStudioTab] = useState<StudioSubTab>('editor');
   const [leftSection, setLeftSection] = useState<EditorLeftPanelSection>('couple-info');
-  const [templateCategoryFilter, setTemplateCategoryFilter] = useState<string>('All');
-  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('mobile');
+  const [mobileScreenWidth, setMobileScreenWidth] = useState<360 | 390 | 430>(390);
+  const [previewZoomPercent, setPreviewZoomPercent] = useState<75 | 100 | 125 | 150>(100);
   const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
   const [activeMultiPageIndex, setActiveMultiPageIndex] = useState<number>(0);
   const [isExporting, setIsExporting] = useState<boolean>(false);
@@ -114,12 +128,12 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   const [historyStack, setHistoryStack] = useState<SavedWeddingCard[]>([]);
   const [redoStack, setRedoStack] = useState<SavedWeddingCard[]>([]);
 
-  // Quick Create Modal / Panel state
+  // Quick Create Modal / Panel state — Default 9:16 (1080 × 1920 px)
   const [newCardTitle, setNewCardTitle] = useState<string>('Main Wedding Invitation');
   const [newCardTemplateId, setNewCardTemplateId] =
     useState<WeddingCardTemplateId>('royal-heritage');
   const [newCardFormatId, setNewCardFormatId] =
-    useState<WeddingCardFormatId>('premium-portrait');
+    useState<WeddingCardFormatId>('portrait');
 
   // Rename state in Saved Cards
   const [renamingCardId, setRenamingCardId] = useState<string | null>(null);
@@ -154,7 +168,10 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   // Keep personalisedWebsiteUrl synced to active couple's dynamic URL
   const coupleDynamicUrl = getDynamicWeddingUrl(activeWedding.slug);
   useEffect(() => {
-    if (workingCard.weddingSlug === activeWedding.slug && workingCard.personalisedWebsiteUrl !== coupleDynamicUrl) {
+    if (
+      workingCard.weddingSlug === activeWedding.slug &&
+      workingCard.personalisedWebsiteUrl !== coupleDynamicUrl
+    ) {
       setWorkingCard((prev) => ({
         ...prev,
         personalisedWebsiteUrl: coupleDynamicUrl,
@@ -234,6 +251,28 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     onNotify(`Applied "${tpl.name}" template with its distinct layout, typography, and motifs.`);
   };
 
+  const handleSetLayoutMode = (mode: WeddingCardLayoutMode) => {
+    updateCardWithHistory((prev) => ({
+      ...prev,
+      layoutMode: mode,
+      cardMode: mode === 'multi-page' ? 'multi-page' : 'single-page',
+      formatId:
+        mode === 'multi-page'
+          ? 'multi-page'
+          : prev.formatId === 'multi-page'
+          ? 'portrait'
+          : prev.formatId,
+      showEventsSection: mode === 'compact' ? false : true,
+    }));
+    const label =
+      mode === 'compact'
+        ? 'Compact Invitation (Single-Event Mobile Layout)'
+        : mode === 'multi-page'
+        ? 'Multi-Page Invitation (3 Pages · Cover, Schedule & Shagun QR)'
+        : 'Detailed Invitation (Full Sections A–F)';
+    onNotify(`Switched layout mode to ${label}.`);
+  };
+
   const handleCreateNewAutoPopulatedCard = (
     templateIdOverride?: WeddingCardTemplateId,
     titleOverride?: string
@@ -243,13 +282,19 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     const freshCard = buildDefaultCardFromWedding(activeWedding, tplId, title);
     freshCard.formatId = newCardFormatId;
     freshCard.cardMode = newCardFormatId === 'multi-page' ? 'multi-page' : 'single-page';
+    freshCard.layoutMode =
+      newCardFormatId === 'multi-page'
+        ? 'multi-page'
+        : freshCard.events.length <= 1
+        ? 'compact'
+        : 'detailed';
     const saved = saveWeddingCard(freshCard, false);
     setWorkingCard(saved);
     setHistoryStack([]);
     setRedoStack([]);
     setStudioTab('editor');
     onNotify(
-      `Created "${saved.cardTitle}" auto-populated with ${activeWedding.coupleNames}'s wedding details and /w/${activeWedding.slug} QR code!`
+      `Created "${saved.cardTitle}" (9:16 WhatsApp format) auto-populated with ${activeWedding.coupleNames}'s details and /w/${activeWedding.slug} QR code!`
     );
   };
 
@@ -281,7 +326,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   };
 
   const handleAddCeremonyEvent = () => {
-    const title = sanitizeUserText(newEventName || newEventCategory, 100);
+    const title = formatCleanCeremonyTitle(sanitizeUserText(newEventName || newEventCategory, 100));
     if (!title) return;
     const item = {
       id: `card_evt_${Date.now().toString(36)}`,
@@ -324,6 +369,26 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     });
   };
 
+  // Dedicated 1080 × 1920 WhatsApp JPG export
+  const handleExportWhatsAppJpg = async () => {
+    setIsExporting(true);
+    try {
+      await exportWeddingCardAsImage(
+        workingCard,
+        'jpg',
+        cardTemplates,
+        activeMultiPageIndex,
+        true // forceWhatsAppPortrait: 1080 × 1920 px
+      );
+      recordCardDownload(workingCard.id);
+      onNotify(
+        'Downloaded WhatsApp-optimised 1080 × 1920 JPG wedding card with scannable QR code & website link!'
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleExportImage = async (fmt: 'png' | 'jpg') => {
     setIsExporting(true);
     try {
@@ -331,7 +396,8 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         workingCard,
         fmt,
         cardTemplates,
-        activeMultiPageIndex
+        activeMultiPageIndex,
+        false
       );
       recordCardDownload(workingCard.id);
       onNotify(
@@ -384,6 +450,13 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       ? `${window.location.origin}${webInvitationPath}`
       : `https://shagunshri.in${webInvitationPath}`;
 
+  const handleCopyWeddingWebsiteLink = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(workingCard.personalisedWebsiteUrl);
+      onNotify(`Copied wedding website link: ${workingCard.personalisedWebsiteUrl}`);
+    }
+  };
+
   const handleCopyWebInvitationLink = () => {
     if (isWebsitePrivateOrUnpublished) {
       onNotify(
@@ -404,20 +477,39 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       );
       return;
     }
-    const textToShare = workingCard.whatsAppMessage || buildDefaultWhatsAppShareMessage(
-      workingCard.coupleNamesDisplay,
-      workingCard.personalisedWebsiteUrl
-    );
+    const textToShare =
+      workingCard.whatsAppMessage ||
+      buildDefaultWhatsAppShareMessage(
+        workingCard.coupleNamesDisplay,
+        workingCard.personalisedWebsiteUrl
+      );
 
-    // Use native device Web Share API if available, otherwise open WhatsApp link
+    // 1. Try native mobile Web Share API with the rendered 1080×1920 wedding card image file + accompanying message
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
+        const cardFile = await renderWeddingCardAsShareableFile(
+          workingCard,
+          cardTemplates
+        );
+        if (
+          cardFile &&
+          typeof navigator.canShare === 'function' &&
+          navigator.canShare({ files: [cardFile] })
+        ) {
+          await navigator.share({
+            title: `${workingCard.coupleNamesDisplay} — Wedding Invitation`,
+            text: textToShare,
+            files: [cardFile],
+          });
+          onNotify('Shared 1080×1920 wedding card image and clickable website link!');
+          return;
+        }
         await navigator.share({
           title: `${workingCard.coupleNamesDisplay} — Wedding Invitation`,
           text: textToShare,
           url: workingCard.personalisedWebsiteUrl,
         });
-        onNotify('Shared wedding invitation via native device sharing!');
+        onNotify('Shared wedding invitation via device sharing!');
         return;
       } catch {
         // Fallback to WhatsApp URL below
@@ -426,31 +518,41 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
     const encoded = encodeURIComponent(textToShare);
     window.open(`https://wa.me/?text=${encoded}`, '_blank', 'noopener,noreferrer');
-    onNotify('Opened WhatsApp with your personalised invitation message and clickable wedding website URL!');
+    onNotify(
+      'Opened WhatsApp with your invitation message and clickable wedding website URL!'
+    );
   };
 
   const enabledTemplates = cardTemplates
     .filter((t) => t.isEnabled || t.id === workingCard.templateId)
     .sort((a, b) => a.orderIndex - b.orderIndex);
 
-  const filteredTemplates =
-    templateCategoryFilter === 'All'
-      ? enabledTemplates
-      : enabledTemplates.filter((t) => t.category === templateCategoryFilter);
-
+  // Strict couple photo filter: never allow wishlist product/appliance images
   const availablePhotos = Array.from(
-    new Set([
-      activeWedding.coupleImage,
-      activeWedding.heroImage,
-      ...(activeWedding.gallery || []).map((g) => g.url),
-      SHAGUNLY_IMAGES.demoCouple,
-      SHAGUNLY_IMAGES.heroWedding,
-      SHAGUNLY_IMAGES.themePalace,
-    ].filter(Boolean))
+    new Set(
+      [
+        activeWedding.coupleImage,
+        activeWedding.heroImage,
+        ...(activeWedding.gallery || []).map((g) => g.url),
+        SHAGUNLY_IMAGES.demoCouple,
+        SHAGUNLY_IMAGES.heroWedding,
+        SHAGUNLY_IMAGES.themePalace,
+      ].filter((url) => isValidDesignatedCouplePhoto(url, activeWedding))
+    )
   );
 
+  // Automatic layout mode recommendation
+  const layoutRecommendation = recommendCardLayoutMode(workingCard);
+  const currentEffectiveLayoutMode: WeddingCardLayoutMode =
+    workingCard.cardMode === 'multi-page' || workingCard.formatId === 'multi-page'
+      ? 'multi-page'
+      : workingCard.layoutMode || 'detailed';
+
+  const cleanDisplayUrl = formatDisplayWeddingUrl(workingCard.personalisedWebsiteUrl);
+  const isDevPreviewUrl = isTemporaryDevelopmentUrl(workingCard.personalisedWebsiteUrl);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-20 sm:pb-8">
       {/* Studio Header & 6 Primary Sub-Navigation Options */}
       <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -463,12 +565,22 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               Wedding Card Studio — {activeWedding.coupleNames}
             </h1>
             <p className="text-xs sm:text-sm text-[#262626]/75">
-              Automatically populated from your wedding website (<code>/w/{activeWedding.slug}</code>).
-              Customise your invitation without modifying your original website data.
+              Mobile &amp; WhatsApp Optimised (Default 9:16 · 1080 × 1920 px). Auto-populated from{' '}
+              <code>/w/{activeWedding.slug}</code> without modifying your original website data.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportWhatsAppJpg}
+              disabled={isExporting}
+              className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download for WhatsApp (1080×1920 JPG)</span>
+            </button>
+
             <button
               type="button"
               onClick={() => handleSaveCard(true)}
@@ -560,15 +672,15 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 sm:p-8 space-y-6">
           <div className="max-w-2xl space-y-1.5">
             <div className="text-xs font-semibold text-[#782F40]">
-              Automatic Wedding Information Population
+              Automatic Wedding Information Population · Default 9:16 (1080 × 1920 px)
             </div>
             <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
               Create a New Digital Wedding Card
             </h2>
             <p className="text-xs sm:text-sm text-[#262626]/75">
               We automatically populate your partners&rsquo; names, wedding date, ceremonies,
-              photographs, scannable QR code, and <code>{coupleDynamicUrl}</code> link. Just choose
-              a card title, template, and format to begin.
+              couple photograph, scannable QR code, and clean <code>{cleanDisplayUrl}</code> link.
+              Just choose a card title, template, and format to begin.
             </p>
           </div>
 
@@ -585,15 +697,15 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               </div>
             </div>
             <div>
-              <div className="text-[#9C6A2C] font-semibold">Personalised Website URL</div>
+              <div className="text-[#9C6A2C] font-semibold">Displayed Card Website URL</div>
               <div className="font-mono font-bold text-[#782F40] mt-0.5 truncate">
-                {coupleDynamicUrl}
+                {cleanDisplayUrl}
               </div>
             </div>
             <div>
-              <div className="text-[#9C6A2C] font-semibold">Ceremonies &amp; Photos</div>
+              <div className="text-[#9C6A2C] font-semibold">Default Format</div>
               <div className="font-bold text-[#262626] mt-0.5">
-                {activeWedding.events.length} Events · Public Cover Photo Ready
+                9:16 Portrait (1080 × 1920 px)
               </div>
             </div>
           </div>
@@ -796,7 +908,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       </div>
                       <div className="text-[11px] opacity-85">{savedCard.weddingDate}</div>
                       <div className="text-[10px] font-mono truncate pt-1">
-                        {savedCard.personalisedWebsiteUrl}
+                        {formatDisplayWeddingUrl(savedCard.personalisedWebsiteUrl)}
                       </div>
                     </div>
 
@@ -893,12 +1005,62 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 4: EDIT WEDDING CARD (Canva-Style 3-Panel Designer)
+          TAB 4: EDIT WEDDING CARD (Mobile-First 3-Panel Designer)
       ===================================================================== */}
       {studioTab === 'editor' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* LEFT PANEL (4 Cols): Templates & Customisation Controls */}
           <div className="xl:col-span-4 bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-5">
+            {/* Automatic Layout Mode Selector + Recommendation Banner */}
+            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#782F40] flex items-center gap-1.5">
+                  <Wand2 className="w-3.5 h-3.5 text-[#9C6A2C]" />
+                  <span>Card Layout Mode</span>
+                </span>
+                <span className="text-[10px] font-semibold text-[#9C6A2C]">
+                  9:16 Mobile Optimised
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'compact' as WeddingCardLayoutMode, label: 'Compact' },
+                  { id: 'detailed' as WeddingCardLayoutMode, label: 'Detailed' },
+                  { id: 'multi-page' as WeddingCardLayoutMode, label: 'Multi-Page' },
+                ].map((m) => {
+                  const active = currentEffectiveLayoutMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => handleSetLayoutMode(m.id)}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#782F40] text-white'
+                          : 'bg-white text-[#262626] border border-[#E4D5C3] hover:border-[#782F40]/40'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {currentEffectiveLayoutMode !== layoutRecommendation.recommendedMode && (
+                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950 flex items-center justify-between gap-2">
+                  <span className="leading-snug">{layoutRecommendation.reason}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSetLayoutMode(layoutRecommendation.recommendedMode)}
+                    className="px-2 py-1 rounded bg-[#782F40] text-white text-[10px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+              )}
+            </div>
+
             {/* Sub-tab selector inside Left Panel */}
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 gap-1.5 p-1 bg-[#FAF7F2] rounded-xl border border-[#E4D5C3]">
               {[
@@ -930,7 +1092,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             {leftSection === 'couple-info' && (
               <div className="space-y-3.5">
                 <div className="text-xs font-semibold text-[#782F40]">
-                  Card Text &amp; Couple Details (English &amp; Hindi Supported)
+                  Sections A–C: Opening, Couple &amp; Wedding Details
                 </div>
 
                 <div>
@@ -947,21 +1109,38 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    Auspicious Header Invocation (English or Hindi)
-                  </label>
-                  <input
-                    type="text"
-                    value={workingCard.auspiciousInvocation}
-                    onChange={(e) =>
-                      updateCardWithHistory((prev) => ({
-                        ...prev,
-                        auspiciousInvocation: e.target.value,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] text-xs"
-                  />
+                {/* Section A: Optional Religious or Cultural Greeting */}
+                <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold text-[#262626]">
+                      Show Religious / Cultural Greeting (Section A)
+                    </label>
+                    <input
+                      type="checkbox"
+                      checked={workingCard.showAuspiciousInvocation !== false}
+                      onChange={(e) =>
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          showAuspiciousInvocation: e.target.checked,
+                        }))
+                      }
+                      className="accent-[#782F40] cursor-pointer"
+                    />
+                  </div>
+                  {workingCard.showAuspiciousInvocation !== false && (
+                    <input
+                      type="text"
+                      value={workingCard.auspiciousInvocation}
+                      onChange={(e) =>
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          auspiciousInvocation: e.target.value,
+                        }))
+                      }
+                      placeholder="e.g. || श्री गणेशाय नमः || or Om Shree Ganeshaya Namah"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#E4D5C3] text-xs bg-white"
+                    />
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -1074,7 +1253,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    Invitation Wording
+                    Short Wedding Invitation Message
                   </label>
                   <textarea
                     rows={2}
@@ -1148,7 +1327,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                      City
+                      City / State (Auto-Deduplicated)
                     </label>
                     <input
                       type="text"
@@ -1164,11 +1343,11 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   </div>
                 </div>
 
-                {/* Couple Photograph Control */}
+                {/* Couple Photograph Control — Strictly Couple Photos Only */}
                 <div className="pt-2 border-t border-[#E4D5C3] space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] font-semibold text-[#262626]">
-                      Include Couple Photograph on Card
+                      Circular Couple Photograph (Section B)
                     </label>
                     <input
                       type="checkbox"
@@ -1182,6 +1361,10 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       className="accent-[#782F40] cursor-pointer"
                     />
                   </div>
+                  <p className="text-[10px] text-[#262626]/65">
+                    Only designated couple/wedding portraits are allowed. Wishlist product images are
+                    automatically blocked. Disable for a clean typographic layout.
+                  </p>
 
                   {workingCard.showCouplePhoto && (
                     <div className="space-y-2">
@@ -1196,15 +1379,15 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                                 couplePhotoUrl: photoUrl,
                               }))
                             }
-                            className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer ${
+                            className={`w-12 h-12 rounded-full overflow-hidden border-2 shrink-0 cursor-pointer ${
                               workingCard.couplePhotoUrl === photoUrl
-                                ? 'border-[#782F40]'
+                                ? 'border-[#782F40] ring-2 ring-[#B89A5E]'
                                 : 'border-transparent opacity-75'
                             }`}
                           >
                             <img
                               src={photoUrl}
-                              alt={`Couple option ${idx + 1}`}
+                              alt={`Couple portrait ${idx + 1}`}
                               className="w-full h-full object-cover"
                               referrerPolicy="no-referrer"
                             />
@@ -1214,13 +1397,20 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       <input
                         type="url"
                         value={workingCard.couplePhotoUrl}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const url = e.target.value;
+                          if (url && !isValidDesignatedCouplePhoto(url, activeWedding)) {
+                            onNotify(
+                              'Wishlist product images cannot be used as the couple portrait.'
+                            );
+                            return;
+                          }
                           updateCardWithHistory((prev) => ({
                             ...prev,
-                            couplePhotoUrl: e.target.value,
-                          }))
-                        }
-                        placeholder="Or paste authorised Cloudinary / HTTPS photo URL"
+                            couplePhotoUrl: url,
+                          }));
+                        }}
+                        placeholder="Or paste designated couple portrait HTTPS URL"
                         className="w-full px-3 py-1.5 rounded-lg border border-[#E4D5C3] text-xs"
                       />
                     </div>
@@ -1279,7 +1469,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#782F40]">
-                    Wedding Ceremonies &amp; Events ({workingCard.events.length})
+                    Section D: Wedding Ceremonies ({workingCard.events.length})
                   </span>
                   <label className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer">
                     <input
@@ -1297,49 +1487,24 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   </label>
                 </div>
 
-                {/* Single-Page vs Multi-Page Mode Toggle */}
-                <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
-                  <div className="text-[11px] font-semibold text-[#262626]">
-                    Invitation Page Mode
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                {/* > 3 Events Warning / Multi-Page Recommendation */}
+                {workingCard.events.length > 3 && workingCard.cardMode !== 'multi-page' && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] text-amber-950 space-y-1.5">
+                    <div>
+                      <strong>4+ Ceremonies Detected:</strong> Single-page cards display up to 3
+                      ceremonies for clean mobile readability. Switch to Multi-Page Invitation to
+                      showcase all {workingCard.events.length} ceremonies on a dedicated schedule
+                      page.
+                    </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        updateCardWithHistory((prev) => ({
-                          ...prev,
-                          cardMode: 'single-page',
-                          formatId:
-                            prev.formatId === 'multi-page' ? 'premium-portrait' : prev.formatId,
-                        }))
-                      }
-                      className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                        workingCard.cardMode === 'single-page'
-                          ? 'bg-[#782F40] text-white'
-                          : 'bg-white text-[#262626] border border-[#E4D5C3]'
-                      }`}
+                      onClick={() => handleSetLayoutMode('multi-page')}
+                      className="px-2.5 py-1 rounded bg-[#782F40] text-white text-[10px] font-semibold cursor-pointer"
                     >
-                      Single-Page Card
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateCardWithHistory((prev) => ({
-                          ...prev,
-                          cardMode: 'multi-page',
-                          formatId: 'multi-page',
-                        }))
-                      }
-                      className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                        workingCard.cardMode === 'multi-page'
-                          ? 'bg-[#782F40] text-white'
-                          : 'bg-white text-[#262626] border border-[#E4D5C3]'
-                      }`}
-                    >
-                      Multi-Page Suite (3 Pages)
+                      Switch to Multi-Page Invitation
                     </button>
                   </div>
-                </div>
+                )}
 
                 {/* Existing Events List with Reorder & Remove */}
                 <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
@@ -1351,9 +1516,9 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <input
                           type="text"
-                          value={ev.eventName}
+                          value={formatCleanCeremonyTitle(ev.eventName)}
                           onChange={(e) => {
-                            const val = e.target.value;
+                            const val = formatCleanCeremonyTitle(e.target.value);
                             updateCardWithHistory((prev) => ({
                               ...prev,
                               events: prev.events.map((item) =>
@@ -1463,7 +1628,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 {/* Add New Event Form */}
                 <div className="p-3 rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] space-y-2">
                   <div className="text-[11px] font-semibold text-[#782F40]">
-                    + Add Ceremony / Event
+                    + Add Ceremony / Event (Clean Titles Without System Labels)
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <select
@@ -1485,7 +1650,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       type="text"
                       value={newEventName}
                       onChange={(e) => setNewEventName(e.target.value)}
-                      placeholder="Event Name (e.g. Royal Sangeet)"
+                      placeholder="Event Name (e.g. Sangeet Night)"
                       className="px-2.5 py-1.5 rounded border border-[#E4D5C3] bg-white text-xs"
                     />
                   </div>
@@ -1536,7 +1701,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             {leftSection === 'styling' && (
               <div className="space-y-4">
                 <div className="text-xs font-semibold text-[#782F40]">
-                  Colours, Typography &amp; Decorative Elements
+                  Colours, Mobile Typography Scale &amp; Ornaments
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -1623,7 +1788,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    Font Style (English &amp; Devanagari Hindi Ready)
+                    Font Style (Cormorant Garamond, Poppins &amp; Noto Serif Devanagari)
                   </label>
                   <select
                     value={workingCard.fontStyle}
@@ -1635,17 +1800,17 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     }
                     className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] text-xs bg-white"
                   >
-                    <option value="cormorant-serif">Cormorant Garamond Luxury Serif</option>
+                    <option value="cormorant-serif">Cormorant Garamond + Poppins (Recommended)</option>
                     <option value="classic-imperial">Classic Imperial Heritage Serif</option>
                     <option value="devanagari-classic">Noto Serif Devanagari &amp; Cormorant Bilingual</option>
-                    <option value="modern-editorial">Plus Jakarta Modern Editorial Sans</option>
+                    <option value="modern-editorial">Poppins &amp; Plus Jakarta Modern Sans</option>
                   </select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                      Font Size Scale
+                      Mobile Font Size Scale
                     </label>
                     <select
                       value={workingCard.fontSizeScale}
@@ -1658,8 +1823,8 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] text-xs bg-white"
                     >
                       <option value="small">Compact (Small)</option>
-                      <option value="medium">Balanced (Medium)</option>
-                      <option value="large">Grand (Large)</option>
+                      <option value="medium">Balanced 1080×1920 (Medium)</option>
+                      <option value="large">Large Mobile Readability (Large)</option>
                     </select>
                   </div>
 
@@ -1755,91 +1920,145 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             )}
           </div>
 
-          {/* CENTRE PANEL (5 Cols): Live Wedding Card Preview + Undo/Redo/Viewport Toolbar */}
+          {/* CENTRE PANEL (5 Cols): Live Wedding Card Preview + Mobile Width Simulator & Zoom Toolbar */}
           <div className="xl:col-span-5 space-y-4">
             {/* Top Preview Toolbar */}
-            <div className="bg-white rounded-2xl border border-[#E4D5C3] p-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={historyStack.length === 0}
-                  onClick={handleUndo}
-                  className="p-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                  title="Undo"
-                >
-                  <Undo2 className="w-3.5 h-3.5 text-[#262626]" />
-                </button>
-                <button
-                  type="button"
-                  disabled={redoStack.length === 0}
-                  onClick={handleRedo}
-                  className="p-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                  title="Redo"
-                >
-                  <Redo2 className="w-3.5 h-3.5 text-[#262626]" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetToTemplateDefaults}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[11px] font-semibold text-[#262626] inline-flex items-center gap-1 cursor-pointer"
-                  title="Reset to original template"
-                >
-                  <RotateCcw className="w-3 h-3 text-[#782F40]" />
-                  <span>Reset</span>
-                </button>
+            <div className="bg-white rounded-2xl border border-[#E4D5C3] p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={historyStack.length === 0}
+                    onClick={handleUndo}
+                    className="p-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                    title="Undo"
+                  >
+                    <Undo2 className="w-3.5 h-3.5 text-[#262626]" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={redoStack.length === 0}
+                    onClick={handleRedo}
+                    className="p-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                    title="Redo"
+                  >
+                    <Redo2 className="w-3.5 h-3.5 text-[#262626]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetToTemplateDefaults}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[11px] font-semibold text-[#262626] inline-flex items-center gap-1 cursor-pointer"
+                    title="Reset to original template"
+                  >
+                    <RotateCcw className="w-3 h-3 text-[#782F40]" />
+                    <span>Reset</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('mobile')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                      previewDevice === 'mobile'
+                        ? 'bg-[#782F40] text-white'
+                        : 'bg-[#FAF7F2] text-[#262626]'
+                    }`}
+                  >
+                    <Smartphone className="w-3 h-3" />
+                    <span>Phone</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                      previewDevice === 'desktop'
+                        ? 'bg-[#782F40] text-white'
+                        : 'bg-[#FAF7F2] text-[#262626]'
+                    }`}
+                  >
+                    <Monitor className="w-3 h-3" />
+                    <span>Full</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFullscreenOpen(true)}
+                    className="p-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#782F40] cursor-pointer"
+                    title="Fullscreen Preview"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice('desktop')}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                    previewDevice === 'desktop'
-                      ? 'bg-[#782F40] text-white'
-                      : 'bg-[#FAF7F2] text-[#262626]'
-                  }`}
-                >
-                  <Monitor className="w-3 h-3" />
-                  <span>Card</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice('mobile')}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                    previewDevice === 'mobile'
-                      ? 'bg-[#782F40] text-white'
-                      : 'bg-[#FAF7F2] text-[#262626]'
-                  }`}
-                >
-                  <Smartphone className="w-3 h-3" />
-                  <span>Mobile</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFullscreenOpen(true)}
-                  className="p-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#782F40] cursor-pointer"
-                  title="Fullscreen Preview"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
+              {/* Mobile Screen Width Simulator (360px, 390px, 430px) & Zoom Scale Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E4D5C3] text-[11px]">
+                {previewDevice === 'mobile' ? (
+                  <div className="flex items-center gap-1">
+                    <span className="text-[#9C6A2C] font-semibold mr-1">Screen:</span>
+                    {([360, 390, 430] as const).map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => setMobileScreenWidth(w)}
+                        className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                          mobileScreenWidth === w
+                            ? 'bg-[#782F40] text-white'
+                            : 'bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3]'
+                        }`}
+                      >
+                        {w}px
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[#9C6A2C] font-semibold">Full Canvas View</div>
+                )}
+
+                <div className="flex items-center gap-1">
+                  <ZoomOut className="w-3.5 h-3.5 text-[#9C6A2C]" />
+                  {([75, 100, 125] as const).map((z) => (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => setPreviewZoomPercent(z)}
+                      className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                        previewZoomPercent === z
+                          ? 'bg-[#782F40] text-white'
+                          : 'bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3]'
+                      }`}
+                    >
+                      {z}%
+                    </button>
+                  ))}
+                  <ZoomIn className="w-3.5 h-3.5 text-[#9C6A2C]" />
+                </div>
               </div>
             </div>
 
             {/* Live Card Viewport */}
-            <div
-              className={`mx-auto transition-all ${
-                previewDevice === 'mobile'
-                  ? 'max-w-[375px] p-3 rounded-[36px] bg-[#262626] shadow-xl border-4 border-[#B89A5E]/40'
-                  : 'w-full'
-              }`}
-            >
-              <WeddingCardCanvasPreview
-                card={workingCard}
-                customTemplates={cardTemplates}
-                activePageIndex={activeMultiPageIndex}
-                onPageChange={setActiveMultiPageIndex}
-                onVisitWeddingWebsite={onOpenPublicWeddingWebsite}
-              />
+            <div className="overflow-x-auto py-1">
+              <div
+                className={`mx-auto transition-all origin-top ${
+                  previewDevice === 'mobile'
+                    ? 'p-2.5 rounded-[36px] bg-[#262626] shadow-xl border-4 border-[#B89A5E]/45'
+                    : 'w-full'
+                }`}
+                style={{
+                  maxWidth:
+                    previewDevice === 'mobile'
+                      ? `${Math.round((mobileScreenWidth * previewZoomPercent) / 100)}px`
+                      : undefined,
+                }}
+              >
+                <WeddingCardCanvasPreview
+                  card={workingCard}
+                  customTemplates={cardTemplates}
+                  activePageIndex={activeMultiPageIndex}
+                  onPageChange={setActiveMultiPageIndex}
+                  onVisitWeddingWebsite={onOpenPublicWeddingWebsite}
+                />
+              </div>
             </div>
           </div>
 
@@ -1850,7 +2069,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
                   <HeartHandshake className="w-4 h-4 text-[#9C6A2C]" />
-                  <span>Your Blessings, Our Dreams</span>
+                  <span>Section E: Your Blessings, Our Dreams</span>
                 </div>
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
                   <input
@@ -1912,17 +2131,31 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-3.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
                 <QrCode className="w-4 h-4 text-[#9C6A2C]" />
-                <span>Website URL &amp; QR Code</span>
+                <span>Website URL Pill &amp; High-Contrast QR Code</span>
               </div>
 
               <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1">
                 <div className="text-[10px] font-semibold text-[#9C6A2C]">
-                  Auto-Linked Couple Wedding Website
+                  Displayed on Card (Strips https:// for Compact Pill)
                 </div>
                 <div className="font-mono text-[11px] font-bold text-[#782F40] break-all">
-                  {workingCard.personalisedWebsiteUrl}
+                  {cleanDisplayUrl}
+                </div>
+                <div className="text-[10px] text-[#262626]/65 break-all">
+                  Full Destination: {workingCard.personalisedWebsiteUrl}
                 </div>
               </div>
+
+              {/* Temporary Development URL Warning */}
+              {isDevPreviewUrl && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 leading-relaxed">
+                  <strong>Preview Environment Domain Detected:</strong> We stripped{' '}
+                  <code>https://</code> so the URL fits cleanly inside the gold pill container. When
+                  deployed on your custom production domain (e.g.{' '}
+                  <code>shagunshri.in/w/{activeWedding.slug}</code>), cards automatically display the
+                  short domain.
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <label className="flex items-center gap-1.5 font-medium cursor-pointer">
@@ -1959,7 +2192,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    QR Code Size
+                    QR Code Size (220–280px)
                   </label>
                   <select
                     value={workingCard.qrCodeSize}
@@ -1971,9 +2204,9 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     }
                     className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4D5C3] text-xs bg-white"
                   >
-                    <option value="small">Small</option>
-                    <option value="medium">Medium</option>
-                    <option value="large">Large</option>
+                    <option value="small">Compact (220px)</option>
+                    <option value="medium">Standard (250px)</option>
+                    <option value="large">Large Mobile (280px)</option>
                   </select>
                 </div>
 
@@ -2034,57 +2267,16 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       qrCodeCaption: e.target.value,
                     }))
                   }
-                  placeholder="Custom QR code caption"
+                  placeholder="Scan or visit our wedding website"
                   className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4D5C3] text-xs"
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 items-center">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    URL Text Colour
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="color"
-                      value={workingCard.websiteUrlTextColor}
-                      onChange={(e) =>
-                        updateCardWithHistory((prev) => ({
-                          ...prev,
-                          websiteUrlTextColor: e.target.value,
-                        }))
-                      }
-                      className="w-7 h-7 rounded border border-[#E4D5C3] cursor-pointer"
-                    />
-                    <span className="font-mono text-[11px]">{workingCard.websiteUrlTextColor}</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    Section Placement
-                  </label>
-                  <select
-                    value={workingCard.shagunSectionPlacement}
-                    onChange={(e) =>
-                      updateCardWithHistory((prev) => ({
-                        ...prev,
-                        shagunSectionPlacement: e.target.value as 'bottom' | 'above-events',
-                      }))
-                    }
-                    className="w-full px-2 py-1.5 rounded-lg border border-[#E4D5C3] text-xs bg-white"
-                  >
-                    <option value="bottom">Bottom of Card</option>
-                    <option value="above-events">Above Ceremonies</option>
-                  </select>
-                </div>
               </div>
             </div>
 
             {/* 3. Card Format & Quick Export Panel */}
             <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-3">
               <div className="text-xs font-bold text-[#782F40]">
-                Card Format &amp; Quick Download
+                Card Dimensions &amp; WhatsApp Export
               </div>
               <select
                 value={workingCard.formatId}
@@ -2094,6 +2286,12 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     ...prev,
                     formatId: fmt,
                     cardMode: fmt === 'multi-page' ? 'multi-page' : 'single-page',
+                    layoutMode:
+                      fmt === 'multi-page'
+                        ? 'multi-page'
+                        : prev.layoutMode === 'multi-page'
+                        ? 'detailed'
+                        : prev.layoutMode,
                   }));
                 }}
                 className="w-full px-2.5 py-2 rounded-lg border border-[#E4D5C3] text-xs bg-white"
@@ -2109,11 +2307,21 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 <button
                   type="button"
                   disabled={isExporting}
-                  onClick={handleExportPdf}
+                  onClick={handleExportWhatsAppJpg}
                   className="w-full py-2.5 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
+                  <ImageIcon className="w-3.5 h-3.5 text-[#E4D5C3]" />
+                  <span>Download for WhatsApp — 1080 × 1920 JPG</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={handleExportPdf}
+                  className="w-full py-2 px-4 rounded-lg bg-[#262626] hover:bg-black text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
                   <FileText className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                  <span>Download PDF (Clickable Website Link)</span>
+                  <span>Download Clickable PDF</span>
                 </button>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -2124,16 +2332,16 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     className="py-2 px-3 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                   >
                     <Download className="w-3.5 h-3.5 text-[#782F40]" />
-                    <span>High-Res PNG</span>
+                    <span>Download HD PNG</span>
                   </button>
                   <button
                     type="button"
                     disabled={isExporting}
-                    onClick={() => handleExportImage('jpg')}
+                    onClick={() => handleExportPrintableFormat('printable-a4')}
                     className="py-2 px-3 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                   >
-                    <ImageIcon className="w-3.5 h-3.5 text-[#782F40]" />
-                    <span>Download JPG</span>
+                    <Printer className="w-3.5 h-3.5 text-[#782F40]" />
+                    <span>Printable PDF</span>
                   </button>
                 </div>
 
@@ -2143,7 +2351,16 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Share via WhatsApp + Website Link</span>
+                  <span>Share on WhatsApp</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyWeddingWebsiteLink}
+                  className="w-full py-2 px-4 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[#782F40]" />
+                  <span>Copy Website Link</span>
                 </button>
               </div>
             </div>
@@ -2152,14 +2369,14 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 5: PREVIEW CARD (Dedicated Desktop, Mobile & Fullscreen Preview)
+          TAB 5: PREVIEW CARD (Dedicated Mobile 360/390/430, Desktop & Fullscreen Preview)
       ===================================================================== */}
       {studioTab === 'preview' && (
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="text-xs font-semibold text-[#782F40]">
-                Interactive Invitation Preview · {workingCard.cardTitle}
+                Interactive Mobile &amp; WhatsApp Invitation Preview · {workingCard.cardTitle}
               </div>
               <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
                 Preview Digital Wedding Card
@@ -2167,6 +2384,24 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {([360, 390, 430] as const).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => {
+                    setPreviewDevice('mobile');
+                    setMobileScreenWidth(w);
+                  }}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    previewDevice === 'mobile' && mobileScreenWidth === w
+                      ? 'bg-[#782F40] text-white'
+                      : 'bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3]'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>Mobile {w}px</span>
+                </button>
+              ))}
               <button
                 type="button"
                 onClick={() => setPreviewDevice('desktop')}
@@ -2177,19 +2412,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 }`}
               >
                 <Monitor className="w-3.5 h-3.5" />
-                <span>Desktop / Print Frame</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewDevice('mobile')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  previewDevice === 'mobile'
-                    ? 'bg-[#782F40] text-white'
-                    : 'bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3]'
-                }`}
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>Mobile Smartphone Frame</span>
+                <span>Desktop Frame</span>
               </button>
               <button
                 type="button"
@@ -2197,7 +2420,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 className="px-3.5 py-2 rounded-lg bg-[#262626] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span>Fullscreen Preview</span>
+                <span>Fullscreen</span>
               </button>
             </div>
           </div>
@@ -2205,9 +2428,12 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
           <div
             className={`mx-auto ${
               previewDevice === 'mobile'
-                ? 'max-w-[390px] p-3.5 rounded-[40px] bg-[#262626] shadow-2xl border-4 border-[#B89A5E]/40'
-                : 'max-w-2xl'
+                ? 'p-3.5 rounded-[40px] bg-[#262626] shadow-2xl border-4 border-[#B89A5E]/40'
+                : 'max-w-lg'
             }`}
+            style={{
+              maxWidth: previewDevice === 'mobile' ? `${mobileScreenWidth}px` : undefined,
+            }}
           >
             <WeddingCardCanvasPreview
               card={workingCard}
@@ -2222,7 +2448,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 6: DOWNLOAD AND SHARE (PNG, JPG, Clickable PDF, Print, WhatsApp & Web Link)
+          TAB 6: DOWNLOAD AND SHARE (WhatsApp 1080×1920 JPG, HD PNG, Clickable PDF, Print, WhatsApp & Copy Link)
       ===================================================================== */}
       {studioTab === 'download-share' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -2234,47 +2460,67 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   Client-Side High-Resolution Export Engine (Zero Firestore Binary Storage)
                 </div>
                 <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
-                  Download Your Wedding Card
+                  Download &amp; Share Your Wedding Card
                 </h2>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Clickable PDF Invitation */}
+                {/* 1. Download for WhatsApp — 1080 × 1920 JPG */}
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border-2 border-[#782F40] flex flex-col justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-[#782F40] flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4" />
+                      <span>Download for WhatsApp — 1080 × 1920 JPG</span>
+                    </div>
+                    <p className="text-xs text-[#262626]/75 leading-relaxed">
+                      Full-screen 9:16 mobile vertical format with large readable text, pure
+                      black-on-white scannable QR code, and gold rounded{' '}
+                      <code className="text-[#782F40] font-semibold">{cleanDisplayUrl}</code> pill.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={handleExportWhatsAppJpg}
+                    className="w-full py-2.5 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Download for WhatsApp — 1080 × 1920 JPG
+                  </button>
+                </div>
+
+                {/* 2. Download Clickable PDF */}
                 <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-col justify-between gap-3">
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-[#782F40] flex items-center gap-1.5">
                       <FileText className="w-4 h-4" />
-                      <span>PDF Invitation (Clickable Website Link)</span>
+                      <span>Download Clickable PDF</span>
                     </div>
                     <p className="text-xs text-[#262626]/75 leading-relaxed">
-                      Includes an embedded clickable hyperlink on{' '}
-                      <code className="text-[#782F40] font-semibold">
-                        {workingCard.personalisedWebsiteUrl}
-                      </code>{' '}
-                      plus your scannable QR code.
+                      Includes an embedded clickable PDF hyperlink on{' '}
+                      <code className="text-[#782F40] font-semibold">{cleanDisplayUrl}</code> that
+                      opens your live wedding website directly, plus a scannable QR code.
                     </p>
                   </div>
                   <button
                     type="button"
                     disabled={isExporting}
                     onClick={handleExportPdf}
-                    className="w-full py-2.5 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    className="w-full py-2.5 px-4 rounded-lg bg-[#262626] hover:bg-black text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
                     Download Clickable PDF (.pdf)
                   </button>
                 </div>
 
-                {/* High-Resolution PNG & JPG */}
+                {/* 3. Download HD PNG & Format-Specific JPG */}
                 <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-col justify-between gap-3">
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-[#262626] flex items-center gap-1.5">
                       <ImageIcon className="w-4 h-4 text-[#782F40]" />
-                      <span>High-Resolution PNG &amp; JPG Images</span>
+                      <span>Download HD PNG &amp; Custom Format JPG</span>
                     </div>
                     <p className="text-xs text-[#262626]/75 leading-relaxed">
-                      Static image files display your complete readable wedding website URL and
-                      scannable QR code (note: static PNG/JPG images do not support embedded
-                      clickable hyperlinks; share with the accompanying WhatsApp message below).
+                      Lossless high-definition PNG or JPG in your currently selected aspect ratio (
+                      <code>{workingCard.formatId}</code>).
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -2284,7 +2530,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       onClick={() => handleExportImage('png')}
                       className="py-2.5 px-3 rounded-lg bg-[#262626] hover:bg-black text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                     >
-                      Download PNG
+                      Download HD PNG
                     </button>
                     <button
                       type="button"
@@ -2297,24 +2543,23 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   </div>
                 </div>
 
-                {/* Printable A5 & A4 Invitations */}
-                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {/* 4. Printable A5 & A4 PDF */}
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-col justify-between gap-3">
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-[#262626] flex items-center gap-1.5">
                       <Printer className="w-4 h-4 text-[#782F40]" />
-                      <span>Printable A5 &amp; A4 Physical Wedding Cards</span>
+                      <span>Download Printable PDF (A5 &amp; A4)</span>
                     </div>
-                    <p className="text-xs text-[#262626]/75">
-                      Formatted with high-contrast QR quiet zones so guests can scan directly from
-                      printed paper invitations.
+                    <p className="text-xs text-[#262626]/75 leading-relaxed">
+                      300-DPI print-ready PDF with high-contrast QR quiet zone and clickable link.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       disabled={isExporting}
                       onClick={() => handleExportPrintableFormat('printable-a5')}
-                      className="px-4 py-2.5 rounded-lg bg-white hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
+                      className="py-2.5 px-3 rounded-lg bg-white hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
                     >
                       Printable A5 PDF
                     </button>
@@ -2322,7 +2567,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       type="button"
                       disabled={isExporting}
                       onClick={() => handleExportPrintableFormat('printable-a4')}
-                      className="px-4 py-2.5 rounded-lg bg-white hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
+                      className="py-2.5 px-3 rounded-lg bg-white hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
                     >
                       Printable A4 PDF
                     </button>
@@ -2339,7 +2584,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     WhatsApp Invitation Companion Message
                   </div>
                   <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                    Share Through WhatsApp with Clickable Website Link
+                    Share on WhatsApp with Clickable Website Link
                   </h3>
                 </div>
                 <button
@@ -2355,7 +2600,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   }
                   className="text-xs font-semibold text-[#782F40] underline cursor-pointer"
                 >
-                  Reset Suggested Message
+                  Reset Default Message
                 </button>
               </div>
 
@@ -2378,7 +2623,16 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Share via WhatsApp</span>
+                  <span>Share on WhatsApp</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyWeddingWebsiteLink}
+                  className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[#782F40]" />
+                  <span>Copy Website Link</span>
                 </button>
 
                 <button
@@ -2424,7 +2678,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5 text-[#782F40]" />
-                    <span>Copy Link</span>
+                    <span>Copy Web Card Link</span>
                   </button>
                   {onOpenWebInvitationCard && (
                     <button
@@ -2458,13 +2712,42 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         </div>
       )}
 
+      {/* Sticky Mobile Action Bar for Easy Smartphone Saving, WhatsApp Export & Sharing */}
+      <div className="fixed bottom-0 inset-x-0 z-40 sm:hidden bg-white/95 backdrop-blur-md border-t border-[#E4D5C3] px-3 py-2.5 flex items-center justify-between gap-2 shadow-lg">
+        <button
+          type="button"
+          onClick={() => handleSaveCard(false)}
+          className="px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-bold text-[#782F40] inline-flex items-center gap-1 cursor-pointer"
+        >
+          <Save className="w-3.5 h-3.5" />
+          <span>Save</span>
+        </button>
+        <button
+          type="button"
+          disabled={isExporting}
+          onClick={handleExportWhatsAppJpg}
+          className="flex-1 py-2 px-3 rounded-lg bg-[#782F40] text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>WhatsApp JPG</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleShareViaWhatsApp}
+          className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <MessageCircle className="w-3.5 h-3.5" />
+          <span>Share</span>
+        </button>
+      </div>
+
       {/* Fullscreen Preview Modal */}
       {fullscreenOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="relative w-full max-w-2xl my-auto space-y-3">
+          <div className="relative w-full max-w-md my-auto space-y-3">
             <div className="flex items-center justify-between bg-white/95 rounded-xl px-4 py-2.5 border border-[#E4D5C3]">
               <div className="text-xs font-bold text-[#782F40]">
-                {workingCard.coupleNamesDisplay} — {workingCard.cardTitle} (Fullscreen Preview)
+                {workingCard.coupleNamesDisplay} — {workingCard.cardTitle} (9:16 Mobile Preview)
               </div>
               <button
                 type="button"
