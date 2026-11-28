@@ -354,7 +354,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             This Wedding Website Is Temporarily Suspended
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
-            Access to <code>/w/{demoData.slug}</code> has been suspended by Shagunly Super Admin
+            Access to <code>/w/{demoData.slug}</code> has been suspended by ShagunShri Super Admin
             governance. Platform administrators can restore this website from the{' '}
             <code>/super-admin</code> control panel.
           </p>
@@ -1134,7 +1134,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       </section>
 
-      {/* SECTION 6: PERSONALISED THANK-YOU SECTION & SUBTLE SHAGUNLY BRANDING */}
+      {/* SECTION 6: PERSONALISED THANK-YOU SECTION & SUBTLE SHAGUNSHRI BRANDING */}
       {sectionVisibility.thankYou && (
         <section
           className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 text-center space-y-5 border-t"
@@ -1157,7 +1157,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               className="underline hover:opacity-100 cursor-pointer font-semibold"
               style={{ color: primaryColor }}
             >
-              Crafted with Shagunly — Create Your Free Wedding Page
+              Crafted with ShagunShri (Shagun se sapno tak...) — Create Your Free Wedding Page
             </button>
             <span>·</span>
             <button
@@ -1216,7 +1216,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   });
                   setReportDescription('');
                   setReportSubmittedMsg(
-                    'Thank you. Your report has been logged for Shagunly Super Admin moderation review.'
+                    'Thank you. Your report has been logged for ShagunShri Super Admin moderation review.'
                   );
                 }}
                 className="space-y-3"
@@ -1435,7 +1435,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#262626]/70">Gross Shagunly Service Fee (3%)</span>
+                    <span className="text-[#262626]/70">Gross ShagunShri Service Fee (3%)</span>
                     <span className="font-semibold text-[#262626]">
                       ₹{formatInr(contributionReceipt.serviceFeeInr)} ({contributionReceipt.serviceFeePaise} paise)
                     </span>
@@ -1500,7 +1500,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     <span className="font-semibold">₹{formatInr(feeBreakdown.coupleAllocation)}</span>
                   </div>
                   <div className="flex items-center justify-between text-[#262626]/75">
-                    <span>Shagunly Service Fee ({feeBreakdown.serviceFeePercent}%)</span>
+                    <span>ShagunShri Service Fee ({feeBreakdown.serviceFeePercent}%)</span>
                     <span>+ ₹{formatInr(feeBreakdown.serviceFee)}</span>
                   </div>
                   <div className="pt-2 border-t border-[#E4D5C3] flex items-center justify-between text-sm font-bold text-[#782F40]">

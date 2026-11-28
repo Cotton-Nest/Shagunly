@@ -65,7 +65,7 @@ export const OptimizedPicture: React.FC<OptimizedPictureProps> = ({
         aria-label={alt}
       >
         <span className="font-serif-luxury text-lg font-semibold text-[#782F40]">{alt}</span>
-        <span className="text-xs text-[#262626]/60 mt-1">Shagunly Celebration Visual</span>
+        <span className="text-xs text-[#262626]/60 mt-1">ShagunShri Celebration Visual</span>
       </div>
     );
   }

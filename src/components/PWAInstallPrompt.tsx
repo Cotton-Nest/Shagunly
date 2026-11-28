@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, X, Share, PlusSquare } from 'lucide-react';
 import { usePWAInstall, useOnlineStatus } from '../hooks/usePWAInstall';
+import { BRAND_CONFIG } from '../config/brandConfig';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -18,7 +19,7 @@ export const PWAInstallButton: React.FC = () => {
         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4D5C3] bg-white hover:bg-[#FAF7F2] text-xs font-medium text-[#262626] transition-colors cursor-pointer whitespace-nowrap shrink-0"
       >
         <Download className="w-3.5 h-3.5 text-[#782F40]" />
-        <span>Install Shagunly App</span>
+        <span>Install {BRAND_CONFIG.brandName} App</span>
       </button>
     );
   }
@@ -40,7 +41,7 @@ export const PWAInstallButton: React.FC = () => {
             <div className="w-full max-w-sm rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 shadow-xl text-[#262626]">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-serif-luxury text-xl font-semibold text-[#262626]">
-                  Install Shagunly on iOS
+                  Install {BRAND_CONFIG.brandName} on iOS
                 </h3>
                 <button
                   type="button"
@@ -85,7 +86,7 @@ export const OfflineIndicator: React.FC = () => {
 
   return (
     <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#782F40] px-3.5 py-2 text-xs font-medium text-[#FAF7F2] shadow-lg border border-[#B89A5E]/40">
-      <span>Offline Mode — Viewing cached Shagunly demonstration experience.</span>
+      <span>Offline Mode — Viewing cached {BRAND_CONFIG.brandName} experience.</span>
     </div>
   );
 };

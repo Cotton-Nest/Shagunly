@@ -324,7 +324,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
         targetAmount: Math.max(500, Number(goalTarget) || 25000),
         description:
           goalDescription.trim() ||
-          'A meaningful milestone added to our personalised Shagunly wedding wishlist.',
+          'A meaningful milestone added to our personalised ShagunShri wedding wishlist.',
         coupleNote: goalCoupleNote.trim() || 'Thank you for blessing this dream with us!',
         image: goalImage,
         suggestedAmounts: [501, 1001, 2101, 5001],
@@ -375,7 +375,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
       'Anonymous',
       'Wishlist Goal',
       'Gift Amount (INR)',
-      'Shagunly Fee 3% (INR)',
+      'ShagunShri Fee 3% (INR)',
       'Total Paid (INR)',
       'Payment Status',
       'Settlement Status',
@@ -399,12 +399,12 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `shagunly-demo-contributions-${activeWedding.slug}.csv`;
+    link.download = `shagunshri-contributions-${activeWedding.slug}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    showToast('Exported demonstration contributions report (.csv)');
+    showToast('Exported ShagunShri contributions report (.csv)');
   };
 
   const handleDownloadInvitationCard = () => {
@@ -412,22 +412,22 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     const invitationSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 820" width="600" height="820">
       <rect width="600" height="820" rx="24" fill="${activeTheme.canvasBg}" stroke="${activeTheme.accentColor}" stroke-width="4" />
       <rect x="20" y="20" width="560" height="780" rx="18" fill="none" stroke="${activeTheme.primaryColor}" stroke-width="1.5" />
-      <text x="300" y="85" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="${activeTheme.primaryColor}" letter-spacing="3">SHUBH VIVAH · WEDDING INVITATION</text>
-      <text x="300" y="150" text-anchor="middle" font-family="Georgia, serif" font-size="42" font-weight="bold" fill="#262626">${activeWedding.coupleNames}</text>
+      <text x="300" y="85" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="14" fill="${activeTheme.primaryColor}" letter-spacing="3">SHAGUNSHRI · SHUBH VIVAH INVITATION</text>
+      <text x="300" y="150" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="42" font-weight="600" fill="#262626">${activeWedding.coupleNames}</text>
       <text x="300" y="190" text-anchor="middle" font-family="sans-serif" font-size="15" fill="${activeTheme.primaryColor}">${activeWedding.weddingDate} · ${activeWedding.city}</text>
       <text x="300" y="220" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#555555">${activeWedding.venue}</text>
       <g transform="translate(180, 260)">
         ${qrSvg}
       </g>
-      <text x="300" y="560" text-anchor="middle" font-family="Georgia, serif" font-size="20" font-style="italic" fill="${activeTheme.primaryColor}">“Turn Wedding Gifts Into Dreams”</text>
+      <text x="300" y="560" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="22" font-weight="500" font-style="italic" fill="${activeTheme.primaryColor}">“Shagun se sapno tak...”</text>
       <text x="300" y="595" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#333333">Scan the QR code or visit our personalised wedding website &amp; dream wishlist:</text>
       <rect x="90" y="618" width="420" height="44" rx="10" fill="#FFFFFF" stroke="${activeTheme.borderColor}" />
       <text x="300" y="645" text-anchor="middle" font-family="monospace" font-size="14" font-weight="bold" fill="${activeTheme.primaryColor}">${fullWeddingUrl}</text>
-      <text x="300" y="740" text-anchor="middle" font-family="Georgia, serif" font-size="16" font-weight="bold" fill="${activeTheme.primaryColor}">Shagunly · ${activeTheme.name} Theme</text>
-      <text x="300" y="764" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#777777">Demonstration Mode Invitation Card · Local Preview URL</text>
+      <text x="300" y="740" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="18" font-weight="600" fill="${activeTheme.primaryColor}">ShagunShri · ${activeTheme.name} Theme</text>
+      <text x="300" y="764" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="13" font-style="italic" fill="#B89A5E">Shagun se sapno tak...</text>
     </svg>`;
-    downloadSvgFile(invitationSvg, `shagunly-invitation-${activeWedding.slug}.svg`);
-    showToast('Downloaded personalised digital wedding invitation card (.svg)!');
+    downloadSvgFile(invitationSvg, `shagunshri-invitation-${activeWedding.slug}.svg`);
+    showToast('Downloaded personalised ShagunShri digital wedding invitation card (.svg)!');
   };
 
   return (
@@ -2001,7 +2001,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
                     <a
                       href={`https://wa.me/?text=${encodeURIComponent(
-                        `With joyful hearts, we invite you to celebrate ${activeWedding.coupleNames}'s wedding on ${activeWedding.weddingDate} in ${activeWedding.city}! View our wedding story, ceremony schedule, and dream wishlist on Shagunly: ${fullWeddingUrl}`
+                        `With joyful hearts, we invite you to celebrate ${activeWedding.coupleNames}'s wedding on ${activeWedding.weddingDate} in ${activeWedding.city}! View our wedding story, ceremony schedule, and dream wishlist on ShagunShri (Shagun se sapno tak...): ${fullWeddingUrl}`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -2032,7 +2032,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                       }}
                     />
                     <p className="text-[11px] text-[#262626]/65">
-                      Deterministically generated for <code>/w/{activeWedding.slug}</code> (Local Demo Preview)
+                      Deterministically generated for <code>/w/{activeWedding.slug}</code> on ShagunShri
                     </p>
                     <button
                       type="button"
@@ -2043,8 +2043,8 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                           '#FAF7F2',
                           activeTheme.accentColor
                         );
-                        downloadSvgFile(svg, `shagunly-qr-${activeWedding.slug}.svg`);
-                        showToast('Downloaded unique wedding QR code (.svg)!');
+                        downloadSvgFile(svg, `shagunshri-qr-${activeWedding.slug}.svg`);
+                        showToast('Downloaded unique ShagunShri wedding QR code (.svg)!');
                       }}
                       className="w-full py-2.5 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
                     >
@@ -2063,7 +2063,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                       }}
                     >
                       <div className="text-[11px] uppercase tracking-[0.2em] font-semibold" style={{ color: activeTheme.primaryColor }}>
-                        Shubh Vivah · Digital Invitation Card Preview
+                        ShagunShri · Digital Invitation Card Preview
                       </div>
                       <h3 className="font-serif-luxury text-4xl font-bold text-[#262626]">
                         {activeWedding.coupleNames}
@@ -2080,7 +2080,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                         </div>
                       </div>
                       <div className="text-[11px] text-[#262626]/60">
-                        Theme: {activeTheme.name} · Crafted with Shagunly
+                        Theme: {activeTheme.name} · Crafted with ShagunShri (<em className="font-serif-luxury text-[#B89A5E]">Shagun se sapno tak...</em>)
                       </div>
                     </div>
 
@@ -2109,7 +2109,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                   Payout &amp; Beneficiary Verification Status
                 </h2>
                 <p className="text-xs text-[#262626]/75 mt-1 leading-relaxed">
-                  Prepared for future provider-managed onboarding (e.g. Cashfree Easy Split or approved payment partner). Shagunly never collects or stores Aadhaar, PAN, identity documents, bank account numbers, or OTPs during Step 2.
+                  Prepared for future provider-managed onboarding (e.g. Cashfree Easy Split or approved payment partner). ShagunShri never collects or stores Aadhaar, PAN, identity documents, bank account numbers, or OTPs directly.
                 </p>
               </div>
 

@@ -52,6 +52,31 @@ body {
   font-family: "Cormorant Garamond", Georgia, serif;
 }
 
+@keyframes shagunshriTaglineFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shagunshri-tagline-fade {
+    animation: shagunshriTaglineFadeIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shagunshri-tagline-fade {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

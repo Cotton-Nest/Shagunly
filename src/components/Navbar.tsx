@@ -1,45 +1,16 @@
 import React, { useState } from 'react';
 import { Menu, X, LayoutDashboard, ShieldCheck } from 'lucide-react';
 import { AppRouteTab } from '../data/seoRoutes';
+import { BRAND_CONFIG } from '../config/brandConfig';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
+import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
 
-export const ShagunlyLogoMark: React.FC<{ className?: string }> = ({ className = 'w-8 h-8' }) => (
-  <svg
-    viewBox="0 0 64 64"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <rect x="2" y="2" width="60" height="60" rx="16" fill="#782F40" />
-    <rect x="5.5" y="5.5" width="53" height="53" rx="13" stroke="#B89A5E" strokeWidth="1.5" />
-    {/* Minimal Wedding Arch */}
-    <path
-      d="M19 25C19 17.8203 24.8203 12 32 12C39.1797 12 45 17.8203 45 25"
-      stroke="#E4D5C3"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-    />
-    {/* Heart & Gift Ribbon Motif */}
-    <path
-      d="M32 48C32 48 18 38.6 18 28.5C18 24.1 21.5 20.8 25.7 20.8C28.4 20.8 30.8 22.3 32 24.5C33.2 22.3 35.6 20.8 38.3 20.8C42.5 20.8 46 24.1 46 28.5C46 38.6 32 48 32 48Z"
-      fill="#FAF7F2"
-      stroke="#B89A5E"
-      strokeWidth="1.75"
-      strokeLinejoin="round"
-    />
-    <path d="M32 24.5V47" stroke="#782F40" strokeWidth="1.75" strokeLinecap="round" />
-    <path d="M19.5 33H44.5" stroke="#782F40" strokeWidth="1.75" strokeLinecap="round" />
-    <path
-      d="M32 33C29.5 29.8 26 29.2 25.4 31.4C24.8 33.6 28.8 33.9 32 33Z"
-      fill="#B89A5E"
-    />
-    <path
-      d="M32 33C34.5 29.8 38 29.2 38.6 31.4C39.2 33.6 35.2 33.9 32 33Z"
-      fill="#B89A5E"
-    />
-  </svg>
+export const ShagunlyLogoMark: React.FC<{
+  className?: string;
+  variant?: 'light' | 'dark' | 'transparent';
+}> = ({ className = 'w-9 h-9', variant = 'light' }) => (
+  <ShagunShriSimplifiedIcon className={className} variant={variant} />
 );
 
 interface NavbarProps {
@@ -68,19 +39,24 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
   return (
     <header className="sticky top-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E4D5C3]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-6">
-        {/* Zone 1: Brand Wordmark */}
+        {/* Zone 1: ShagunShri Circular Logo & Brand Wordmark */}
         <a
           href="/"
           onClick={(e) => {
             e.preventDefault();
             handleNavClick('home');
           }}
-          className="flex items-center gap-2.5 text-[#262626] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#782F40] rounded-lg"
+          className="flex items-center gap-3 text-[#262626] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#782F40] rounded-lg"
         >
-          <ShagunlyLogoMark className="w-9 h-9 shrink-0" />
-          <span className="font-serif-luxury text-2xl sm:text-[28px] font-bold tracking-tight text-[#782F40]">
-            Shagunly
-          </span>
+          <ShagunShriSimplifiedIcon variant="light" className="w-10 h-10 shrink-0" />
+          <div className="flex flex-col leading-none">
+            <span className="font-serif-luxury text-2xl sm:text-[28px] font-semibold tracking-tight text-[#782F40]">
+              {BRAND_CONFIG.brandName}
+            </span>
+            <span className="font-serif-luxury font-medium italic text-xs text-[#B89A5E] tracking-wide">
+              {BRAND_CONFIG.officialTagline}
+            </span>
+          </div>
         </a>
 
         {/* Zone 2: Primary Single-Line Navigation Links */}

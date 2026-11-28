@@ -1,7 +1,7 @@
 import React from 'react';
 import { AppRouteTab } from '../data/seoRoutes';
-import { SHAGUNLY_BRAND } from '../data/shagunlyData';
-import { ShagunlyLogoMark } from './Navbar';
+import { BRAND_CONFIG } from '../config/brandConfig';
+import { ShagunShriCircularLogo } from './ShagunShriLogo';
 import { PWAInstallButton } from './PWAInstallPrompt';
 
 interface FooterProps {
@@ -21,17 +21,19 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-white/10">
           {/* Brand Column */}
           <div className="md:col-span-5 space-y-4">
-            <div className="flex items-center gap-3">
-              <ShagunlyLogoMark className="w-9 h-9" />
-              <span className="font-serif-luxury text-3xl font-bold text-[#FAF7F2]">
-                {SHAGUNLY_BRAND.name}
-              </span>
+            <div className="flex items-center gap-4">
+              <ShagunShriCircularLogo variant="dark" className="w-18 h-18 shrink-0" />
+              <div>
+                <span className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-[#FAF7F2] block">
+                  {BRAND_CONFIG.brandName}
+                </span>
+                <p className="font-serif-luxury font-medium italic text-xl text-[#B89A5E] mt-0.5">
+                  {BRAND_CONFIG.officialTagline}
+                </p>
+              </div>
             </div>
-            <p className="font-serif-luxury italic text-xl text-[#E4D5C3]">
-              “{SHAGUNLY_BRAND.primaryTagline}”
-            </p>
             <p className="text-xs sm:text-sm text-[#FAF7F2]/75 max-w-sm leading-relaxed">
-              {SHAGUNLY_BRAND.secondaryTagline} An Indian wedding gifting platform where couples create personalised wedding websites and dream wishlists.
+              {BRAND_CONFIG.heroSupportingDescription}
             </p>
             <div className="pt-2">
               <PWAInstallButton />
@@ -41,7 +43,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           {/* Platform Links */}
           <div className="md:col-span-3 space-y-3">
             <div className="text-xs font-semibold text-[#B89A5E]">
-              Explore Shagunly
+              Explore {BRAND_CONFIG.brandName}
             </div>
             <ul className="space-y-2.5 text-sm text-[#FAF7F2]/80">
               <li>
@@ -78,7 +80,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               Transparent Gifting Promise
             </div>
             <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
-              Free wedding website creation for every couple. A transparent 3% platform service fee on gift contributions is displayed separately to wedding guests, with full intended gift allocation to the couple (subject to payment processing arrangements).
+              Free wedding website creation for every couple on {BRAND_CONFIG.brandName}. A transparent 3% platform service fee on gift contributions is displayed separately to wedding guests, with full intended gift allocation to the couple (subject to payment processing arrangements).
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <a
@@ -108,10 +110,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#FAF7F2]/60">
           <div>
-            © {new Date().getFullYear()} Shagunly. Crafted for modern Indian wedding celebrations.
+            © {new Date().getFullYear()} {BRAND_CONFIG.brandName} — <span className="font-serif-luxury italic text-[#B89A5E]">{BRAND_CONFIG.officialTagline}</span> · Crafted for modern Indian wedding celebrations.
           </div>
           <div>
-            Step 3 Independent Firebase Spark &amp; Multi-Tenant Governance · Real Payments Inactive
+            Independent Firebase Spark &amp; Multi-Tenant Governance · Real Payments Inactive
           </div>
         </div>
       </div>

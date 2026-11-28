@@ -1,3 +1,5 @@
+import { BRAND_CONFIG } from '../config/brandConfig';
+
 export type AppRouteTab =
   | 'home'
   | 'how-it-works'
@@ -43,72 +45,71 @@ export const ROUTE_SEO_MAP: Record<AppRouteTab, RouteSeoMetadata> = {
   home: {
     tab: 'home',
     path: '/',
-    title: 'Shagunly — Turn Wedding Gifts Into Dreams',
-    description:
-      'Celebrate your new beginning with meaningful gifts. Create your personalised Indian wedding website and dream wishlist with Shagunly.',
+    title: BRAND_CONFIG.seo.defaultTitle,
+    description: BRAND_CONFIG.seo.defaultDescription,
   },
   'how-it-works': {
     tab: 'how-it-works',
     path: '/how-it-works',
-    title: 'How Shagunly Works — Personalized Wedding Wishlists & Gifting',
+    title: `How ${BRAND_CONFIG.brandName} Works — ${BRAND_CONFIG.officialTagline}`,
     description:
-      'Discover how couples create personalised wedding websites and dream wishlists on Shagunly, and how guests contribute with transparent 3% service fee clarity.',
+      'Discover how couples create personalised wedding websites and dream wishlists on ShagunShri, and how guests contribute with transparent 3% service fee clarity.',
   },
   themes: {
     tab: 'themes',
     path: '/themes',
-    title: 'Luxury Indian Wedding Website Themes | Shagunly',
+    title: `Luxury Indian Wedding Website Themes | ${BRAND_CONFIG.brandName}`,
     description:
-      'Explore curated luxury Indian wedding website themes crafted in Royal Heritage, Modern Minimal, Floral Romance, Elegant Sage, and Champagne Luxury styles.',
+      'Explore curated luxury Indian wedding website themes on ShagunShri crafted in Royal Heritage, Modern Minimal, Floral Romance, Elegant Sage, and Champagne Luxury styles.',
   },
   demo: {
     tab: 'demo',
     path: '/w/aarav-ananya',
-    title: 'Aarav & Ananya Wedding Celebration — Live Shagunly Website',
+    title: `Aarav & Ananya Wedding Celebration — Live ${BRAND_CONFIG.brandName} Website`,
     description:
-      'Experience Aarav & Ananya’s interactive demonstration wedding website, itinerary, photo gallery, guestbook, and dream wishlist with simulated shagun contributions.',
+      'Experience Aarav & Ananya’s interactive demonstration wedding website, itinerary, photo gallery, guestbook, and dream wishlist on ShagunShri.',
   },
   faqs: {
     tab: 'faqs',
     path: '/faqs',
-    title: 'Frequently Asked Questions & Service Fee Transparency | Shagunly',
+    title: `Frequently Asked Questions & Service Fee Transparency | ${BRAND_CONFIG.brandName}`,
     description:
-      'Answers to common questions for Indian couples and wedding guests about Shagunly wishlists, privacy, blessings, and transparent 3% guest service fees.',
+      'Answers to common questions for Indian couples and wedding guests about ShagunShri wishlists, privacy, blessings, and transparent 3% guest service fees.',
   },
   login: {
     tab: 'login',
     path: '/login',
-    title: 'Couple & Super Admin Authentication | Shagunly SaaS',
+    title: `Couple & Super Admin Authentication | ${BRAND_CONFIG.brandName}`,
     description:
-      'Sign in with Firebase Authentication or switch between independent couple accounts and the authorized Super Admin test account on Shagunly.',
+      'Sign in with Firebase Authentication or switch between independent couple accounts and the authorized Super Admin test account on ShagunShri.',
   },
   create: {
     tab: 'create',
     path: '/create',
-    title: '10-Step Wedding Onboarding Wizard — Create Your Page | Shagunly',
+    title: `10-Step Wedding Onboarding Wizard — Create Your Page | ${BRAND_CONFIG.brandName}`,
     description:
-      'Build your personalised Indian wedding website (/w/your-names) and dream wishlist on Shagunly for free with our guided 10-step onboarding wizard.',
+      'Build your personalised Indian wedding website (/w/your-names) and dream wishlist on ShagunShri for free with our guided 10-step onboarding wizard.',
   },
   dashboard: {
     tab: 'dashboard',
     path: '/dashboard',
-    title: 'Couple SaaS Dashboard — Manage Your Wedding Website | Shagunly',
+    title: `Couple Dashboard — Manage Your Wedding Website | ${BRAND_CONFIG.brandName}`,
     description:
-      'Manage your personalised wedding website, dream wishlist goals, 5 luxury themes, photo gallery, contributions ledger, QR code sharing, and privacy settings.',
+      'Manage your personalised ShagunShri wedding website, dream wishlist goals, 5 luxury themes, photo gallery, contributions ledger, QR code sharing, and privacy settings.',
   },
   'wedding-page': {
     tab: 'wedding-page',
     path: '/w/aarav-ananya',
-    title: 'Personalised Wedding Celebration | Shagunly',
+    title: `Personalised Wedding Celebration | ${BRAND_CONFIG.brandName}`,
     description:
-      'Celebrate our wedding and explore our story, ceremony schedule, photo gallery, guestbook, and dream wishlist on Shagunly.',
+      'Celebrate our wedding and explore our story, ceremony schedule, photo gallery, guestbook, and dream wishlist on ShagunShri.',
   },
   'super-admin': {
     tab: 'super-admin',
     path: '/super-admin',
-    title: 'Shagunly Super Admin — Platform Governance & Commission Control',
+    title: `${BRAND_CONFIG.brandName} Super Admin — Platform Governance & Commission Control`,
     description:
-      'Dedicated Shagunly Super Admin dashboard for multi-tenant governance, 3% commission management, revenue reporting, KYC monitoring, and audit logs.',
+      'Dedicated ShagunShri Super Admin dashboard for multi-tenant governance, 3% commission management, revenue reporting, KYC monitoring, and audit logs.',
   },
 };
 
@@ -155,7 +156,7 @@ export function applyDocumentSeoMetadata(
   const isWeddingPage = tab === 'wedding-page' || tab === 'demo';
   const title =
     isWeddingPage && customOptions?.coupleNames
-      ? `${customOptions.coupleNames} — Wedding Celebration & Dream Wishlist | Shagunly`
+      ? `${customOptions.coupleNames} — Wedding Celebration & Dream Wishlist | ${BRAND_CONFIG.brandName}`
       : baseMeta.title;
   const description =
     isWeddingPage && customOptions?.welcomeNote
@@ -179,8 +180,6 @@ export function applyDocumentSeoMetadata(
   }
   canonicalEl.setAttribute('href', dynamicCanonical);
 
-  // Step 3 Section 21: Set individual wedding websites (/w/:slug), /dashboard, and /super-admin
-  // to noindex by default unless public indexing is explicitly enabled. Keep Shagunly marketing pages indexable.
   const shouldNoIndex =
     tab === 'super-admin' ||
     tab === 'dashboard' ||

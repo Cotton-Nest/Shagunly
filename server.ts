@@ -87,7 +87,7 @@ async function startServer() {
       res.status(403).json({
         authorized: false,
         role: 'public_guest',
-        reason: 'Access denied: Verified Shagunly Super Admin authorization required.',
+        reason: 'Access denied: Verified ShagunShri Super Admin authorization required.',
       });
       return;
     }
@@ -150,7 +150,7 @@ async function startServer() {
         mode: 'shagunly-curated-cdn-fallback',
         folder,
         error:
-          'Independent Shagunly Cloudinary credentials (SHAGUNLY_CLOUDINARY_*) are not yet configured in environment variables. Using curated Shagunly CDN photograph.',
+          'Independent ShagunShri Cloudinary credentials (SHAGUNLY_CLOUDINARY_*) are not yet configured in environment variables. Using curated ShagunShri CDN photograph.',
       });
       return;
     }
@@ -186,10 +186,10 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Shagunly server running on http://0.0.0.0:${PORT} (Step 3 Independent Firebase Spark Mode)`);
+    console.log(`ShagunShri server running on http://0.0.0.0:${PORT} (Independent Firebase Spark Mode)`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start Shagunly server:', err);
+  console.error('Failed to start ShagunShri server:', err);
 });

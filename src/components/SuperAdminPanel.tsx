@@ -40,6 +40,8 @@ import {
   SHAGUNLY_FIREBASE_PROJECT_ID,
   SHAGUNLY_FIRESTORE_DB_ID,
 } from '../firebase';
+import { BRAND_CONFIG } from '../config/brandConfig';
+import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
 
 type SuperAdminTab =
   | 'overview'
@@ -310,7 +312,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           </h1>
           <p className="text-sm text-[#5C5356] leading-relaxed mb-6">
             Access to <code className="text-[#782F40] font-mono">/super-admin</code> is restricted
-            to verified Shagunly Platform Owners (<code className="font-mono">platform_owner</code>)
+            to verified {BRAND_CONFIG.brandName} Platform Owners (<code className="font-mono">platform_owner</code>)
             and Platform Administrators (<code className="font-mono">platform_admin</code>). Simply
             visiting this route or using a couple account does not grant administrative privileges.
           </p>
@@ -355,7 +357,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
               className="w-full py-2.5 px-4 text-xs text-[#6E6366] hover:text-[#1F1A1C] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              Return to Shagunly Homepage
+              Return to {BRAND_CONFIG.brandName} Homepage
             </button>
           </div>
         </div>
@@ -419,7 +421,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `shagunly-simulated-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `shagunshri-simulated-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -430,16 +432,21 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
       <aside className="w-full lg:w-72 bg-[#1A1417] text-[#F5EFE6] flex-shrink-0 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#33272B]">
         <div>
           <div className="p-6 border-b border-[#2E2226] flex items-center justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-serif text-2xl text-[#E9D7B9] tracking-wide">Shagunly</span>
-                <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 rounded bg-[#782F40] text-white font-semibold">
-                  Super Admin
-                </span>
+            <div className="flex items-center gap-3">
+              <ShagunShriSimplifiedIcon variant="dark" className="w-10 h-10 shrink-0" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-serif-luxury font-semibold text-2xl text-[#FAF7F2] tracking-wide">
+                    {BRAND_CONFIG.brandName}
+                  </span>
+                  <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 rounded bg-[#782F40] text-white font-semibold">
+                    Super Admin
+                  </span>
+                </div>
+                <p className="font-serif-luxury font-medium italic text-xs text-[#B89A5E] mt-0.5">
+                  {BRAND_CONFIG.officialTagline}
+                </p>
               </div>
-              <p className="text-[11px] text-[#A89B9E] mt-1">
-                Platform Governance &amp; Commission Engine
-              </p>
             </div>
           </div>
 
@@ -500,9 +507,9 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
             <ShieldCheck className="w-5 h-5 text-[#782F40] flex-shrink-0 mt-0.5" />
             <div className="text-xs text-[#4A3E3D]">
               <span className="font-semibold text-[#1F1A1C]">
-                Step 3 Simulated Financial &amp; Governance Mode:
+                Simulated Financial &amp; Governance Mode:
               </span>{' '}
-              Connected to independent Shagunly Firebase Spark project (
+              Connected to independent {BRAND_CONFIG.brandName} Firebase Spark project (
               <code className="font-mono text-[#782F40]">{SHAGUNLY_FIREBASE_PROJECT_ID}</code>). All
               gift contributions and commission figures below are clearly labeled simulated
               demonstration records. Real payment collection is locked to disabled.
@@ -642,7 +649,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                       Simulated Gift Volume &amp; Commission Revenue ({periodFilter})
                     </h3>
                     <p className="text-xs text-[#6E6366]">
-                      Separates couple gift principal from Shagunly 3% service fee revenue
+                      Separates couple gift principal from {BRAND_CONFIG.brandName} 3% service fee revenue
                     </p>
                   </div>
                   <span className="text-[11px] px-2.5 py-1 rounded bg-amber-100 text-amber-900 font-medium">
@@ -691,7 +698,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   Theme &amp; Wishlist Category Distribution
                 </h3>
                 <p className="text-xs text-[#6E6366] mb-4">
-                  Active couple adoption across Shagunly signature wedding themes
+                  Active couple adoption across {BRAND_CONFIG.brandName} signature wedding themes
                 </p>
                 <div className="space-y-2.5">
                   {managedThemes.map((t) => {
@@ -1207,7 +1214,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           <div className="space-y-8">
             <div>
               <h1 className="font-serif text-3xl text-[#1F1A1C]">
-                Shagunly Commission Management System
+                {BRAND_CONFIG.brandName} Commission Management System
               </h1>
               <p className="text-sm text-[#6E6366]">
                 Configure the platform service fee percentage. Changes apply only to new
@@ -1357,7 +1364,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#6E6366]">
-                      2. Shagunly service fee ({previewBreakdown.appliedCommissionPercent}%):
+                      2. {BRAND_CONFIG.brandName} service fee ({previewBreakdown.appliedCommissionPercent}%):
                     </span>
                     <span className="font-semibold text-[#782F40]">
                       ₹{previewBreakdown.platformServiceFeeInr.toLocaleString('en-IN')} (
@@ -1438,7 +1445,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
               </h1>
               <p className="text-sm text-[#6E6366]">
                 Strictly separates all 7 financial values. Couple gift funds are never counted as
-                Shagunly platform revenue, and gross commission is never confused with net profit.
+                {BRAND_CONFIG.brandName} platform revenue, and gross commission is never confused with net profit.
               </p>
             </div>
 
@@ -1451,7 +1458,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   ₹{kpis.totalGiftValueInr.toLocaleString('en-IN')}
                 </div>
                 <div className="text-[11px] text-[#6E6366] mt-1">
-                  100% allocated to couple beneficiaries (Not Shagunly revenue)
+                  100% allocated to couple beneficiaries (Not {BRAND_CONFIG.brandName} revenue)
                 </div>
               </div>
 
@@ -1545,7 +1552,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 Provider-Managed KYC &amp; Beneficiary Verification Status
               </h1>
               <p className="text-sm text-[#6E6366]">
-                Compliance Rule: Shagunly never collects or stores Aadhaar numbers, PAN cards,
+                Compliance Rule: {BRAND_CONFIG.brandName} never collects or stores Aadhaar numbers, PAN cards,
                 identity documents, raw bank account numbers, IFSC codes, or OTPs. Super Admin
                 monitors only provider-managed status references (Cashfree Easy Split Prepared
                 Workflow).
@@ -1762,7 +1769,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                       tier: newThemeTier,
                       isEnabled: true,
                       tagline: 'Custom editorial wedding palette configured by Super Admin.',
-                      description: 'Curated Shagunly multi-tenant wedding website theme.',
+                      description: 'Curated ShagunShri multi-tenant wedding website theme.',
                       canvasBg: '#FAF7F2',
                       surfaceBg: '#FFFFFF',
                       primaryColor: newThemePrimary,
@@ -1987,7 +1994,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 rows={2}
                 value={annDesc}
                 onChange={(e) => setAnnDesc(e.target.value)}
-                placeholder="Announcement message shown on Shagunly..."
+                placeholder="Announcement message shown on ShagunShri..."
                 className="w-full px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
               />
               <button
@@ -2319,7 +2326,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   <div>
                     <div className="text-xs font-semibold">Maintenance Mode Banner</div>
                     <div className="text-[11px] text-[#6E6366]">
-                      Display scheduled maintenance notice across Shagunly
+                      Display scheduled maintenance notice across {BRAND_CONFIG.brandName}
                     </div>
                   </div>
                   <input

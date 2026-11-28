@@ -15,6 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import { resolveWeddingTheme } from '../data/shagunlyData';
 import { SHAGUNLY_FIREBASE_PROJECT_ID } from '../firebase';
+import { BRAND_CONFIG } from '../config/brandConfig';
+import { ShagunShriCircularLogo } from './ShagunShriLogo';
 
 interface LoginViewProps {
   onNavigateToStudio: () => void;
@@ -89,23 +91,29 @@ export const LoginView: React.FC<LoginViewProps> = ({
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
       <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-[#E4D5C3] p-6 sm:p-10 space-y-8">
-        <div className="space-y-2">
-          <div className="text-xs font-semibold text-[#782F40] flex items-center gap-2">
-            <span>Step 3 Independent Firebase Authentication &amp; Multi-Tenant RBAC</span>
-            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[10px]">
-              Project: {SHAGUNLY_FIREBASE_PROJECT_ID}
-            </span>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+          <ShagunShriCircularLogo variant="light" className="w-20 h-20 shrink-0" />
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-[#782F40] flex items-center gap-2 flex-wrap">
+              <span>{BRAND_CONFIG.brandName} · Independent Firebase Authentication &amp; Multi-Tenant RBAC</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[10px]">
+                Project: {SHAGUNLY_FIREBASE_PROJECT_ID}
+              </span>
+            </div>
+            <h1 className="font-serif-luxury text-3xl sm:text-4xl font-semibold text-[#262626]">
+              {isAuthenticated && user
+                ? `Active Session: ${user.coupleNames} (${user.role})`
+                : `Sign In to ${BRAND_CONFIG.brandName}`}
+            </h1>
+            <p className="font-serif-luxury font-medium italic text-lg text-[#B89A5E]">
+              {BRAND_CONFIG.officialTagline}
+            </p>
+            <p className="text-sm text-[#262626]/75 leading-relaxed">
+              Authenticate with live Firebase Authentication (Google Sign-In or Email &amp; Password),
+              or test multi-tenant isolation using our three pre-seeded fictional couple accounts and
+              one authorized Super Admin test account.
+            </p>
           </div>
-          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
-            {isAuthenticated && user
-              ? `Active Session: ${user.coupleNames} (${user.role})`
-              : 'Sign In to Shagunly'}
-          </h1>
-          <p className="text-sm text-[#262626]/75 leading-relaxed">
-            Authenticate with live Firebase Authentication (Google Sign-In or Email &amp; Password),
-            or test multi-tenant isolation using our three pre-seeded fictional couple accounts and
-            one authorized Super Admin test account.
-          </p>
         </div>
 
         {authError && (
@@ -127,7 +135,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Firebase Authentication (Live Spark Project)
             </h2>
             <p className="text-xs text-[#262626]/75 leading-relaxed">
-              Connected to Shagunly’s independent Firebase Spark project with zero Cotton Nest
+              Connected to {BRAND_CONFIG.brandName}’s independent Firebase Spark project with zero external
               credential reuse. Supports Google Sign-In, Email/Password registration, email
               verification, and password reset.
             </p>
@@ -243,7 +251,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </span>
             </div>
             <div className="font-serif-luxury text-2xl font-bold text-white">
-              Shagunly Platform Owner (superadmin@shagunly.in)
+              {BRAND_CONFIG.brandName} Platform Owner (superadmin@shagunly.in)
             </div>
             <p className="text-xs text-[#C7B9BC]">
               Unlocks the 15-section <code>/super-admin</code> control panel, dynamic commission
@@ -376,7 +384,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/75 flex items-start gap-2.5">
           <Info className="w-4 h-4 text-[#782F40] shrink-0 mt-0.5" />
           <span>
-            Step 3 Security Architecture: Connected to independent Shagunly Firebase Spark project (
+            {BRAND_CONFIG.brandName} Security Architecture: Connected to independent Firebase Spark project (
             <code>{SHAGUNLY_FIREBASE_PROJECT_ID}</code>). Firestore multi-tenant rules strictly
             isolate private user records from public <code>/w/couple-slug</code> projections.
           </span>

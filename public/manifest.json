@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Shagunly — Turn Wedding Gifts Into Dreams",
-  "short_name": "Shagunly",
-  "description": "Indian wedding gifting platform where couples create personalised wedding websites and dream wishlists.",
+  "name": "ShagunShri — Shagun se sapno tak...",
+  "short_name": "ShagunShri",
+  "description": "Create your personalised wedding website with ShagunShri. Let your loved ones contribute meaningful wedding gifts towards your dreams and new beginnings.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

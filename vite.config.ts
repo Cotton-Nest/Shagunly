@@ -15,13 +15,12 @@ function escapeHtmlAttr(value: string): string {
 }
 
 /**
- * Generates static HTML entry points for Shagunly public subroutes during build.
- * Totally disconnected from any external Firestore database.
+ * Generates static HTML entry points for ShagunShri public subroutes during build.
  */
-function shagunlyRouteHtmlPlugin(): Plugin {
+function shagunShriRouteHtmlPlugin(): Plugin {
   let outDir = 'dist';
   return {
-    name: 'shagunly-route-html',
+    name: 'shagunshri-route-html',
     apply: 'build',
     configResolved(resolvedConfig) {
       outDir = resolvedConfig.build.outDir || 'dist';
@@ -77,12 +76,23 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: false,
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'favicon.svg',
+          'icon.svg',
+          'logo-shagunshri-light.svg',
+          'logo-shagunshri-dark.svg',
+          'logo-shagunshri-transparent.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: 'Shagunly — Turn Wedding Gifts Into Dreams',
-          short_name: 'Shagunly',
-          description: 'Indian wedding gifting platform where couples create personalised wedding websites and dream wishlists.',
+          name: 'ShagunShri — Shagun se sapno tak...',
+          short_name: 'ShagunShri',
+          description:
+            'Create your personalised wedding website with ShagunShri. Let your loved ones contribute meaningful wedding gifts towards your dreams and new beginnings.',
           theme_color: '#782F40',
           background_color: '#FAF7F2',
           display: 'standalone',
@@ -134,7 +144,7 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'shagunly-google-fonts-cache',
+                cacheName: 'shagunshri-google-fonts-cache',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -148,7 +158,7 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'shagunly-gstatic-fonts-cache',
+                cacheName: 'shagunshri-gstatic-fonts-cache',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -162,7 +172,7 @@ export default defineConfig(() => {
               urlPattern: /\.(?:webp|png|jpg|jpeg|svg)$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'shagunly-images-runtime-cache',
+                cacheName: 'shagunshri-images-runtime-cache',
                 expiration: {
                   maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
@@ -178,7 +188,7 @@ export default defineConfig(() => {
           enabled: false,
         },
       }),
-      shagunlyRouteHtmlPlugin(),
+      shagunShriRouteHtmlPlugin(),
     ],
     resolve: {
       alias: {

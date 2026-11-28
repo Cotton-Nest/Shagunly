@@ -1,9 +1,9 @@
 /**
- * Shagunly Multi-Tenant URL & Slug Management Engine (Step 2)
+ * ShagunShri Multi-Tenant URL & Slug Management Engine
  *
  * Implements automatic slug suggestion, format validation, reserved route protection,
  * duplicate prevention, alternative slug generation, and atomic reservation architecture
- * prepared for Step 3 Firestore `weddingSlugs/{slug}` transaction locks.
+ * for Firestore `weddingSlugs/{slug}` transaction locks.
  */
 
 export const RESERVED_SYSTEM_SLUGS = new Set<string>([
@@ -32,6 +32,7 @@ export const RESERVED_SYSTEM_SLUGS = new Set<string>([
   'support',
   'help',
   'shagunly',
+  'shagunshri',
   'assets',
   'public',
   'manifest',
@@ -163,7 +164,7 @@ export function validateAndCheckSlug(
       isReserved: true,
       isTaken: false,
       isAvailable: false,
-      statusMessage: `"/w/${normalized}" is a reserved Shagunly system route. Please choose one of the suggestions below.`,
+      statusMessage: `"/w/${normalized}" is a reserved ShagunShri system route. Please choose one of the suggestions below.`,
       suggestions: suggestAlternativeSlugs(normalized, partnerOne, partnerTwo, weddingDate, takenSet, currentWeddingId, existingSlugs),
     };
   }

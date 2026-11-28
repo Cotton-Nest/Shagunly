@@ -1,9 +1,10 @@
-// Shagunly Service Worker for PWA Installability & Offline Support
-const CACHE_NAME = 'shagunly-pwa-v1';
+// ShagunShri Service Worker for PWA Installability & Offline Support
+const CACHE_NAME = 'shagunshri-pwa-v1';
 const DEFAULT_ICON = '/icon.svg';
 const PRECACHE_URLS = [
   '/manifest.json',
   '/icon.svg',
+  '/favicon.svg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -91,7 +92,7 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let data = {
-    title: 'Shagunly',
+    title: 'ShagunShri',
     body: 'A new blessing & gift contribution update is available.',
     icon: DEFAULT_ICON,
     badge: DEFAULT_ICON,
@@ -111,7 +112,7 @@ self.addEventListener('push', (event) => {
     body: data.body,
     icon: data.icon || DEFAULT_ICON,
     badge: data.badge || DEFAULT_ICON,
-    tag: data.tag || `shagunly-${Date.now()}`,
+    tag: data.tag || `shagunshri-${Date.now()}`,
     renotify: true,
     data: data.data || { url: '/' },
   };

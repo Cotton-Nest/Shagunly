@@ -1,23 +1,19 @@
 /**
- * Shagunly Multi-Tenant SaaS Data Architecture & Seeded Couples (Step 1 + Step 2)
+ * ShagunShri Multi-Tenant SaaS Data Architecture & Seeded Couples
  *
- * Preserves all Step 1 homepage exports while adding the complete Multi-Tenant SaaS
- * data schema, 5 distinct wedding website themes, integer-paise 3% commission engine,
- * 8 predefined wishlist categories, and 3 independent fictional couple tenants:
- * 1. Aarav & Ananya (/w/aarav-ananya) — Royal Heritage
- * 2. Rahul & Priya (/w/rahul-priya) — Floral Romance
- * 3. Aman & Riya (/w/aman-riya) — Elegant Sage
+ * Official Brand Name: ShagunShri
+ * Official Tagline: Shagun se sapno tak...
  */
+import { BRAND_CONFIG } from '../config/brandConfig';
 
 export const SHAGUNLY_BRAND = {
-  name: 'Shagunly',
-  primaryTagline: 'Turn Wedding Gifts Into Dreams.',
-  secondaryTagline: 'A little shagun. A lifetime of happiness.',
+  name: BRAND_CONFIG.brandName,
+  primaryTagline: BRAND_CONFIG.officialTagline,
+  secondaryTagline: BRAND_CONFIG.officialTagline,
   defaultServiceFeePercent: 3,
   defaultServiceFeeBps: 300, // 3.00% in integer basis points
-  heroHeadline: 'Turn Wedding Gifts Into Dreams.',
-  heroDescription:
-    'Celebrate your new beginning with meaningful gifts. Create your personalised wedding wishlist and let your loved ones contribute towards the dreams that matter most.',
+  heroHeadline: BRAND_CONFIG.brandName,
+  heroDescription: BRAND_CONFIG.heroSupportingDescription,
 };
 
 export const SHAGUNLY_IMAGES = {
@@ -1201,23 +1197,23 @@ export const SHAGUNLY_FAQS: FaqItem[] = [
   {
     id: 'faq-1',
     category: 'For Couples',
-    question: 'Is creating a wedding website and dream wishlist on Shagunly really free?',
+    question: 'Is creating a wedding website and dream wishlist on ShagunShri really free?',
     answer:
-      'Yes. Creating your personalised Shagunly wedding page (/w/your-names), adding your celebration itinerary, and publishing unlimited dream wishlist goals is completely free for couples.',
+      'Yes. Creating your personalised ShagunShri wedding page (/w/your-names), adding your celebration itinerary, and publishing unlimited dream wishlist goals is completely free for couples.',
   },
   {
     id: 'faq-2',
     category: 'Pricing & Transparency',
     question: 'How does the 3% platform service fee work?',
     answer:
-      'Shagunly charges a transparent 3% platform service fee on successful gift contributions. This service fee is displayed separately to the wedding guest at the time of contribution (calculated accurately in integer paise), so 100% of the intended gift amount is allocated to the couple (subject to standard payment processing arrangements).',
+      'ShagunShri charges a transparent 3% platform service fee on successful gift contributions. This service fee is displayed separately to the wedding guest at the time of contribution (calculated accurately in integer paise), so 100% of the intended gift amount is allocated to the couple (subject to standard payment processing arrangements).',
   },
   {
     id: 'faq-3',
     category: 'For Wedding Guests',
-    question: 'Why do couples prefer Shagunly over traditional boxed wedding gifts?',
+    question: 'Why do couples prefer ShagunShri over traditional boxed wedding gifts?',
     answer:
-      'Modern Indian couples often receive dozens of duplicate appliances, dinner sets, or cash envelopes that are difficult to track. With Shagunly, guests contribute directly towards meaningful milestones—such as a honeymoon experience, a first home down payment, or an heirloom commission—accompanied by a personal blessing.',
+      'Modern Indian couples often receive dozens of duplicate appliances, dinner sets, or cash envelopes that are difficult to track. With ShagunShri, guests contribute directly towards meaningful milestones—such as a honeymoon experience, a first home down payment, or an heirloom commission—accompanied by a personal blessing.',
   },
   {
     id: 'faq-4',
@@ -1231,13 +1227,13 @@ export const SHAGUNLY_FAQS: FaqItem[] = [
     category: 'For Couples',
     question: 'How do personalised /w/couple-slug URLs and multi-tenant isolation work?',
     answer:
-      'Every couple gets an independent wedding dashboard and a unique URL (/w/aarav-ananya, /w/rahul-priya, /w/aman-riya) under the Shagunly platform. In Step 2 Demonstration Mode, all tenants run on isolated browser storage; cross-device live cloud hosting activates in Step 3.',
+      'Every couple gets an independent wedding dashboard and a unique URL (/w/aarav-ananya, /w/rahul-priya, /w/aman-riya) under the ShagunShri platform, backed by strict tenant-level isolation.',
   },
   {
     id: 'faq-6',
     category: 'Pricing & Transparency',
     question: 'Will there be optional premium wedding themes in the future?',
     answer:
-      'Yes. While core wedding website creation and signature themes are free, couples will have the option to unlock bespoke editorial themes and custom invitation suites in future releases.',
+      'Yes. While core wedding website creation and signature themes are free on ShagunShri, couples will have the option to unlock bespoke editorial themes and custom invitation suites in future releases.',
   },
 ];

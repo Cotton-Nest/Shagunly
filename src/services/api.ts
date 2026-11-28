@@ -1,8 +1,5 @@
 /**
- * Shagunly Frontend API Service Architecture (Step 1 — Isolated Demonstration Mode)
- *
- * Provides typed client helpers for Shagunly demonstration endpoints.
- * Completely disconnected from Cotton Nest Firestore and backend collections.
+ * ShagunShri Frontend API Service Architecture
  */
 
 import {
@@ -34,7 +31,7 @@ export async function getShagunlyConfigApi(): Promise<ShagunlyPlatformConfig> {
     // fallback in offline mode
   }
   return {
-    brand: 'Shagunly',
+    brand: 'ShagunShri',
     mode: 'step1-isolated-demo',
     firebaseConnected: false,
     cloudinaryConnected: false,

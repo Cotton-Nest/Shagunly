@@ -101,11 +101,11 @@ function resolveRouteFromLocation(): ResolvedLocationRoute {
 const SectionLoadingFallback: React.FC = () => (
   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
     <div className="rounded-2xl border border-[#E4D5C3] bg-white p-10 text-center space-y-2">
-      <div className="font-serif-luxury text-2xl font-bold text-[#782F40]">
-        Preparing Shagunly Celebration View...
+      <div className="font-serif-luxury text-2xl font-semibold text-[#782F40]">
+        Preparing ShagunShri Celebration View...
       </div>
-      <p className="text-xs text-[#262626]/65">
-        Loading isolated multi-tenant SaaS experience
+      <p className="font-serif-luxury font-medium italic text-base text-[#B89A5E]">
+        Shagun se sapno tak...
       </p>
     </div>
   </div>

@@ -288,7 +288,7 @@ const DEFAULT_COMMISSION_HISTORY: CommissionRevisionEntry[] = [
     newPercent: 3,
     feeEnabled: true,
     effectiveDateIso: '2026-11-01T00:00:00.000Z',
-    reason: 'Initial Shagunly SaaS launch commission configuration (3.00% / 300 bps standard platform service fee).',
+    reason: 'Initial ShagunShri SaaS launch commission configuration (3.00% / 300 bps standard platform service fee).',
     adminEmail: 'founder@shagunly.in',
     createdAtIso: '2026-11-01T00:00:00.000Z',
     displayDate: '01 Nov 2026 · 09:00 AM',
@@ -299,21 +299,21 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsState = {
   id: 'global_platform_settings',
   maintenanceMode: false,
   maintenanceMessage:
-    'Shagunly is undergoing a scheduled 15-minute maintenance window to upgrade wedding wishlist performance.',
+    'ShagunShri is undergoing a scheduled 15-minute maintenance window to upgrade wedding wishlist performance.',
   registrationEnabled: true,
   websiteCreationEnabled: true,
   guestbookEnabled: true,
   giftContributionDemoMode: true,
   livePaymentsEnabled: false,
-  platformBrandName: 'Shagunly',
+  platformBrandName: 'ShagunShri',
   supportEmail: 'concierge@shagunly.in',
   grievanceOfficerEmail: 'compliance@shagunly.in',
   privacyPolicySummary:
-    'Shagunly isolates couple account PII from public /w/couple-slug pages and never collects Aadhaar, PAN, or raw bank credentials directly.',
+    'ShagunShri isolates couple account PII from public /w/couple-slug pages and never collects Aadhaar, PAN, or raw bank credentials directly.',
   termsOfServiceSummary:
-    'Couples create free personalised wedding websites and dream wishlists. A transparent 3% platform service fee applies to gift contributions.',
+    'Couples create free personalised wedding websites and dream wishlists on ShagunShri. A transparent 3% platform service fee applies to gift contributions.',
   refundPolicySummary:
-    'All contributions in Step 3 are simulated demonstration records. Live payment settlements and refund processing require future licensed provider activation.',
+    'All contributions are simulated demonstration records. Live payment settlements and refund processing require future licensed provider activation.',
   updatedAtIso: '2026-11-27T10:00:00.000Z',
 };
 
@@ -359,7 +359,7 @@ const DEFAULT_ADMINS: PlatformAdministratorRecord[] = [
   },
   {
     id: 'admin_owner_2',
-    name: 'Shagunly Super Admin Test Account',
+    name: 'ShagunShri Super Admin Test Account',
     email: 'superadmin@shagunly.in',
     role: 'platform_owner',
     status: 'active',
@@ -394,7 +394,7 @@ const DEFAULT_AUDIT_LOGS: AuditLogEntry[] = [
     actorRole: 'platform_owner',
     action: 'COMMISSION_INITIALIZED',
     targetId: 'global_commission_config',
-    details: 'Set default Shagunly platform commission to 3.00% (300 bps) with integer-paise calculation engine.',
+    details: 'Set default ShagunShri platform commission to 3.00% (300 bps) with integer-paise calculation engine.',
     createdAtIso: '2026-11-01T09:00:00.000Z',
     displayDate: '01 Nov 2026 · 09:00 AM',
   },

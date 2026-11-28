@@ -1,7 +1,9 @@
 import React from 'react';
-import { ArrowRight, Heart, Sparkles } from 'lucide-react';
-import { SHAGUNLY_BRAND, SHAGUNLY_IMAGES, formatInr } from '../data/shagunlyData';
+import { ArrowRight, Heart } from 'lucide-react';
+import { BRAND_CONFIG } from '../config/brandConfig';
+import { SHAGUNLY_IMAGES, formatInr } from '../data/shagunlyData';
 import { OptimizedPicture } from './OptimizedPicture';
+import { ShagunShriCircularLogo } from './ShagunShriLogo';
 
 interface HeroProps {
   onCreatePage: () => void;
@@ -29,25 +31,35 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-          {/* Left Column: Editorial Value Proposition */}
+          {/* Left Column: ShagunShri Brand Identity & Editorial Value Proposition */}
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#782F40]">
-              <span>Indian Wedding Wishlist &amp; Shagun Registry</span>
-              <span aria-hidden="true">·</span>
-              <span className="italic font-serif-luxury text-base text-[#B89A5E]">
-                {SHAGUNLY_BRAND.secondaryTagline}
-              </span>
+            <div className="flex items-center gap-4">
+              <ShagunShriCircularLogo variant="light" className="w-20 h-20 sm:w-24 sm:h-24 shrink-0" />
+              <div className="space-y-1">
+                <div className="text-xs sm:text-sm font-medium text-[#782F40]">
+                  Indian Wedding Gift Registry &amp; Dream Wishlist Platform
+                </div>
+                <div className="text-xs text-[#262626]/70">
+                  Royal Maroon &amp; Muted Gold · Culturally Rooted Indian Wedding Celebrations
+                </div>
+              </div>
             </div>
 
-            <h1
-              className="font-serif-luxury text-4xl sm:text-5xl lg:text-[56px] font-bold text-[#262626] leading-[1.12] tracking-tight"
-              style={{ textWrap: 'balance' }}
-            >
-              {SHAGUNLY_BRAND.heroHeadline}
-            </h1>
+            <div className="space-y-2">
+              <h1
+                className="font-serif-luxury text-5xl sm:text-6xl lg:text-[64px] font-semibold text-[#782F40] leading-[1.08] tracking-tight"
+                style={{ textWrap: 'balance' }}
+              >
+                {BRAND_CONFIG.brandName}
+              </h1>
 
-            <p className="text-base sm:text-lg text-[#262626]/80 leading-relaxed max-w-xl">
-              {SHAGUNLY_BRAND.heroDescription}
+              <p className="shagunshri-tagline-fade font-serif-luxury font-medium italic text-2xl sm:text-3xl text-[#B89A5E]">
+                {BRAND_CONFIG.officialTagline}
+              </p>
+            </div>
+
+            <p className="text-base sm:text-lg text-[#262626]/85 leading-relaxed max-w-xl">
+              {BRAND_CONFIG.heroSupportingDescription}
             </p>
 
             {/* Primary & Secondary CTAs */}
@@ -85,7 +97,7 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
             <div className="relative rounded-2xl overflow-hidden border border-[#E4D5C3] bg-white h-full min-h-[340px] sm:min-h-[420px] flex flex-col justify-end">
               <OptimizedPicture
                 src={SHAGUNLY_IMAGES.heroWedding}
-                alt="Aarav and Ananya luxury Indian palace courtyard wedding celebration"
+                alt="Aarav and Ananya luxury Indian palace courtyard wedding celebration on ShagunShri"
                 className="absolute inset-0 w-full h-full object-cover"
                 loading="eager"
                 fetchPriority="high"
@@ -95,16 +107,16 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
 
               <div className="relative z-10 p-6 sm:p-8 text-[#FAF7F2] space-y-4">
                 <div className="flex items-center justify-between gap-4 text-xs text-[#E4D5C3]">
-                  <span>Featured Celebration Preview · Udaipur, Rajasthan</span>
+                  <span>Featured ShagunShri Celebration · Udaipur, Rajasthan</span>
                   <span className="tabular-nums">14 Feb 2027</span>
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div>
-                    <p className="font-serif-luxury italic text-lg text-[#E4D5C3]">
-                      “A little shagun. A lifetime of happiness.”
+                    <p className="font-serif-luxury font-medium italic text-lg text-[#B89A5E]">
+                      “{BRAND_CONFIG.officialTagline}”
                     </p>
-                    <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-white mt-0.5">
+                    <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white mt-0.5">
                       Aarav &amp; Ananya’s Dream Wishlist
                     </h2>
                   </div>
@@ -138,7 +150,7 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
           <div>
             <div className="text-xs text-[#782F40] font-semibold">01. Personalised Wedding Website</div>
             <p className="text-sm text-[#262626]/75 mt-1 leading-relaxed">
-              Share your love story, multi-day celebration itinerary, and dress codes in one timeless link.
+              Share your love story, multi-day celebration itinerary, and dress codes in one timeless ShagunShri link.
             </p>
           </div>
           <div>
@@ -150,7 +162,7 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
           <div>
             <div className="text-xs text-[#782F40] font-semibold">03. Auspicious Shagun Amounts</div>
             <p className="text-sm text-[#262626]/75 mt-1 leading-relaxed">
-              Guests choose traditional shagun presets like ₹2,100, ₹5,100, or ₹11,000 paired with a personal blessing note.
+              Guests choose traditional shagun presets like ₹501, ₹1,001, ₹2,101, or ₹5,001 paired with a personal blessing note.
             </p>
           </div>
           <div>

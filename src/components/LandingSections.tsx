@@ -50,7 +50,7 @@ export const HowItWorksSection: React.FC<{
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12 space-y-3">
           <div className="text-xs font-semibold text-[#782F40]">
-            How Shagunly Works
+            How ShagunShri Works
           </div>
           <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626] tracking-tight">
             From Traditional Shagun Envelopes to Lasting Milestones
@@ -155,7 +155,7 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                   04. One Link for Invitations &amp; WhatsApp
                 </h3>
                 <p className="text-xs text-[#262626]/75 leading-relaxed">
-                  Include your personalised Shagunly link on your digital wedding card so guests near and far can send their blessings.
+                  Include your personalised ShagunShri link on your digital wedding card so guests near and far can send their blessings.
                 </p>
               </div>
             </div>
@@ -267,7 +267,7 @@ export const InteractiveHomepagePreviewSection: React.FC<{
           {/* Window Top Bar */}
           <div className="px-5 py-3 bg-[#262626] text-[#FAF7F2] flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-[#B89A5E] font-semibold">Shagunly Preview</span>
+              <span className="text-[#B89A5E] font-semibold">ShagunShri Preview</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono text-[#E4D5C3]">/w/{demoData.slug}</span>
             </div>
@@ -396,7 +396,7 @@ export const WeddingThemeShowcaseSection: React.FC<{
             Editorial Aesthetics Crafted for Indian Celebrations
           </h2>
           <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
-            Every Shagunly wedding page pairs generous whitespace, subtle floral geometry, and timeless serif typography. Core signature themes are included free, with optional bespoke themes planned for future releases.
+            Every ShagunShri wedding page pairs generous whitespace, subtle floral geometry, and timeless serif typography. Core signature themes are included free, with optional bespoke themes planned for future releases.
           </p>
         </div>
 
@@ -496,7 +496,7 @@ export const TransparentServiceFeeSection: React.FC<{ onExploreDemo: () => void 
               Free for Couples. Clear 3% Service Fee for Guests.
             </h2>
             <p className="text-sm sm:text-base text-[#262626]/80 leading-relaxed">
-              We believe wedding gifting should never feel opaque. Creating and sharing your Shagunly wedding website is completely free, and our 3% platform service fee is always displayed separately to the guest.
+              We believe wedding gifting should never feel opaque. Creating and sharing your ShagunShri wedding website is completely free, and our 3% platform service fee is always displayed separately to the guest.
             </p>
 
             <div className="space-y-3 pt-2 text-sm text-[#262626]/85">
@@ -574,7 +574,7 @@ export const TransparentServiceFeeSection: React.FC<{ onExploreDemo: () => void 
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[#262626]/75">
-                  Shagunly Platform Service Fee ({breakdown.serviceFeePercent}% displayed to guest)
+                  ShagunShri Platform Service Fee ({breakdown.serviceFeePercent}% displayed to guest)
                 </span>
                 <span className="font-semibold text-[#262626]">+ ₹{formatInr(breakdown.serviceFee)}</span>
               </div>
@@ -585,7 +585,7 @@ export const TransparentServiceFeeSection: React.FC<{ onExploreDemo: () => void 
             </div>
 
             <div className="flex items-center justify-between gap-4 text-xs text-[#262626]/65">
-              <span>Real payments are inactive in Step 1 Demonstration Mode.</span>
+              <span>Real payments are inactive in Demonstration Mode.</span>
               <button
                 type="button"
                 onClick={onExploreDemo}
@@ -619,7 +619,7 @@ export const FaqSection: React.FC = () => {
             Frequently Asked Questions
           </div>
           <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
-            Everything Couples &amp; Guests Ask About Shagunly
+            Everything Couples &amp; Guests Ask About ShagunShri
           </h2>
         </div>
 

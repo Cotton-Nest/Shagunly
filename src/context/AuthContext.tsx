@@ -494,7 +494,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: 'admin_shagunly_platform_owner',
         weddingId: 'wedding_aarav_ananya',
         slug: 'aarav-ananya',
-        coupleNames: 'Shagunly Platform Owner',
+        coupleNames: 'ShagunShri Platform Owner',
         email: testAdminEmail,
         role: 'platform_owner',
         accountStatus: 'active',
@@ -508,7 +508,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         adminPermissions: FULL_OWNER_PERMISSIONS,
       };
       persistProfile(adminProfile);
-      setAuthNotice('Authenticated as Shagunly Super Admin (Server-Verified Platform Owner).');
+      setAuthNotice('Authenticated as ShagunShri Super Admin (Server-Verified Platform Owner).');
       return adminProfile;
     } finally {
       setIsLoading(false);

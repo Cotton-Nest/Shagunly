@@ -286,7 +286,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       category: newGoalCategory,
       description:
         newGoalDescription.trim() ||
-        'A meaningful milestone added to our personalised Shagunly wedding wishlist.',
+        'A meaningful milestone added to our personalised ShagunShri wedding wishlist.',
       coupleNote: 'Thank you for blessing this dream with us!',
       targetAmount: Math.max(1000, Number(newGoalTarget) || 50000),
       raisedAmount: 0,
@@ -410,7 +410,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               Congratulations, {publishedTenant.coupleNames}!
             </h1>
             <p className="text-sm text-[#262626]/75 max-w-xl mx-auto leading-relaxed">
-              Your independent multi-tenant Shagunly wedding website and dream wishlist have been created with isolated tenant data.
+              Your independent multi-tenant ShagunShri wedding website and dream wishlist have been created with isolated tenant data.
             </p>
           </div>
 
@@ -459,13 +459,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         <div className="space-y-2 max-w-2xl">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#782F40]">
             <Sparkles className="w-4 h-4 text-[#B89A5E]" />
-            <span>Step {currentStep} of 10 · Guided Couple Onboarding Wizard (Demonstration Mode)</span>
+            <span>Step {currentStep} of 10 · ShagunShri Guided Couple Onboarding Wizard</span>
           </div>
           <h1 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
             Create Your Personalised Wedding Website
           </h1>
           <p className="text-sm text-[#262626]/75 leading-relaxed">
-            Set up your independent wedding website, claim your unique <strong>/w/couple-slug</strong> URL, and curate your dream wishlist in 10 guided steps.
+            Set up your independent ShagunShri wedding website (<em className="font-serif-luxury text-[#B89A5E]">Shagun se sapno tak...</em>), claim your unique <strong>/w/couple-slug</strong> URL, and curate your dream wishlist in 10 guided steps.
           </p>
         </div>
 
@@ -1182,7 +1182,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 Claim Your Personalised Wedding Website Link
               </h2>
               <p className="text-sm text-[#262626]/75 mt-1">
-                Every Shagunly couple receives an independent <strong>/w/unique-couple-slug</strong> URL. Try typing <code>aarav-ananya</code> or <code>rahul-priya</code> below to test duplicate URL prevention and automatic alternative suggestions.
+                Every ShagunShri couple receives an independent <strong>/w/unique-couple-slug</strong> URL. Try typing <code>aarav-ananya</code> or <code>rahul-priya</code> below to test duplicate URL prevention and automatic alternative suggestions.
               </p>
             </div>
 
@@ -1386,7 +1386,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 Step 10 of 10 · Review, Preview &amp; Publish
               </span>
               <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                Ready to Launch Your Shagunly Wedding Page
+                Ready to Launch Your ShagunShri Wedding Page
               </h2>
               <p className="text-sm text-[#262626]/75 mt-1">
                 Review your personalised wedding configuration below. You can publish immediately or save as an unpublished draft in your Couple Dashboard.
