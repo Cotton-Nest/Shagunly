@@ -11,6 +11,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
+import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { WeddingCardCanvasPreview } from './WeddingCardCanvasPreview';
 import {
   exportWeddingCardAsClickablePdf,
@@ -43,6 +44,10 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
 
   const card = getWeddingCardBySlug(cardSlug);
   const parentWedding = card ? getWeddingBySlug(card.weddingSlug) : null;
+  const activeProfile = getCelebrationProfile(
+    card?.celebrationCategory || parentWedding?.celebrationCategory
+  );
+  const isWeddingCategory = activeProfile.slug === 'wedding';
 
   const isWebsiteRestricted =
     !parentWedding ||
@@ -60,19 +65,19 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
             <Lock className="w-5 h-5" />
           </div>
           <div className="text-xs font-semibold text-[#782F40]">
-            Digital Wedding Invitation Privacy &amp; Publication Guard
+            Digital Invitation Privacy &amp; Publication Guard
           </div>
           <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
             {!card
-              ? `No Digital Wedding Card Found at /card/${cardSlug}`
+              ? `No Digital Invitation Card Found at /card/${cardSlug}`
               : isCardDraft
-                ? 'This Digital Wedding Card is Currently Saved as a Private Draft'
-                : 'This Couple’s Wedding Website is Currently Private or Unpublished'}
+                ? 'This Digital Invitation Card is Currently Saved as a Private Draft'
+                : 'This Host’s Celebration Website is Currently Private or Unpublished'}
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto leading-relaxed">
             {!card
-              ? 'The invitation link you followed does not match an active published digital wedding card.'
-              : 'To protect couple privacy on ShagunShri, public digital wedding invitations are only accessible when both the wedding card and the couple’s wedding website are published and not set to private.'}
+              ? 'The invitation link you followed does not match an active published digital invitation card.'
+              : 'To protect host privacy on ShagunShri, public digital invitations are only accessible when both the invitation card and celebration website are published and not set to private.'}
           </p>
 
           <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
@@ -97,7 +102,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
               onClick={onOpenDashboard}
               className="px-5 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs font-semibold cursor-pointer"
             >
-              Return to Wedding Card Studio →
+              Return to Invitation Card Studio →
             </button>
           </div>
         </div>
@@ -136,7 +141,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
       <div className="bg-white rounded-2xl border border-[#E4D5C3] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="text-xs font-semibold text-[#782F40] flex items-center gap-2">
-            <span>ShagunShri Digital Wedding Invitation</span>
+            <span>ShagunShri Digital {activeProfile.shortTag} Invitation</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono text-[11px] text-[#9C6A2C]">/card/{card.cardSlug}</span>
           </div>
@@ -161,7 +166,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
             className="px-5 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs"
           >
             <Gift className="w-4 h-4 text-[#E4D5C3]" />
-            <span>Explore Our Wedding Wishlist</span>
+            <span>{isWeddingCategory ? 'Explore Our Wedding Wishlist' : 'Explore Our Wishlist'}</span>
             <ExternalLink className="w-3.5 h-3.5 text-[#E4D5C3]" />
           </button>
         </div>
@@ -195,7 +200,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
 
             <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
               <div className="text-[11px] font-semibold text-[#9C6A2C]">
-                Personalised Wedding Website URL
+                Personalised Celebration Website URL
               </div>
               <a
                 href={card.personalisedWebsiteUrl}
@@ -215,7 +220,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
               className="w-full py-3 px-5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <Gift className="w-4 h-4 text-[#E4D5C3]" />
-              <span>Explore Our Wedding Wishlist</span>
+              <span>{isWeddingCategory ? 'Explore Our Wedding Wishlist' : 'Explore Our Wishlist'}</span>
             </button>
 
             <div className="pt-3 border-t border-[#E4D5C3] space-y-2 text-xs text-[#262626]/75">
@@ -237,7 +242,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
           {/* Guest Download & Share Controls */}
           <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-3">
             <h3 className="font-serif-luxury text-xl font-bold text-[#262626]">
-              Save or Share This Wedding Card
+              Save or Share This Invitation Card
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
@@ -274,7 +279,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
           {/* Multi-Tenant Demonstration Switcher */}
           <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-2.5">
             <div className="text-xs font-semibold text-[#782F40]">
-              Test Multi-Tenant Digital Invitations Across Couples
+              Explore Multi-Celebration Digital Invitations
             </div>
             <div className="flex flex-wrap gap-2">
               {weddingCards

@@ -1,11 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import {
-  doc,
-  setDoc,
-  getDoc,
-  deleteDoc,
-} from 'firebase/firestore';
-import { db, auth } from '../firebase';
+import { auth } from '../firebase';
 import {
   DemoWeddingData,
   INITIAL_SEEDED_WEDDINGS,
@@ -24,6 +18,12 @@ import {
   resolveWeddingTheme,
   SHAGUNLY_IMAGES,
 } from '../data/shagunlyData';
+import {
+  getCelebrationProfile,
+  formatHonoreeDisplayNames,
+  buildStarterWishlistFromProfile,
+} from '../data/celebrationProfiles';
+import { defaultCelebrationRepository } from '../repositories/celebrationRepository';
 import {
   normalizeCoupleSlug,
   validateAndCheckSlug,
@@ -57,45 +57,69 @@ import {
   UserMembershipSnapshot,
   MembershipOrderRecord,
   ManagedCelebrationGuest,
+  GuestGroupSpec,
+  AccountUsageSummary,
+  PublicGuestRsvpViewPayload,
   DEFAULT_MEMBERSHIP_PLANS,
   DEFAULT_ADDON_PACKAGES,
   DEFAULT_PROMOTIONS,
   DEFAULT_UPGRADE_POLICY,
+  DEFAULT_GUEST_GROUPS,
   INITIAL_USER_MEMBERSHIPS,
   INITIAL_MEMBERSHIP_ORDERS,
   INITIAL_SEEDED_GUESTS,
   calculatePackageBuilderSummary,
   evaluateMembershipExpiry,
   createInitialFreeShubhMembership,
+  getGuestInvitedAttendees,
+  normalizeGuestRecord,
+  normalizeGuestRsvpForDisplay,
 } from '../data/membershipArchitecture';
+import {
+  type HostConsumedLedger,
+  resolveOwnerUserIdForWedding,
+  resolveHostMembershipSnapshot,
+  hasCelebrationConsumedAllowance,
+  computeHostAccountUsageSummary,
+  validateNewCelebrationDraftOrPublish,
+  validateScheduleEntryAdd,
+  validateAndBuildNewGuestRecord,
+  findDuplicateGuestInCelebration,
+  buildSanitizedPublicRsvpPayload,
+} from '../utils/phase3QuotaEngine';
+import type { ParsedGuestCsvRowPreview } from '../utils/guestCsvEngine';
+import type { WeddingEventItem } from '../data/shagunlyData';
 import {
   SecureQrConfigState,
   EmailQuotaMetrics,
 } from '../data/secureQrLock';
 
-const TENANT_STORAGE_KEY = 'shagunly_saas_tenants_v3';
+const TENANT_STORAGE_KEY = 'shagunly_saas_tenants_v4';
 const DRAFTS_STORAGE_KEY = 'shagunly_saas_drafts_v3';
 const ACTIVE_TENANT_ID_KEY = 'shagunly_active_wedding_id_v3';
 const COMMISSION_STORAGE_KEY = 'shagunly_commission_settings_v3';
 const COMMISSION_HISTORY_KEY = 'shagunly_commission_history_v3';
 const THEMES_STORAGE_KEY = 'shagunly_managed_themes_v4_vibrant';
-const PLATFORM_SETTINGS_KEY = 'shagunly_platform_settings_v3';
+const PLATFORM_SETTINGS_KEY = 'shagunly_platform_settings_v4';
 const REPORTS_STORAGE_KEY = 'shagunly_content_reports_v3';
-const ANNOUNCEMENTS_STORAGE_KEY = 'shagunly_announcements_v3';
+const ANNOUNCEMENTS_STORAGE_KEY = 'shagunly_announcements_v4';
 const ADMINS_STORAGE_KEY = 'shagunly_admin_registry_v3';
 const AUDIT_LOGS_STORAGE_KEY = 'shagunly_audit_logs_v3';
-const WEDDING_CARDS_STORAGE_KEY = 'shagunshri_wedding_cards_v1';
+const WEDDING_CARDS_STORAGE_KEY = 'shagunshri_wedding_cards_v2';
 const CARD_TEMPLATES_STORAGE_KEY = 'shagunshri_card_templates_v2_vibrant';
 const SHAGUN_MESSAGES_STORAGE_KEY = 'shagunshri_shagun_messages_v1';
 const QR_CAPTIONS_STORAGE_KEY = 'shagunshri_qr_captions_v1';
 // V2.0 Membership & Package Storage Keys
 const MEMBERSHIP_PLANS_STORAGE_KEY = 'shagunshri_v2_membership_plans';
 const MEMBERSHIP_VERSIONS_STORAGE_KEY = 'shagunshri_v2_membership_versions';
-const USER_MEMBERSHIPS_STORAGE_KEY = 'shagunshri_v2_user_memberships';
+const USER_MEMBERSHIPS_STORAGE_KEY = 'shagunshri_v2_user_memberships_p2';
 const ADDON_PACKAGES_STORAGE_KEY = 'shagunshri_v2_addon_packages';
 const MEMBERSHIP_ORDERS_STORAGE_KEY = 'shagunshri_v2_membership_orders';
 const PROMOTIONS_STORAGE_KEY = 'shagunshri_v2_promotions';
 const UPGRADE_POLICY_STORAGE_KEY = 'shagunshri_v2_upgrade_policy';
+// Phase 3 Storage Keys
+const CONSUMED_LEDGER_STORAGE_KEY = 'shagunshri_v3_consumed_ledger';
+const GUEST_GROUPS_STORAGE_KEY = 'shagunshri_v3_guest_groups';
 
 export interface CommissionSettingsState {
   id: string;
@@ -386,12 +410,58 @@ interface TenantContextType {
     weddingId: string,
     guestInput: Omit<ManagedCelebrationGuest, 'id' | 'weddingId' | 'addedAtIso'>
   ) => { success: boolean; error?: string; guest?: ManagedCelebrationGuest };
+  updateManagedGuest: (
+    weddingId: string,
+    guestId: string,
+    updates: Partial<ManagedCelebrationGuest>
+  ) => { success: boolean; error?: string; guest?: ManagedCelebrationGuest };
+  bulkImportManagedGuests: (
+    weddingId: string,
+    rows: ParsedGuestCsvRowPreview[]
+  ) => {
+    success: boolean;
+    importedCount: number;
+    skippedDuplicatesCount: number;
+    skippedOverQuotaCount: number;
+    error?: string;
+  };
   updateManagedGuestRsvp: (
     weddingId: string,
     guestId: string,
-    rsvpStatus: ManagedCelebrationGuest['rsvpStatus']
-  ) => void;
-  removeManagedGuest: (weddingId: string, guestId: string) => void;
+    rsvpStatus: ManagedCelebrationGuest['rsvpStatus'],
+    confirmedAttendees?: number
+  ) => { success: boolean; error?: string };
+  markGuestInvitationSharedManual: (weddingId: string, guestId: string) => void;
+  removeManagedGuest: (
+    weddingId: string,
+    guestId: string
+  ) => { success: boolean; quotaRestored: boolean; message: string };
+  // Phase 3: Host Account Usage, Celebration Lifecycle, Ceremony Schedule, Groups & Tokenized RSVP
+  activeAccountUsageSummary: AccountUsageSummary;
+  activeHostCelebrations: DemoWeddingData[];
+  getAccountUsageSummaryForWedding: (weddingId: string) => AccountUsageSummary;
+  getGuestGroupsForWedding: (weddingId: string) => GuestGroupSpec[];
+  addCustomGuestGroup: (
+    weddingId: string,
+    groupName: string
+  ) => { success: boolean; error?: string; group?: GuestGroupSpec };
+  removeCustomGuestGroup: (weddingId: string, groupId: string) => void;
+  createIndependentCelebration: (
+    payload: Partial<DemoWeddingData> & { email?: string; targetStatus?: 'draft' | 'published' }
+  ) => { success: boolean; error?: string; celebration?: DemoWeddingData };
+  archiveCelebration: (weddingId: string) => { success: boolean; error?: string };
+  deleteCelebration: (weddingId: string) => { success: boolean; error?: string };
+  addCelebrationCeremony: (
+    weddingId: string,
+    ceremony: Omit<WeddingEventItem, 'id'>
+  ) => { success: boolean; error?: string };
+  removeCelebrationCeremony: (weddingId: string, eventId: string) => void;
+  getSanitizedPublicRsvpByToken: (token: string) => Promise<PublicGuestRsvpViewPayload | null>;
+  submitPublicGuestRsvpByToken: (params: {
+    token: string;
+    rsvpStatus: 'awaiting_response' | 'attending' | 'not_attending' | 'maybe';
+    confirmedAttendees: number;
+  }) => Promise<{ success: boolean; error?: string; payload?: PublicGuestRsvpViewPayload }>;
   // Super Admin V2.0 Membership & Revenue Controls
   updateMembershipPlan: (
     planId: MembershipPlanId,
@@ -420,15 +490,17 @@ interface TenantContextType {
   }) => { success: boolean; membership?: UserMembershipSnapshot };
   // Phase 1.5 — Secure QR Lock & Payment Security State & Methods
   secureQrStateByWedding: Record<string, SecureQrConfigState>;
+  secureQrFetchStatusByWedding: Record<string, 'idle' | 'loading' | 'verified' | 'error'>;
   activeSecureQrState: SecureQrConfigState | null;
   emailQuotaMetrics: EmailQuotaMetrics | null;
-  refreshSecureQrState: (weddingId?: string, actorEmail?: string) => Promise<SecureQrConfigState | null>;
+  refreshSecureQrState: (weddingId?: string, bearerToken?: string) => Promise<SecureQrConfigState | null>;
   applyAuthoritativeSecureQrState: (state: SecureQrConfigState) => void;
   triggerEmergencyFreezeGifting: (params: {
     weddingId: string;
     actorEmail: string;
     actorRole: 'wedding_owner' | 'platform_owner' | 'platform_admin';
     reason?: string;
+    bearerToken?: string;
   }) => Promise<{ success: boolean; error?: string; state?: SecureQrConfigState }>;
 }
 
@@ -482,12 +554,12 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsState = {
   supportEmail: 'concierge@shagunly.in',
   grievanceOfficerEmail: 'compliance@shagunly.in',
   privacyPolicySummary:
-    'ShagunShri isolates couple account PII from public /w/couple-slug pages and never collects Aadhaar, PAN, or raw bank credentials directly.',
+    'ShagunShri isolates celebration host PII from public celebration pages and never collects Aadhaar, PAN, or raw bank credentials directly.',
   termsOfServiceSummary:
-    'Couples create free personalised wedding websites and dream wishlists on ShagunShri. A transparent 3% platform service fee applies to gift contributions.',
+    'Families create free personalised celebration websites and dedicated gift wishlists across 13 occasion categories with 0% gift commission and transparent one-time memberships.',
   refundPolicySummary:
-    'All contributions are simulated demonstration records. Live payment settlements and refund processing require future licensed provider activation.',
-  updatedAtIso: '2026-11-27T10:00:00.000Z',
+    'All contributions and membership upgrades operate in development simulation mode. Live payment collection remains disabled until Option C production launch.',
+  updatedAtIso: '2026-11-28T10:00:00.000Z',
 };
 
 const DEFAULT_CONTENT_REPORTS: ContentReportItem[] = [
@@ -500,7 +572,7 @@ const DEFAULT_CONTENT_REPORTS: ContentReportItem[] = [
     reasonCategory: 'Spam or misleading links',
     description: 'Automated check requested on external venue directions note in reception itinerary.',
     status: 'resolved',
-    adminNotes: 'Reviewed itinerary — verified authentic Taj Lands End reception address. Cleared.',
+    adminNotes: 'Reviewed itinerary — verified authentic Alibaug residence address. Cleared.',
     createdAtIso: '2026-11-25T14:20:00.000Z',
     displayDate: '25 Nov 2026',
   },
@@ -509,9 +581,9 @@ const DEFAULT_CONTENT_REPORTS: ContentReportItem[] = [
 const DEFAULT_ANNOUNCEMENTS: PlatformAnnouncement[] = [
   {
     id: 'ann_2026_1',
-    title: 'Step 3 Firebase Spark & Multi-Tenant Governance Live',
+    title: 'ShagunShri V2.0 Multi-Celebration Architecture Live',
     description:
-      'Every couple can now publish their personalised /w/couple-slug website with real-time wishlist simulation and transparent 3% platform service fee breakdown.',
+      'Create personalised celebration pages across all 13 occasions with Direct UPI Shagun, Dedicated Gift Wishlists, Digital Bahi-Khata, and 0% gift commission.',
     startDateIso: '2026-11-01T00:00:00.000Z',
     endDateIso: '2027-12-31T23:59:59.000Z',
     isEnabled: false,
@@ -603,10 +675,13 @@ function enrichSeededWeddings(rawList: DemoWeddingData[]): DemoWeddingData[] {
     celebrationCategory: w.celebrationCategory || 'Wedding',
     recipientUpiId: w.recipientUpiId || `${w.slug.replace(/-/g, '.')}@okicici`,
     recipientAccountHolder: w.recipientAccountHolder || w.coupleNames,
-    managedGuests:
+    hasConsumedCelebrationAllowance:
+      w.hasConsumedCelebrationAllowance ?? (w.publicationStatus !== 'draft'),
+    managedGuests: (
       w.managedGuests && w.managedGuests.length > 0
         ? w.managedGuests
-        : INITIAL_SEEDED_GUESTS[w.id || ''] || [],
+        : INITIAL_SEEDED_GUESTS[w.id || ''] || []
+    ).map((g) => normalizeGuestRecord(g, w.ownerUserId)),
     contributions: (w.contributions || []).map((c) => {
       const isLegacyV1 = c.contributionMode === 'legacy_v1_archive' || (c.appliedCommissionPercent ?? 0) > 0;
       const pct = isLegacyV1 ? (c.appliedCommissionPercent ?? 3) : 0;
@@ -638,15 +713,7 @@ function enrichSeededWeddings(rawList: DemoWeddingData[]): DemoWeddingData[] {
 }
 
 function loadFromStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      return JSON.parse(raw) as T;
-    }
-  } catch {
-    // ignore storage parse error
-  }
-  return fallback;
+  return defaultCelebrationRepository.loadLocal(key, fallback);
 }
 
 export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -713,144 +780,88 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }));
   };
 
-  // Sync global commissionSettings & platformSettings from Firestore on mount (single one-shot getDoc)
+  // Sync global commissionSettings via repository on mount (single one-shot read)
   useEffect(() => {
     let mounted = true;
-    async function syncPublicConfigsFromFirestore() {
-      try {
-        const commSnap = await getDoc(doc(db, 'commissionSettings', 'global_commission_config'));
-        recordSparkRead(1);
-        if (mounted && commSnap.exists()) {
-          const data = commSnap.data();
-          setCommissionSettings((prev) => ({
-            ...prev,
-            commissionPercent: Number(data.commissionPercent ?? prev.commissionPercent),
-            commissionBps: Number(data.commissionBps ?? prev.commissionBps),
-            feeEnabled: Boolean(data.feeEnabled ?? prev.feeEnabled),
-          }));
-        }
-      } catch {
-        // Offline or initial seed
+    async function syncPublicConfigsFromRepository() {
+      const remote = await defaultCelebrationRepository.fetchPublicCommissionConfig({
+        onRead: recordSparkRead,
+      });
+      if (mounted && remote) {
+        setCommissionSettings((prev) => ({
+          ...prev,
+          commissionPercent: Number(remote.commissionPercent ?? prev.commissionPercent),
+          commissionBps: Number(remote.commissionBps ?? prev.commissionBps),
+          feeEnabled: Boolean(remote.feeEnabled ?? prev.feeEnabled),
+        }));
       }
     }
-    void syncPublicConfigsFromFirestore();
+    void syncPublicConfigsFromRepository();
     return () => {
       mounted = false;
     };
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(TENANT_STORAGE_KEY, JSON.stringify(weddings));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(TENANT_STORAGE_KEY, weddings);
   }, [weddings]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(DRAFTS_STORAGE_KEY, drafts);
   }, [drafts]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(ACTIVE_TENANT_ID_KEY, JSON.stringify(activeWeddingId));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(ACTIVE_TENANT_ID_KEY, activeWeddingId);
   }, [activeWeddingId]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(COMMISSION_STORAGE_KEY, JSON.stringify(commissionSettings));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(COMMISSION_STORAGE_KEY, commissionSettings);
   }, [commissionSettings]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(COMMISSION_HISTORY_KEY, JSON.stringify(commissionHistory));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(COMMISSION_HISTORY_KEY, commissionHistory);
   }, [commissionHistory]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(THEMES_STORAGE_KEY, JSON.stringify(managedThemes));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(THEMES_STORAGE_KEY, managedThemes);
   }, [managedThemes]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(PLATFORM_SETTINGS_KEY, JSON.stringify(platformSettings));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(PLATFORM_SETTINGS_KEY, platformSettings);
   }, [platformSettings]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(contentReports));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(REPORTS_STORAGE_KEY, contentReports);
   }, [contentReports]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(ANNOUNCEMENTS_STORAGE_KEY, JSON.stringify(announcements));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(ANNOUNCEMENTS_STORAGE_KEY, announcements);
   }, [announcements]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(ADMINS_STORAGE_KEY, JSON.stringify(administrators));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(ADMINS_STORAGE_KEY, administrators);
   }, [administrators]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(AUDIT_LOGS_STORAGE_KEY, JSON.stringify(auditLogs));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(AUDIT_LOGS_STORAGE_KEY, auditLogs);
   }, [auditLogs]);
 
-  // Digital Wedding Card Studio State
+  // Digital Celebration Card Studio State
   const [cardTemplates, setCardTemplates] = useState<WeddingCardTemplateSpec[]>(() => {
-    try {
-      const saved = localStorage.getItem(CARD_TEMPLATES_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length >= 10) {
-          // Ensure Royal Heritage and updated template palette defaults stay synchronized
-          return WEDDING_CARD_TEMPLATES.map((freshTpl) => {
-            const existing = parsed.find((p: WeddingCardTemplateSpec) => p.id === freshTpl.id);
-            return existing
-              ? {
-                  ...freshTpl,
-                  isEnabled: existing.isEnabled ?? freshTpl.isEnabled,
-                  tier: existing.tier ?? freshTpl.tier,
-                  orderIndex: existing.orderIndex ?? freshTpl.orderIndex,
-                  popularityCount: existing.popularityCount ?? freshTpl.popularityCount,
-                }
-              : freshTpl;
-          });
-        }
-      }
-    } catch {
-      // fallback
+    const parsed = loadFromStorage<WeddingCardTemplateSpec[] | null>(CARD_TEMPLATES_STORAGE_KEY, null);
+    if (Array.isArray(parsed) && parsed.length >= 10) {
+      return WEDDING_CARD_TEMPLATES.map((freshTpl) => {
+        const existing = parsed.find((p) => p.id === freshTpl.id);
+        return existing
+          ? {
+              ...freshTpl,
+              isEnabled: existing.isEnabled ?? freshTpl.isEnabled,
+              tier: existing.tier ?? freshTpl.tier,
+              orderIndex: existing.orderIndex ?? freshTpl.orderIndex,
+              popularityCount: existing.popularityCount ?? freshTpl.popularityCount,
+            }
+          : freshTpl;
+      });
     }
     return WEDDING_CARD_TEMPLATES;
   });
@@ -858,82 +869,46 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [managedShagunMessages, setManagedShagunMessages] = useState<
     PredefinedShagunMessageOption[]
   >(() => {
-    try {
-      const saved = localStorage.getItem(SHAGUN_MESSAGES_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // fallback
-    }
-    return POLITE_SHAGUN_MESSAGES;
+    const parsed = loadFromStorage<PredefinedShagunMessageOption[] | null>(
+      SHAGUN_MESSAGES_STORAGE_KEY,
+      null
+    );
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : POLITE_SHAGUN_MESSAGES;
   });
 
   const [managedQrCaptions, setManagedQrCaptions] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem(QR_CAPTIONS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // fallback
-    }
-    return QR_CODE_CAPTION_OPTIONS;
+    const parsed = loadFromStorage<string[] | null>(QR_CAPTIONS_STORAGE_KEY, null);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : QR_CODE_CAPTION_OPTIONS;
   });
 
   const [weddingCards, setWeddingCards] = useState<SavedWeddingCard[]>(() => {
     const freshSeeded = buildInitialSeededWeddingCards(enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS));
-    try {
-      const saved = localStorage.getItem(WEDDING_CARDS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((c: SavedWeddingCard) => ({
-            ...c,
-            formatId: c.formatId === 'premium-portrait' ? 'portrait' : c.formatId || 'portrait',
-            layoutMode: c.layoutMode || (c.cardMode === 'multi-page' ? 'multi-page' : 'detailed'),
-            showAuspiciousInvocation: c.showAuspiciousInvocation ?? true,
-          }));
-        }
-      }
-    } catch {
-      // fallback
+    const parsed = loadFromStorage<SavedWeddingCard[] | null>(WEDDING_CARDS_STORAGE_KEY, null);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((c) => ({
+        ...c,
+        formatId: c.formatId === 'premium-portrait' ? 'portrait' : c.formatId || 'portrait',
+        layoutMode: c.layoutMode || (c.cardMode === 'multi-page' ? 'multi-page' : 'detailed'),
+        showAuspiciousInvocation: c.showAuspiciousInvocation ?? true,
+      }));
     }
     return freshSeeded;
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem(CARD_TEMPLATES_STORAGE_KEY, JSON.stringify(cardTemplates));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(CARD_TEMPLATES_STORAGE_KEY, cardTemplates);
   }, [cardTemplates]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(SHAGUN_MESSAGES_STORAGE_KEY, JSON.stringify(managedShagunMessages));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(SHAGUN_MESSAGES_STORAGE_KEY, managedShagunMessages);
   }, [managedShagunMessages]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(QR_CAPTIONS_STORAGE_KEY, JSON.stringify(managedQrCaptions));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(QR_CAPTIONS_STORAGE_KEY, managedQrCaptions);
   }, [managedQrCaptions]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(WEDDING_CARDS_STORAGE_KEY, JSON.stringify(weddingCards));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(WEDDING_CARDS_STORAGE_KEY, weddingCards);
   }, [weddingCards]);
 
   // V2.0 Membership & Package State
@@ -968,72 +943,62 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [promotions, setPromotions] = useState<PromotionalDiscountSpec[]>(() =>
     loadFromStorage(PROMOTIONS_STORAGE_KEY, DEFAULT_PROMOTIONS)
   );
-  const [upgradePolicy, setUpgradePolicy] = useState<MembershipUpgradePolicyConfig>(() =>
-    loadFromStorage(UPGRADE_POLICY_STORAGE_KEY, DEFAULT_UPGRADE_POLICY)
-  );
+  const [upgradePolicy, setUpgradePolicy] = useState<MembershipUpgradePolicyConfig>(() => ({
+    ...DEFAULT_UPGRADE_POLICY,
+    ...loadFromStorage<Partial<MembershipUpgradePolicyConfig>>(UPGRADE_POLICY_STORAGE_KEY, {}),
+  }));
+  const [consumedLedgerByOwner, setConsumedLedgerByOwner] = useState<
+    Record<string, HostConsumedLedger>
+  >(() => loadFromStorage(CONSUMED_LEDGER_STORAGE_KEY, {}));
+  const [customGuestGroupsByOwner, setCustomGuestGroupsByOwner] = useState<
+    Record<string, GuestGroupSpec[]>
+  >(() => loadFromStorage(GUEST_GROUPS_STORAGE_KEY, {}));
   const [secureQrStateByWedding, setSecureQrStateByWedding] = useState<
     Record<string, SecureQrConfigState>
+  >({});
+  const [secureQrFetchStatusByWedding, setSecureQrFetchStatusByWedding] = useState<
+    Record<string, 'idle' | 'loading' | 'verified' | 'error'>
   >({});
   const [emailQuotaMetrics, setEmailQuotaMetrics] = useState<EmailQuotaMetrics | null>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(MEMBERSHIP_PLANS_STORAGE_KEY, JSON.stringify(membershipPlans));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(MEMBERSHIP_PLANS_STORAGE_KEY, membershipPlans);
   }, [membershipPlans]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        MEMBERSHIP_VERSIONS_STORAGE_KEY,
-        JSON.stringify(membershipPlanVersions)
-      );
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(
+      MEMBERSHIP_VERSIONS_STORAGE_KEY,
+      membershipPlanVersions
+    );
   }, [membershipPlanVersions]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(USER_MEMBERSHIPS_STORAGE_KEY, JSON.stringify(userMemberships));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(USER_MEMBERSHIPS_STORAGE_KEY, userMemberships);
   }, [userMemberships]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(ADDON_PACKAGES_STORAGE_KEY, JSON.stringify(addOnPackages));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(ADDON_PACKAGES_STORAGE_KEY, addOnPackages);
   }, [addOnPackages]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(MEMBERSHIP_ORDERS_STORAGE_KEY, JSON.stringify(membershipOrders));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(MEMBERSHIP_ORDERS_STORAGE_KEY, membershipOrders);
   }, [membershipOrders]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(PROMOTIONS_STORAGE_KEY, JSON.stringify(promotions));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(PROMOTIONS_STORAGE_KEY, promotions);
   }, [promotions]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(UPGRADE_POLICY_STORAGE_KEY, JSON.stringify(upgradePolicy));
-    } catch {
-      // ignore
-    }
+    defaultCelebrationRepository.saveLocal(UPGRADE_POLICY_STORAGE_KEY, upgradePolicy);
   }, [upgradePolicy]);
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(CONSUMED_LEDGER_STORAGE_KEY, consumedLedgerByOwner);
+  }, [consumedLedgerByOwner]);
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(GUEST_GROUPS_STORAGE_KEY, customGuestGroupsByOwner);
+  }, [customGuestGroupsByOwner]);
 
   const recordAuditLog = (
     actorEmail: string,
@@ -1060,23 +1025,17 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }),
     };
     setAuditLogs((prev) => [entry, ...prev]);
-
-    // Mirror to Firestore auditLogs collection if signed in as verified Firebase Admin
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      setDoc(doc(db, 'auditLogs', entry.id), {
+    void defaultCelebrationRepository.syncAuditLog(
+      {
         id: entry.id,
         actorEmail: entry.actorEmail,
         actorRole: entry.actorRole,
         action: entry.action,
         targetId: entry.targetId,
-        details: entry.details.slice(0, 580),
-        createdAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {
-          // non-admin or demo session
-        });
-    }
+        details: entry.details,
+      },
+      { onWrite: recordSparkWrite }
+    );
   };
 
   // Build atomic slug registry map: normalizedSlug -> weddingId
@@ -1094,42 +1053,73 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const activeDraft: DemoWeddingData = drafts[activeWedding.id || ''] || activeWedding;
 
   const getUserMembershipForWedding = (weddingId: string): UserMembershipSnapshot => {
-    const existing = userMemberships[weddingId];
-    if (existing) {
-      const targetWedding = weddings.find((w) => w.id === weddingId);
-      const actualGuestsCount = targetWedding?.managedGuests?.length ?? existing.guestsUsedCount;
-      const actualEventsCount = Math.max(
-        1,
-        targetWedding?.events?.length ?? existing.activeCelebrationsCount
-      );
-      return {
-        ...existing,
-        planSlug: existing.planSlug || existing.planId,
-        baseAllowedGuests: existing.baseAllowedGuests ?? existing.baseGuestLimit,
-        addOnGuests: existing.addOnGuests ?? existing.addOnGuestsAllowance,
-        totalAllowedGuests: existing.totalAllowedGuests ?? existing.totalGuestAllowance,
-        baseAllowedEvents: existing.baseAllowedEvents ?? existing.baseEventLimit,
-        addOnEvents: existing.addOnEvents ?? existing.addOnEventsAllowance,
-        totalAllowedEvents: existing.totalAllowedEvents ?? existing.totalEventAllowance,
-        featureEntitlements:
-          existing.featureEntitlements ||
-          DEFAULT_MEMBERSHIP_PLANS.find((p) => p.id === existing.planId)?.includedFeatureKeys ||
-          [],
-        guestsUsedCount: actualGuestsCount,
-        activeCelebrationsCount: actualEventsCount,
-      };
-    }
     const targetWedding = weddings.find((w) => w.id === weddingId);
-    return createInitialFreeShubhMembership(
-      weddingId,
-      targetWedding?.ownerUserId || `user_${weddingId}`,
-      targetWedding?.ownerEmail || 'host@shagunshri.in'
-    );
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const { membership, summary } = computeHostAccountUsageSummary({
+      ownerUserId,
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
+    });
+    return {
+      ...membership,
+      guestsUsedCount: summary.guestsUsed,
+      lifetimeCelebrationsCreatedCount: Math.max(
+        summary.celebrationsUsed,
+        membership.lifetimeCelebrationsCreatedCount
+      ),
+      activeCelebrationsCount: summary.celebrationsUsed,
+      featureEntitlements:
+        membership.featureEntitlements ||
+        DEFAULT_MEMBERSHIP_PLANS.find((p) => p.id === membership.planId)?.includedFeatureKeys ||
+        [],
+    };
+  };
+
+  const getAccountUsageSummaryForWedding = (weddingId: string): AccountUsageSummary => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    return computeHostAccountUsageSummary({
+      ownerUserId,
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
+    }).summary;
   };
 
   const activeMembership = getUserMembershipForWedding(
     activeWedding.id || 'wedding_aarav_ananya'
   );
+
+  const activeOwnerUserId = resolveOwnerUserIdForWedding(activeWedding);
+  const { summary: activeAccountUsageSummary, hostWeddings: activeHostCelebrations } =
+    computeHostAccountUsageSummary({
+      ownerUserId: activeOwnerUserId,
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
+    });
+
+  const syncAccountSummaryForOwner = (
+    ownerUserId: string,
+    nextWeddings: DemoWeddingData[],
+    nextMemberships: Record<string, UserMembershipSnapshot> = userMemberships,
+    nextLedger: Record<string, HostConsumedLedger> = consumedLedgerByOwner
+  ) => {
+    const { summary } = computeHostAccountUsageSummary({
+      ownerUserId,
+      weddings: nextWeddings,
+      userMemberships: nextMemberships,
+      consumedLedgerByOwner: nextLedger,
+      upgradePolicy,
+    });
+    void defaultCelebrationRepository.syncAccountUsageSummary(summary, {
+      onWrite: recordSparkWrite,
+    });
+  };
 
   const activeSecureQrState: SecureQrConfigState | null =
     secureQrStateByWedding[activeWedding.id || 'wedding_aarav_ananya'] || null;
@@ -1139,8 +1129,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...prev,
       [state.weddingId]: state,
     }));
-    // Sync authoritative activeConfig (if locked) to local wedding view model so cards/pages read the locked source
-    if (state.activeConfig) {
+    setSecureQrFetchStatusByWedding((prev) => ({
+      ...prev,
+      [state.weddingId]: 'verified',
+    }));
+    // Sync authoritative activeConfig ONLY when verified and NOT frozen (never leak cached/frozen UPI IDs)
+    if (!state.giftingFrozen && state.activeConfig) {
       setWeddings((prev) =>
         prev.map((w) =>
           w.id === state.weddingId
@@ -1152,18 +1146,69 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : w
         )
       );
+    } else {
+      setWeddings((prev) =>
+        prev.map((w) =>
+          w.id === state.weddingId
+            ? {
+                ...w,
+                recipientUpiId: '',
+                recipientAccountHolder: '',
+              }
+            : w
+        )
+      );
     }
+  };
+
+  const purgeCachedQrOnFailClosed = (targetId: string) => {
+    setSecureQrFetchStatusByWedding((prev) => ({
+      ...prev,
+      [targetId]: 'error',
+    }));
+    setSecureQrStateByWedding((prev) => {
+      const existing = prev[targetId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [targetId]: {
+          ...existing,
+          giftingFrozen: true,
+          activeConfig: null,
+        },
+      };
+    });
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === targetId
+          ? {
+              ...w,
+              recipientUpiId: '',
+              recipientAccountHolder: '',
+            }
+          : w
+      )
+    );
   };
 
   const refreshSecureQrState = async (
     weddingId?: string,
-    actorEmail?: string
+    bearerToken?: string
   ): Promise<SecureQrConfigState | null> => {
     const targetId = weddingId || activeWedding.id || 'wedding_aarav_ananya';
     try {
-      const q = actorEmail ? `?actorEmail=${encodeURIComponent(actorEmail)}` : '';
-      const res = await fetch(`/api/security/state/${encodeURIComponent(targetId)}${q}`);
-      if (!res.ok) return null;
+      const headers: Record<string, string> = {};
+      if (bearerToken) {
+        headers.Authorization = `Bearer ${bearerToken}`;
+      }
+      const res = await fetch(`/api/security/state/${encodeURIComponent(targetId)}`, {
+        cache: 'no-store',
+        headers,
+      });
+      if (!res.ok) {
+        purgeCachedQrOnFailClosed(targetId);
+        return null;
+      }
       const data = await res.json();
       if (data.emailQuota) {
         setEmailQuotaMetrics(data.emailQuota);
@@ -1172,14 +1217,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         applyAuthoritativeSecureQrState(data.state);
         return data.state as SecureQrConfigState;
       }
+      purgeCachedQrOnFailClosed(targetId);
     } catch {
-      // ignore network error
+      purgeCachedQrOnFailClosed(targetId);
     }
     return null;
   };
 
   useEffect(() => {
-    void refreshSecureQrState(activeWedding.id, activeWedding.ownerEmail);
+    void refreshSecureQrState(activeWedding.id);
   }, [activeWedding.id]);
 
   const triggerEmergencyFreezeGifting = async (params: {
@@ -1187,12 +1233,48 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     actorEmail: string;
     actorRole: 'wedding_owner' | 'platform_owner' | 'platform_admin';
     reason?: string;
+    bearerToken?: string;
   }): Promise<{ success: boolean; error?: string; state?: SecureQrConfigState }> => {
     try {
+      let token = params.bearerToken || '';
+      if (!token && auth.currentUser) {
+        token = await auth.currentUser.getIdToken();
+      }
+      if (!token && import.meta.env.DEV) {
+        const persona =
+          params.actorRole === 'platform_owner' || params.actorRole === 'platform_admin'
+            ? 'dev_super_admin'
+            : 'wedding_owner';
+        const sessionRes = await fetch('/api/demo/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            persona,
+            weddingId: params.weddingId,
+          }),
+        });
+        if (sessionRes.ok) {
+          const sessionData = await sessionRes.json();
+          token = String(sessionData.token || '');
+        }
+      }
+      if (!token) {
+        return {
+          success: false,
+          error: 'Verified authentication token is required to activate Emergency Freeze.',
+        };
+      }
+
       const res = await fetch('/api/security/qr/emergency-freeze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          weddingId: params.weddingId,
+          reason: params.reason,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1264,89 +1346,74 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
-  // Sync published wedding & public projection to Firestore when signed in with verified Firebase Auth
+  // Sync published celebration & public projection via repository
   const syncWeddingToFirestoreIfAuthenticated = async (wedding: DemoWeddingData) => {
-    const fbUser = auth.currentUser;
-    if (!fbUser || !fbUser.emailVerified || !wedding.id) return;
-    try {
-      const uid = fbUser.uid;
-      await setDoc(doc(db, 'weddings', wedding.id), {
-        id: wedding.id,
-        ownerUserId: uid,
-        slug: normalizeCoupleSlug(wedding.slug),
-        coupleNames: wedding.coupleNames.slice(0, 140),
-        partnerOne: wedding.partnerOne,
-        partnerTwo: wedding.partnerTwo,
-        weddingDate: wedding.weddingDate,
-        city: wedding.city,
-        venue: wedding.venue,
-        welcomeNote: wedding.welcomeNote,
-        thankYouNote: wedding.thankYouNote || '',
-        storyExcerpt: wedding.storyExcerpt,
-        fullStory: wedding.fullStory || '',
-        heroImageUrl: wedding.heroImage.startsWith('data:image')
-          ? SHAGUNLY_IMAGES.heroWedding
-          : wedding.heroImage,
-        coupleImageUrl: wedding.coupleImage.startsWith('data:image')
-          ? SHAGUNLY_IMAGES.demoCouple
-          : wedding.coupleImage,
-        themeId: wedding.themeId,
-        publicationStatus: wedding.publicationStatus || 'published',
-        visibility: wedding.privacy?.visibility || 'public',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-
-      const cleanSlug = normalizeCoupleSlug(wedding.slug);
-      await setDoc(doc(db, 'publicWeddingPages', cleanSlug), {
-        slug: cleanSlug,
-        weddingId: wedding.id,
-        ownerUserId: uid,
-        coupleNames: wedding.coupleNames.slice(0, 140),
-        partnerOne: wedding.partnerOne,
-        partnerTwo: wedding.partnerTwo,
-        weddingDate: wedding.weddingDate,
-        city: wedding.city,
-        venue: wedding.privacy?.hideVenue ? 'Private Family Venue' : wedding.venue,
-        welcomeNote: wedding.welcomeNote,
-        thankYouNote: wedding.thankYouNote || '',
-        storyExcerpt: wedding.storyExcerpt,
-        heroImageUrl: wedding.heroImage.startsWith('data:image')
-          ? SHAGUNLY_IMAGES.heroWedding
-          : wedding.heroImage,
-        coupleImageUrl: wedding.coupleImage.startsWith('data:image')
-          ? SHAGUNLY_IMAGES.demoCouple
-          : wedding.coupleImage,
-        themeId: wedding.themeId,
-        publicationStatus:
-          wedding.publicationStatus === 'draft' ? 'unpublished' : wedding.publicationStatus || 'published',
-        visibility: wedding.privacy?.visibility || 'public',
-        updatedAt: Date.now(),
-      });
-      recordSparkWrite(2);
-    } catch {
-      // ignore if rules block demo owner mismatch
-    }
+    await defaultCelebrationRepository.syncCelebrationAndPublicPage(wedding, {
+      onWrite: recordSparkWrite,
+    });
   };
 
   const createOrRegisterCoupleTenant = (
     payload: Partial<DemoWeddingData> & { email?: string }
   ): DemoWeddingData => {
-    const p1 = sanitizeUserText(payload.partnerOne || 'Partner One', 80);
-    const p2 = sanitizeUserText(payload.partnerTwo || 'Partner Two', 80);
-    const short1 = p1.split(/\s+/)[0] || 'Partner';
-    const short2 = p2.split(/\s+/)[0] || 'Partner';
-    const coupleNames = payload.coupleNames || `${short1} & ${short2}`;
+    const profile = getCelebrationProfile(payload.celebrationCategory);
+    const p1 = sanitizeUserText(payload.partnerOne || 'Celebration Host', 80);
+    const p2 = profile.hasSecondHonoree
+      ? sanitizeUserText(payload.partnerTwo || '', 80)
+      : sanitizeUserText(payload.partnerTwo || '', 80);
+    const short1 = p1.split(/\s+/)[0] || 'Host';
+    const short2 = p2 ? p2.split(/\s+/)[0] || '' : '';
+    const coupleNames =
+      payload.coupleNames || formatHonoreeDisplayNames(p1, p2, profile.slug);
     const newId = payload.id || `wedding_${Date.now().toString(36)}`;
     const ownerUserId = auth.currentUser?.uid || payload.ownerUserId || `user_${Date.now().toString(36)}`;
 
-    let candidateSlug = normalizeCoupleSlug(payload.slug || `${short1}-${short2}`);
+    let candidateSlug = normalizeCoupleSlug(
+      payload.slug || (short2 ? `${short1}-${short2}` : `${short1}-${profile.slug.replace(/_/g, '-')}`)
+    );
     const check = checkSlugAvailability(candidateSlug, newId, p1, p2, payload.weddingDate || '2027');
     if (!check.isAvailable) {
       candidateSlug = check.suggestions[0] || `${candidateSlug}-${Date.now().toString(36).slice(-3)}`;
     }
 
-    const themeSpec = resolveWeddingTheme(payload.themeId || 'royal-heritage');
+    const themeSpec = resolveWeddingTheme(payload.themeId || profile.recommendedThemeId || 'royal-heritage');
+    const resolvedDate = payload.weddingDate || '18 December 2027';
+    const resolvedVenue = payload.venue || 'The Heritage Palace Courtyard';
+
+    const starterEvents =
+      payload.events && payload.events.length > 0
+        ? payload.events
+        : profile.starterEvents.map((ev, idx) => ({
+            id: `evt_${Date.now()}_${idx + 1}`,
+            title: ev.title,
+            date: resolvedDate,
+            time: ev.time,
+            venue: resolvedVenue,
+            dressCode: ev.dressCode,
+            description: ev.description,
+          }));
+
+    const starterWishlist =
+      payload.wishlist && payload.wishlist.length > 0
+        ? payload.wishlist
+        : buildStarterWishlistFromProfile(profile);
+
+    const desiredStatus: PublicationStatusType = payload.publicationStatus || 'published';
+    const hostHasExistingMembership =
+      weddings.some((w) => resolveOwnerUserIdForWedding(w) === ownerUserId) ||
+      Boolean(userMemberships[newId]);
+
+    const quotaCheck = validateNewCelebrationDraftOrPublish({
+      ownerUserId,
+      targetStatus: desiredStatus === 'draft' ? 'draft' : 'published',
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
+    });
+
+    const resolvedPublicationStatus: PublicationStatusType =
+      desiredStatus === 'published' && !quotaCheck.allowed ? 'draft' : desiredStatus;
 
     const newWedding: DemoWeddingData = {
       id: newId,
@@ -1354,37 +1421,33 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ownerEmail:
         payload.email ||
         payload.ownerEmail ||
-        `${short1.toLowerCase()}.${short2.toLowerCase()}@demo.shagunly.in`,
+        `${short1.toLowerCase()}${short2 ? `.${short2.toLowerCase()}` : ''}@demo.shagunly.in`,
       accountStatus: 'active',
       createdAtIso: new Date().toISOString(),
       slug: candidateSlug,
       coupleNames,
       partnerOne: p1,
       partnerTwo: p2,
-      hashtag: payload.hashtag || `#${short1}Weds${short2}`,
-      weddingDate: payload.weddingDate || '18 December 2027',
+      hashtag:
+        payload.hashtag ||
+        `#${short1}${short2 ? `${profile.defaultHashtagPrefix}${short2}` : profile.defaultHashtagPrefix}`,
+      weddingDate: resolvedDate,
       weddingDateIso: payload.weddingDateIso || '2027-12-18',
       city: payload.city || 'Udaipur, Rajasthan',
-      venue: payload.venue || 'The Heritage Palace Courtyard',
-      welcomeNote:
-        payload.welcomeNote ||
-        'Your love and blessings are the greatest gift as we begin our married life together. Thank you for celebrating our dreams with us.',
-      thankYouNote:
-        payload.thankYouNote ||
-        'Thank you from the bottom of our hearts for celebrating our wedding and blessing our new beginning.',
-      storyExcerpt:
-        payload.storyExcerpt ||
-        'Two souls, one shared journey—celebrating love, family, and a lifetime of new adventures together.',
-      fullStory:
-        payload.fullStory ||
-        payload.storyExcerpt ||
-        'From our very first conversation to planning our wedding celebration surrounded by our dearest family and friends, every step of our journey has been filled with gratitude.',
+      venue: resolvedVenue,
+      welcomeNote: payload.welcomeNote || profile.defaultWelcomeNote,
+      thankYouNote: payload.thankYouNote || profile.defaultThankYouNote,
+      storyExcerpt: payload.storyExcerpt || profile.defaultStoryExcerpt,
+      fullStory: payload.fullStory || payload.storyExcerpt || profile.defaultFullStory,
       heroImage: payload.heroImage || SHAGUNLY_IMAGES.heroWedding,
       coupleImage: payload.coupleImage || SHAGUNLY_IMAGES.demoCouple,
       partnerOneImage: payload.partnerOneImage || SHAGUNLY_IMAGES.demoCouple,
       partnerTwoImage: payload.partnerTwoImage || SHAGUNLY_IMAGES.heroWedding,
       themeId: themeSpec.id,
-      publicationStatus: payload.publicationStatus || 'published',
+      publicationStatus: resolvedPublicationStatus,
+      hasConsumedCelebrationAllowance: resolvedPublicationStatus === 'published',
+      firstPublishedAtIso:
+        resolvedPublicationStatus === 'published' ? new Date().toISOString() : undefined,
       visitsCount: 1,
       onboardingCompleted: payload.onboardingCompleted ?? true,
       onboardingStep: payload.onboardingStep ?? 10,
@@ -1418,98 +1481,87 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
       verification: payload.verification || {
         status: 'not_started',
-        providerName: 'Cashfree Easy Split (Prepared Workflow)',
-        lastUpdatedDisplay: 'Not started · Step 3 Prepared Architecture',
+        providerName: 'ShagunShri Direct UPI · Secure QR Lock',
+        lastUpdatedDisplay: 'Not started · Secure QR Lock setup pending',
         statusMessage:
-          'Beneficiary onboarding is managed via approved payment partner flow. No Aadhaar, PAN, or bank details are collected directly.',
+          'Configure and lock your verified Direct UPI destination inside Secure QR Lock after onboarding.',
       },
       milestones: payload.milestones || [
         {
           id: `ms_${Date.now()}_1`,
-          year: 'Our First Meeting',
-          title: 'Where Our Story Began',
-          description: 'The moment a simple hello turned into a lifelong bond.',
+          year: 'Milestone Highlight',
+          title: profile.milestonesHeading,
+          description: profile.defaultStoryExcerpt,
         },
       ],
-      events: payload.events || [
-        {
-          id: `evt_${Date.now()}_1`,
-          title: 'Wedding Ceremony & Reception',
-          date: payload.weddingDate || '18 December 2027',
-          time: '5:00 PM Onwards',
-          venue: payload.venue || 'The Heritage Palace Courtyard',
-          dressCode: 'Traditional Indian Festive',
-          description: 'Join us for sacred vows followed by dinner and music.',
-        },
-      ],
-      wishlist:
-        payload.wishlist && payload.wishlist.length > 0
-          ? payload.wishlist
-          : [
-              {
-                id: `goal_${Date.now()}_1`,
-                title: 'Our Dream Honeymoon Getaway',
-                category: 'Dream honeymoon',
-                description:
-                  'Contribute towards unforgettable memories on our very first trip as a married couple.',
-                coupleNote: 'Thank you for making our honeymoon adventure extra special!',
-                targetAmount: 150000,
-                raisedAmount: 0,
-                contributorsCount: 0,
-                image: SHAGUNLY_IMAGES.goalHoneymoon,
-                suggestedAmounts: [501, 1001, 2101, 5001],
-                isActive: true,
-                orderIndex: 0,
-              },
-              {
-                id: `goal_${Date.now()}_2`,
-                title: 'Our First Home Sanctuary Fund',
-                category: 'First home',
-                description:
-                  'Helping us set up our new home with warm furniture and timeless keepsakes.',
-                coupleNote: 'We cannot wait to host you in our new living room!',
-                targetAmount: 250000,
-                raisedAmount: 0,
-                contributorsCount: 0,
-                image: SHAGUNLY_IMAGES.goalHome,
-                suggestedAmounts: [501, 1001, 2101, 5001],
-                isActive: true,
-                orderIndex: 1,
-              },
-            ],
+      events: starterEvents,
+      wishlist: starterWishlist,
       gallery: payload.gallery || [
         {
           id: `gal_${Date.now()}_1`,
           url: payload.coupleImage || SHAGUNLY_IMAGES.demoCouple,
-          caption: `${coupleNames} — Save the Date`,
-          eventTag: 'Pre-Wedding',
+          caption: `${coupleNames} — ${profile.shortTag}`,
+          eventTag: profile.title,
           orderIndex: 0,
         },
       ],
       guestbook: payload.guestbook || [],
       contributions: payload.contributions || [],
       recentBlessings: payload.recentBlessings || [],
-      celebrationCategory: payload.celebrationCategory || 'Wedding',
-      recipientUpiId:
-        payload.recipientUpiId || `${candidateSlug.replace(/-/g, '.')}@okicici`,
-      recipientAccountHolder: payload.recipientAccountHolder || coupleNames,
-      managedGuests: payload.managedGuests || [],
+      celebrationCategory: payload.celebrationCategory || profile.title,
+      honoreeRoleLabel: payload.honoreeRoleLabel || profile.honoreeHeading,
+      recipientUpiId: '',
+      recipientAccountHolder: '',
+      managedGuests: (payload.managedGuests || []).map((g) => normalizeGuestRecord(g, ownerUserId)),
     };
 
-    const initialFreeMembership = createInitialFreeShubhMembership(
-      newId,
-      ownerUserId,
-      newWedding.ownerEmail || 'host@shagunshri.in'
-    );
+    const nextWeddings = [...weddings, newWedding];
+    let nextMemberships = userMemberships;
+    if (!hostHasExistingMembership) {
+      const initialFreeMembership = createInitialFreeShubhMembership(
+        newId,
+        ownerUserId,
+        newWedding.ownerEmail || 'host@shagunshri.in',
+        coupleNames
+      );
+      nextMemberships = {
+        ...userMemberships,
+        [newId]: initialFreeMembership,
+      };
+      setUserMemberships(nextMemberships);
+    }
 
-    setUserMemberships((prev) => ({
-      ...prev,
-      [newId]: initialFreeMembership,
-    }));
-    setWeddings((prev) => [...prev, newWedding]);
+    setWeddings(nextWeddings);
     setActiveWeddingId(newId);
     void syncWeddingToFirestoreIfAuthenticated(newWedding);
+    syncAccountSummaryForOwner(ownerUserId, nextWeddings, nextMemberships);
     return newWedding;
+  };
+
+  const createIndependentCelebration = (
+    payload: Partial<DemoWeddingData> & { email?: string; targetStatus?: 'draft' | 'published' }
+  ): { success: boolean; error?: string; celebration?: DemoWeddingData } => {
+    const ownerUserId =
+      payload.ownerUserId || resolveOwnerUserIdForWedding(activeWedding);
+    const targetStatus = payload.targetStatus || 'draft';
+    const check = validateNewCelebrationDraftOrPublish({
+      ownerUserId,
+      targetStatus,
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
+    });
+    if (!check.allowed) {
+      return { success: false, error: check.error };
+    }
+    const created = createOrRegisterCoupleTenant({
+      ...payload,
+      ownerUserId,
+      ownerEmail: payload.ownerEmail || activeWedding.ownerEmail,
+      publicationStatus: targetStatus,
+    });
+    return { success: true, celebration: created };
   };
 
   const saveDraftChanges = (weddingId: string, changes: Partial<DemoWeddingData>) => {
@@ -1630,19 +1682,42 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
+    const alreadyConsumedCelebrationQuota = hasCelebrationConsumedAllowance(base);
+    if (!alreadyConsumedCelebrationQuota) {
+      const ownerId = resolveOwnerUserIdForWedding(base);
+      const { summary } = computeHostAccountUsageSummary({
+        ownerUserId: ownerId,
+        weddings,
+        userMemberships,
+        consumedLedgerByOwner,
+        upgradePolicy,
+      });
+      if (summary.celebrationsUsed >= summary.totalCelebrationAllowance) {
+        return {
+          success: false,
+          error: `You have reached your ${hostMembership.planName} celebration limit (${summary.celebrationsUsed}/${summary.totalCelebrationAllowance} published celebrations used). Add a Celebration Pack or upgrade your membership to publish this celebration.`,
+        };
+      }
+    }
+
     const nowDisplay = new Date().toLocaleTimeString('en-IN', {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const nowIso = new Date().toISOString();
     const finalWedding: DemoWeddingData = {
       ...merged,
       slug: slugCheck.normalizedSlug,
       publicationStatus: 'published',
+      hasConsumedCelebrationAllowance: true,
+      firstPublishedAtIso: merged.firstPublishedAtIso || nowIso,
+      archivedAtIso: undefined,
       hasUnpublishedDraft: false,
       lastPublishedAt: `Published at ${nowDisplay}`,
     };
 
-    setWeddings((prev) => prev.map((w) => (w.id === weddingId ? finalWedding : w)));
+    const nextWeddings = weddings.map((w) => (w.id === weddingId ? finalWedding : w));
+    setWeddings(nextWeddings);
     setDrafts((prev) => {
       const next = { ...prev };
       delete next[weddingId];
@@ -1650,7 +1725,115 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     void syncWeddingToFirestoreIfAuthenticated(finalWedding);
+    syncAccountSummaryForOwner(resolveOwnerUserIdForWedding(finalWedding), nextWeddings);
     return { success: true, wedding: finalWedding };
+  };
+
+  const archiveCelebration = (weddingId: string): { success: boolean; error?: string } => {
+    const target = weddings.find((w) => w.id === weddingId);
+    if (!target) return { success: false, error: 'Celebration not found.' };
+    const nowIso = new Date().toISOString();
+    const nextWeddings = weddings.map((w) =>
+      w.id === weddingId
+        ? {
+            ...w,
+            publicationStatus: 'unpublished' as const,
+            archivedAtIso: nowIso,
+            // Archiving NEVER restores consumed celebration allowance
+            hasConsumedCelebrationAllowance: hasCelebrationConsumedAllowance(w),
+          }
+        : w
+    );
+    setWeddings(nextWeddings);
+    const updated = nextWeddings.find((w) => w.id === weddingId);
+    if (updated) {
+      void syncWeddingToFirestoreIfAuthenticated(updated);
+      syncAccountSummaryForOwner(resolveOwnerUserIdForWedding(updated), nextWeddings);
+    }
+    return { success: true };
+  };
+
+  const deleteCelebration = (weddingId: string): { success: boolean; error?: string } => {
+    const target = weddings.find((w) => w.id === weddingId);
+    if (!target) return { success: false, error: 'Celebration not found.' };
+    const hostCelebrations = weddings.filter(
+      (w) => resolveOwnerUserIdForWedding(w) === resolveOwnerUserIdForWedding(target)
+    );
+    if (hostCelebrations.length <= 1) {
+      return {
+        success: false,
+        error: 'Your primary celebration cannot be deleted. You can edit or archive it instead.',
+      };
+    }
+
+    const ownerUserId = resolveOwnerUserIdForWedding(target);
+    const consumedCeleb = hasCelebrationConsumedAllowance(target) ? 1 : 0;
+    const lockedGuestAttendees = (target.managedGuests || []).reduce((sum, g) => {
+      const norm = normalizeGuestRecord(g, ownerUserId);
+      return sum + (norm.consumedQuotaLocked ? getGuestInvitedAttendees(norm) : 0);
+    }, 0);
+
+    let nextLedger = consumedLedgerByOwner;
+    if (consumedCeleb > 0 || lockedGuestAttendees > 0) {
+      const prevOwnerLedger = consumedLedgerByOwner[ownerUserId] || {
+        consumedDeletedInvitedAttendees: 0,
+        consumedArchivedOrDeletedCelebrations: 0,
+      };
+      nextLedger = {
+        ...consumedLedgerByOwner,
+        [ownerUserId]: {
+          consumedDeletedInvitedAttendees:
+            prevOwnerLedger.consumedDeletedInvitedAttendees + lockedGuestAttendees,
+          consumedArchivedOrDeletedCelebrations:
+            prevOwnerLedger.consumedArchivedOrDeletedCelebrations + consumedCeleb,
+        },
+      };
+      setConsumedLedgerByOwner(nextLedger);
+    }
+
+    const nextWeddings = weddings.filter((w) => w.id !== weddingId);
+    setWeddings(nextWeddings);
+    if (activeWeddingId === weddingId && nextWeddings[0]?.id) {
+      setActiveWeddingId(nextWeddings[0].id);
+    }
+    syncAccountSummaryForOwner(ownerUserId, nextWeddings, userMemberships, nextLedger);
+    return { success: true };
+  };
+
+  const addCelebrationCeremony = (
+    weddingId: string,
+    ceremony: Omit<WeddingEventItem, 'id'>
+  ): { success: boolean; error?: string } => {
+    const target = weddings.find((w) => w.id === weddingId);
+    if (!target) return { success: false, error: 'Celebration not found.' };
+    const check = validateScheduleEntryAdd({ wedding: target, upgradePolicy });
+    if (!check.allowed) {
+      return { success: false, error: check.error };
+    }
+    const newCeremony: WeddingEventItem = {
+      id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      title: sanitizeUserText(ceremony.title, 80) || 'Celebration Ceremony',
+      date: sanitizeUserText(ceremony.date, 60),
+      time: sanitizeUserText(ceremony.time, 40),
+      venue: sanitizeUserText(ceremony.venue, 140),
+      dressCode: sanitizeUserText(ceremony.dressCode, 80),
+      description: sanitizeUserText(ceremony.description, 320),
+    };
+    const nextWeddings = weddings.map((w) =>
+      w.id === weddingId ? { ...w, events: [...(w.events || []), newCeremony] } : w
+    );
+    setWeddings(nextWeddings);
+    return { success: true };
+  };
+
+  const removeCelebrationCeremony = (weddingId: string, eventId: string) => {
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === weddingId
+          ? { ...w, events: (w.events || []).filter((e) => e.id !== eventId) }
+          : w
+      )
+    );
   };
 
   const setPublicationStatus = (
@@ -1870,28 +2053,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       })
     );
 
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      setDoc(doc(db, 'wishlistGoals', newGoal.id), {
-        id: newGoal.id,
-        weddingId,
-        ownerUserId: auth.currentUser.uid,
-        title: newGoal.title,
-        category: newGoal.category,
-        description: newGoal.description,
-        coupleNote: newGoal.coupleNote,
-        imageUrl: newGoal.image.startsWith('data:image')
-          ? SHAGUNLY_IMAGES.goalHoneymoon
-          : newGoal.image,
-        targetAmountPaise: newGoal.targetAmount * 100,
-        verifiedRaisedPaise: 0,
-        contributorsCount: 0,
-        isActive: Boolean(newGoal.isActive),
-        orderIndex: 0,
-        updatedAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {});
-    }
+    void defaultCelebrationRepository.syncWishlistGoalCreate(weddingId, newGoal, {
+      onWrite: recordSparkWrite,
+    });
 
     return newGoal;
   };
@@ -1949,9 +2113,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       })
     );
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      deleteDoc(doc(db, 'wishlistGoals', goalId)).catch(() => {});
-    }
+    void defaultCelebrationRepository.syncWishlistGoalDelete(goalId);
   };
 
   const reorderWishlistGoals = (
@@ -2252,32 +2414,25 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }`
     );
 
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      setDoc(doc(db, 'commissionSettings', 'global_commission_config'), {
-        id: 'global_commission_config',
+    void defaultCelebrationRepository.syncCommissionSettings(
+      {
         commissionPercent: safePercent,
         commissionBps: safeBps,
         feeEnabled: params.feeEnabled,
-        effectiveAt: Date.now(),
+        effectiveAtIso: revision.effectiveDateIso,
         updatedByAdmin: params.adminEmail,
-        updatedAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {});
-
-      setDoc(doc(db, 'commissionHistory', revision.id), {
+      },
+      {
         id: revision.id,
         previousPercent: prevPercent,
         newPercent: safePercent,
         feeEnabled: params.feeEnabled,
-        effectiveDate: revision.effectiveDateIso,
+        effectiveDateIso: revision.effectiveDateIso,
         reason: revision.reason,
         adminEmail: params.adminEmail,
-        createdAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {});
-    }
+      },
+      { onWrite: recordSparkWrite }
+    );
   };
 
   const suspendCoupleAccount = (weddingId: string, reason: string, adminEmail: string) => {
@@ -2569,93 +2724,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     (c) => c.weddingId === activeWedding.id || c.weddingSlug === activeWedding.slug
   );
 
-  // Sync Wedding Card metadata to Firestore without storing Base64 or rendered images
+  // Sync Celebration Card metadata via repository without storing Base64 blobs
   const syncWeddingCardToFirestoreIfAuthenticated = async (card: SavedWeddingCard) => {
-    const fbUser = auth.currentUser;
-    if (!fbUser || !fbUser.emailVerified || !card.id) return;
-    try {
-      const uid = fbUser.uid;
-      const safePhotoUrl = card.couplePhotoUrl.startsWith('data:image')
-        ? SHAGUNLY_IMAGES.demoCouple
-        : card.couplePhotoUrl.slice(0, 480);
-
-      const firestoreFormatMap: Record<string, string> = {
-        portrait: 'portrait_1080_1920',
-        'portrait-4-5': 'portrait_1080_1920',
-        square: 'square_1080_1080',
-        'premium-portrait': 'premium_portrait_1200_1800',
-        landscape: 'landscape_1920_1080',
-        'printable-a5': 'printable_a5',
-        'printable-a4': 'printable_a4',
-        'multi-page': 'multipage_digital',
-      };
-      const mappedFormatId = firestoreFormatMap[card.formatId] || 'portrait_1080_1920';
-      const mappedCardMode =
-        card.cardMode === 'multi-page' || card.layoutMode === 'multi-page'
-          ? 'multipage'
-          : 'single';
-
-      await setDoc(doc(db, 'weddingCards', card.id), {
-        id: card.id,
-        cardSlug: normalizeCoupleSlug(card.cardSlug),
-        weddingId: card.weddingId,
-        ownerUserId: uid,
-        weddingSlug: normalizeCoupleSlug(card.weddingSlug),
-        cardTitle: sanitizeUserText(card.cardTitle, 120),
-        templateId: card.templateId.slice(0, 64),
-        templateVersion: card.templateVersion || 1,
-        formatId: mappedFormatId,
-        cardMode: mappedCardMode,
-        status: card.status,
-        coupleNamesDisplay: sanitizeUserText(card.coupleNamesDisplay, 140),
-        weddingDate: sanitizeUserText(card.weddingDate, 60),
-        weddingVenue: sanitizeUserText(card.weddingVenue, 160),
-        couplePhotoUrl: safePhotoUrl,
-        shagunSectionEnabled: Boolean(card.shagunSectionEnabled),
-        shagunRequestMessage: sanitizeUserText(card.shagunRequestMessage, 500),
-        personalisedWebsiteUrl: card.personalisedWebsiteUrl.slice(0, 300),
-        showQrCode: Boolean(card.showQrCode),
-        showWebsiteUrl: Boolean(card.showWebsiteUrl),
-        qrCodeCaption: sanitizeUserText(card.qrCodeCaption, 120),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-
-      if (card.status === 'published' && activeWedding.privacy?.visibility !== 'private') {
-        const cleanCardSlug = normalizeCoupleSlug(card.cardSlug);
-        await setDoc(doc(db, 'publicWeddingCards', cleanCardSlug), {
-          cardSlug: cleanCardSlug,
-          cardId: card.id,
-          weddingId: card.weddingId,
-          ownerUserId: uid,
-          weddingSlug: normalizeCoupleSlug(card.weddingSlug),
-          cardTitle: sanitizeUserText(card.cardTitle, 120),
-          templateId: card.templateId.slice(0, 64),
-          formatId: mappedFormatId,
-          cardMode: mappedCardMode,
-          status: 'published',
-          websiteVisibility: activeWedding.privacy?.visibility || 'public',
-          coupleNamesDisplay: sanitizeUserText(card.coupleNamesDisplay, 140),
-          weddingDate: sanitizeUserText(card.weddingDate, 60),
-          weddingVenue: activeWedding.privacy?.hideVenue
-            ? ''
-            : sanitizeUserText(card.weddingVenue, 160),
-          couplePhotoUrl: safePhotoUrl,
-          shagunSectionEnabled: Boolean(card.shagunSectionEnabled),
-          shagunRequestMessage: sanitizeUserText(card.shagunRequestMessage, 500),
-          personalisedWebsiteUrl: card.personalisedWebsiteUrl.slice(0, 300),
-          showQrCode: Boolean(card.showQrCode),
-          showWebsiteUrl: Boolean(card.showWebsiteUrl),
-          qrCodeCaption: sanitizeUserText(card.qrCodeCaption, 120),
-          updatedAt: Date.now(),
-        });
-        recordSparkWrite(2);
-      } else {
-        recordSparkWrite(1);
-      }
-    } catch {
-      // Demo tenant fallback
-    }
+    await defaultCelebrationRepository.syncWeddingCardAndPublicCard(
+      card,
+      activeWedding.privacy?.visibility,
+      activeWedding.privacy?.hideVenue,
+      { onWrite: recordSparkWrite }
+    );
   };
 
   const saveWeddingCard = (card: SavedWeddingCard, isDraft = false): SavedWeddingCard => {
@@ -2755,10 +2831,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     setWeddingCards((prev) => prev.filter((c) => c.id !== cardId));
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      deleteDoc(doc(db, 'weddingCards', cardId)).catch(() => {});
-      deleteDoc(doc(db, 'publicWeddingCards', normalizeCoupleSlug(target.cardSlug))).catch(() => {});
-    }
+    void defaultCelebrationRepository.syncWeddingCardDelete(cardId, target.cardSlug);
   };
 
   const recordCardDownload = (cardId: string) => {
@@ -2791,22 +2864,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const createCardTemplate = (template: WeddingCardTemplateSpec, adminEmail: string) => {
     setCardTemplates((prev) => [...prev, { ...template, orderIndex: prev.length + 1 }]);
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      setDoc(doc(db, 'weddingCardTemplates', template.id), {
-        id: template.id,
-        name: template.name.slice(0, 100),
-        category: template.category,
-        tier: template.tier,
-        isEnabled: template.isEnabled,
-        orderIndex: template.orderIndex,
-        backgroundColor: template.backgroundColor,
-        primaryTextColor: template.primaryTextColor,
-        accentGoldColor: template.accentGoldColor,
-        updatedAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {});
-    }
+    void defaultCelebrationRepository.syncCardTemplate(template, {
+      onWrite: recordSparkWrite,
+    });
     recordAuditLog(
       adminEmail,
       'platform_admin',
@@ -2900,6 +2960,19 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   } => {
     const targetWeddingId = params.weddingId || activeWedding.id || 'wedding_aarav_ananya';
     const targetWedding = weddings.find((w) => w.id === targetWeddingId) || activeWedding;
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+
+    // Block simulated paid membership/add-on checkout on genuine verified production Firebase accounts
+    const isGenuineVerifiedProductionAccount =
+      Boolean(auth.currentUser && auth.currentUser.emailVerified) && !import.meta.env.DEV;
+    if (isGenuineVerifiedProductionAccount && params.planId !== 'shubh') {
+      return {
+        success: false,
+        error:
+          'Simulated membership & add-on purchases are strictly restricted to development/demo mode and disabled for verified production accounts until payment gateway integration is authorised.',
+      };
+    }
+
     const currentMembership = getUserMembershipForWedding(targetWeddingId);
 
     const hasAddOns = Object.values(params.selectedAddOnQuantities).some((q) => q > 0);
@@ -2950,13 +3023,36 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       (a) => a.entitlementGranted === 'custom_domain_integration'
     );
 
+    const preservedAddOnGuests = upgradePolicy.preserveExistingAddOnsOnUpgrade
+      ? currentMembership.addOnGuestsAllowance || 0
+      : 0;
+    const preservedAddOnEvents = upgradePolicy.preserveExistingAddOnsOnUpgrade
+      ? currentMembership.addOnEventsAllowance || 0
+      : 0;
+    const preservedAddOnValidity = upgradePolicy.preserveExistingAddOnsOnUpgrade
+      ? currentMembership.addOnValidityDays || 0
+      : 0;
+
+    const totalAddOnGuests = preservedAddOnGuests + summary.addedGuests;
+    const totalAddOnEvents = preservedAddOnEvents + summary.addedEvents;
+    const totalAddOnValidity = preservedAddOnValidity + summary.addedValidityDays;
+
+    const usageCalc = computeHostAccountUsageSummary({
+      ownerUserId,
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
+    }).summary;
+
     const newMembership: UserMembershipSnapshot = {
-      id: `um_${targetWeddingId}`,
-      weddingId: targetWeddingId,
-      ownerUserId: targetWedding.ownerUserId || `user_${targetWeddingId}`,
+      id: currentMembership.id || `um_${targetWeddingId}`,
+      weddingId: currentMembership.weddingId || targetWeddingId,
+      ownerUserId,
       ownerEmail: targetWedding.ownerEmail || 'host@shagunshri.in',
       coupleNames: targetWedding.coupleNames,
       planId: selectedPlan.id,
+      planSlug: selectedPlan.id,
       planName: selectedPlan.name,
       planVersion: selectedPlan.version,
       tierOrder: selectedPlan.tierOrder,
@@ -2964,22 +3060,24 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       baseGuestLimit: selectedPlan.guestLimit,
       baseEventLimit: selectedPlan.eventLimit,
       baseValidityDays: selectedPlan.validityDays,
-      addOnGuestsAllowance: summary.addedGuests,
-      addOnEventsAllowance: summary.addedEvents,
-      addOnValidityDays: summary.addedValidityDays,
+      baseAllowedGuests: selectedPlan.guestLimit,
+      addOnGuests: totalAddOnGuests,
+      totalAllowedGuests: summary.totalGuests,
+      baseAllowedEvents: selectedPlan.eventLimit,
+      addOnEvents: totalAddOnEvents,
+      totalAllowedEvents: summary.totalEvents,
+      addOnGuestsAllowance: totalAddOnGuests,
+      addOnEventsAllowance: totalAddOnEvents,
+      addOnValidityDays: totalAddOnValidity,
       totalGuestAllowance: summary.totalGuests,
       totalEventAllowance: summary.totalEvents,
       totalValidityDays: summary.totalValidityDays,
-      guestsUsedCount:
-        targetWedding.managedGuests?.length ?? currentMembership.guestsUsedCount,
+      guestsUsedCount: usageCalc.guestsUsed,
       lifetimeCelebrationsCreatedCount: Math.max(
-        1,
+        usageCalc.celebrationsUsed,
         currentMembership.lifetimeCelebrationsCreatedCount
       ),
-      activeCelebrationsCount: Math.max(
-        1,
-        targetWedding.events?.length ?? currentMembership.activeCelebrationsCount
-      ),
+      activeCelebrationsCount: usageCalc.celebrationsUsed,
       wishlistItemsLimit: selectedPlan.wishlistItemsLimit,
       wishlistFairUseCap: selectedPlan.wishlistFairUseCap,
       removeBrandingEntitled:
@@ -2995,11 +3093,17 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         hasCustomDomainAddOn ||
         currentMembership.customDomainEntitled,
       purchasedAddOns: [...currentMembership.purchasedAddOns, ...purchasedAddOnsList],
+      featureEntitlements: Array.from(
+        new Set([
+          ...(selectedPlan.includedFeatureKeys || []),
+          ...(currentMembership.featureEntitlements || []),
+        ])
+      ),
       totalPaidPaise: currentMembership.totalPaidPaise + summary.totalPayablePaise,
       isComplimentary: false,
       isTestMode: true,
       status: 'active',
-      purchasedAtIso: now.toISOString(),
+      purchasedAtIso: currentMembership.baseJoiningFeePaise > 0 ? currentMembership.purchasedAtIso : now.toISOString(),
       expiresAtIso: expiresAt.toISOString(),
       updatedAtIso: now.toISOString(),
     };
@@ -3073,43 +3177,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       );
     }
 
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      setDoc(doc(db, 'userMemberships', newMembership.id), {
-        id: newMembership.id,
-        weddingId: newMembership.weddingId,
-        ownerUserId: auth.currentUser.uid,
-        planId: newMembership.planId,
-        planName: newMembership.planName,
-        planVersion: newMembership.planVersion,
-        totalGuestAllowance: newMembership.totalGuestAllowance,
-        totalEventAllowance: newMembership.totalEventAllowance,
-        totalValidityDays: newMembership.totalValidityDays,
-        totalPaidPaise: newMembership.totalPaidPaise,
-        isTestMode: true,
-        status: newMembership.status,
-        purchasedAt: Date.now(),
-        expiresAt: expiresAt.getTime(),
-        updatedAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {});
-
-      setDoc(doc(db, 'membershipOrders', newOrder.id), {
-        id: newOrder.id,
-        orderRef: newOrder.orderRef,
-        weddingId: newOrder.weddingId,
-        ownerUserId: auth.currentUser.uid,
-        planId: newOrder.planId,
-        planName: newOrder.planName,
-        orderType: newOrder.orderType,
-        totalPayablePaise: newOrder.totalPayablePaise,
-        isTestMode: true,
-        status: newOrder.status,
-        createdAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {});
-    }
+    void defaultCelebrationRepository.syncMembershipActivation(newMembership, newOrder, {
+      onWrite: recordSparkWrite,
+    });
 
     recordAuditLog(
       newMembership.ownerEmail,
@@ -3156,14 +3226,20 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const targetWedding = weddings.find((w) => w.id === input.weddingId) || activeWedding;
     const weddingIdKey = targetWedding.id || 'wedding_aarav_ananya';
-    const isFrozen = Boolean(secureQrStateByWedding[weddingIdKey]?.giftingFrozen);
+    const fetchStatus = secureQrFetchStatusByWedding[weddingIdKey] || 'idle';
+    const secState = secureQrStateByWedding[weddingIdKey];
+    const isPaymentBlocked =
+      fetchStatus !== 'verified' ||
+      !secState ||
+      Boolean(secState.giftingFrozen) ||
+      !secState.activeConfig?.upiId;
     const isDirectShagun =
       input.contributionMode === 'direct_upi_shagun' || input.goalId === 'direct-upi-shagun';
     const targetGoal = isDirectShagun
       ? undefined
       : targetWedding.wishlist.find((g) => g.id === input.goalId) || targetWedding.wishlist[0];
 
-    if (isFrozen) {
+    if (isPaymentBlocked) {
       return {
         id: `contrib_blocked_${Date.now()}`,
         transactionRef: `BLOCKED-${Date.now()}`,
@@ -3580,104 +3656,599 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     weddingId: string,
     guestInput: Omit<ManagedCelebrationGuest, 'id' | 'weddingId' | 'addedAtIso'>
   ): { success: boolean; error?: string; guest?: ManagedCelebrationGuest } => {
-    const membership = getUserMembershipForWedding(weddingId);
-    const expiry = evaluateMembershipExpiry(membership);
-    if (expiry.isExpired) {
+    const res = validateAndBuildNewGuestRecord({
+      weddingId,
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
+      input: {
+        name: guestInput.name || guestInput.fullName || '',
+        mobileNumber: guestInput.mobileNumber,
+        email: guestInput.email,
+        phoneOrEmail: guestInput.phoneOrEmail,
+        groupName: guestInput.groupName || guestInput.sideOrGroup,
+        invitedAttendees: guestInput.invitedAttendees ?? guestInput.guestCount ?? 1,
+        assignedEvents: guestInput.assignedEvents || guestInput.invitedEvents,
+        invitationStatus: guestInput.invitationStatus,
+        rsvpStatus: guestInput.rsvpStatus,
+        privateNotes: guestInput.privateNotes,
+      },
+    });
+    if (!res.success || !res.guest) {
+      return { success: false, error: res.error };
+    }
+    const newGuest = res.guest;
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+
+    const nextWeddings = weddings.map((w) =>
+      w.id === weddingId
+        ? {
+            ...w,
+            managedGuests: [newGuest, ...(w.managedGuests || [])],
+          }
+        : w
+    );
+    setWeddings(nextWeddings);
+
+    if (targetWedding) {
+      const prof = getCelebrationProfile(targetWedding.celebrationCategory);
+      void defaultCelebrationRepository.syncManagedGuest(
+        newGuest,
+        ownerUserId,
+        {
+          slug: targetWedding.slug,
+          coupleNames: targetWedding.coupleNames,
+          categoryLabel: prof.title,
+          weddingDate: targetWedding.weddingDate,
+          city: targetWedding.city,
+          venue: targetWedding.venue,
+          hideVenue: targetWedding.privacy?.hideVenue,
+          isArchivedOrUnavailable: Boolean(targetWedding.archivedAtIso),
+        },
+        { onWrite: recordSparkWrite }
+      );
+    }
+    syncAccountSummaryForOwner(ownerUserId, nextWeddings);
+    return { success: true, guest: newGuest };
+  };
+
+  const updateManagedGuest = (
+    weddingId: string,
+    guestId: string,
+    updates: Partial<ManagedCelebrationGuest>
+  ): { success: boolean; error?: string; guest?: ManagedCelebrationGuest } => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    if (!targetWedding) return { success: false, error: 'Celebration not found.' };
+    const existingRaw = (targetWedding.managedGuests || []).find((g) => g.id === guestId);
+    if (!existingRaw) return { success: false, error: 'Guest record not found.' };
+
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const existing = normalizeGuestRecord(existingRaw, ownerUserId);
+    const prevAttendees = getGuestInvitedAttendees(existing);
+    const requestedAttendees =
+      updates.invitedAttendees !== undefined || updates.guestCount !== undefined
+        ? Math.max(1, Math.min(50, Math.floor(Number(updates.invitedAttendees ?? updates.guestCount) || 1)))
+        : prevAttendees;
+
+    // Anti-bypass check: previously invited guest cannot reduce headcount to reclaim quota
+    if (existing.consumedQuotaLocked && requestedAttendees < prevAttendees) {
       return {
         success: false,
         error:
-          'Your membership validity has expired. Please extend validity or upgrade your membership to add new guests.',
+          'Guest allowance for an already-invited guest cannot be reduced below its locked attendee count. Only uninvited draft guests can release tentative allowance.',
       };
     }
 
-    const targetWedding = weddings.find((w) => w.id === weddingId);
-    const currentGuests = targetWedding?.managedGuests || [];
-    if (currentGuests.length >= membership.totalGuestAllowance) {
-      return {
-        success: false,
-        error: `You have reached your ${membership.planName} guest limit (${membership.totalGuestAllowance} guests). Upgrade your membership or add a Guest Add-On Package to invite more guests.`,
-      };
+    const delta = requestedAttendees - prevAttendees;
+    if (delta > 0) {
+      const { summary } = computeHostAccountUsageSummary({
+        ownerUserId,
+        weddings,
+        userMemberships,
+        consumedLedgerByOwner,
+        upgradePolicy,
+      });
+      if (summary.guestsUsed + delta > summary.totalGuestAllowance) {
+        return {
+          success: false,
+          error: `Increasing attendee count by ${delta} exceeds your remaining shared allowance (${summary.guestsRemaining} remaining).`,
+        };
+      }
     }
 
-    const cleanGuestName =
-      sanitizeUserText(guestInput.name || guestInput.fullName || '', 80) || 'Celebration Guest';
-    const eventsList =
-      guestInput.assignedEvents && guestInput.assignedEvents.length > 0
-        ? guestInput.assignedEvents
-        : guestInput.invitedEvents && guestInput.invitedEvents.length > 0
-        ? guestInput.invitedEvents
-        : ['Main Celebration'];
-
-    const newGuest: ManagedCelebrationGuest = {
-      id: `gst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      weddingId,
-      name: cleanGuestName,
-      fullName: cleanGuestName,
-      phoneOrEmail: sanitizeUserText(guestInput.phoneOrEmail, 100),
-      sideOrGroup: sanitizeUserText(guestInput.sideOrGroup, 60) || 'Family & Friends',
-      rsvpStatus: guestInput.rsvpStatus || 'invited',
-      guestCount: Math.max(1, Number(guestInput.guestCount) || 1),
-      assignedEvents: eventsList,
-      invitedEvents: eventsList,
-      addedAtIso: new Date().toISOString(),
-    };
-
-    setWeddings((prev) =>
-      prev.map((w) =>
-        w.id === weddingId
-          ? {
-              ...w,
-              managedGuests: [newGuest, ...(w.managedGuests || [])],
-            }
-          : w
-      )
+    const nextName = sanitizeUserText(updates.name ?? updates.fullName ?? existing.name ?? 'Guest', 80);
+    const nextMobile = sanitizeUserText(updates.mobileNumber ?? existing.mobileNumber ?? '', 24);
+    const nextEmail = sanitizeUserText(updates.email ?? existing.email ?? '', 120);
+    const nextGroup = sanitizeUserText(
+      updates.groupName ?? updates.sideOrGroup ?? existing.groupName ?? 'Family',
+      50
     );
 
-    setUserMemberships((prev) => {
-      const existing = prev[weddingId] || membership;
+    const dup = findDuplicateGuestInCelebration(targetWedding.managedGuests || [], {
+      idToIgnore: guestId,
+      name: nextName,
+      mobileNumber: nextMobile,
+      email: nextEmail,
+      groupName: nextGroup,
+    });
+    if (dup) {
       return {
-        ...prev,
-        [weddingId]: {
-          ...existing,
-          guestsUsedCount: currentGuests.length + 1,
-          updatedAtIso: new Date().toISOString(),
-        },
+        success: false,
+        error: `Matches another guest ("${dup.name || dup.fullName}") in this celebration.`,
       };
+    }
+
+    const nextInvStatus = updates.invitationStatus ?? existing.invitationStatus ?? 'link_generated';
+    const nextRsvp = normalizeGuestRsvpForDisplay(updates.rsvpStatus ?? existing.rsvpStatus);
+    const nextConfirmed =
+      nextRsvp === 'attending'
+        ? Math.min(requestedAttendees, Math.max(1, updates.confirmedAttendees ?? existing.confirmedAttendees ?? requestedAttendees))
+        : 0;
+
+    const updatedGuest = normalizeGuestRecord(
+      {
+        ...existing,
+        ...updates,
+        name: nextName,
+        fullName: nextName,
+        mobileNumber: nextMobile,
+        email: nextEmail,
+        phoneOrEmail: nextMobile || nextEmail,
+        groupName: nextGroup,
+        sideOrGroup: nextGroup,
+        invitationStatus: nextInvStatus,
+        rsvpStatus: nextRsvp,
+        guestCount: requestedAttendees,
+        invitedAttendees: requestedAttendees,
+        confirmedAttendees: nextConfirmed,
+        privateNotes: sanitizeUserText(updates.privateNotes ?? existing.privateNotes ?? '', 240),
+        consumedQuotaLocked:
+          existing.consumedQuotaLocked ||
+          nextInvStatus !== 'draft_uninvited' ||
+          nextRsvp !== 'awaiting_response',
+        updatedAtIso: new Date().toISOString(),
+      },
+      ownerUserId
+    );
+
+    const nextWeddings = weddings.map((w) =>
+      w.id === weddingId
+        ? {
+            ...w,
+            managedGuests: (w.managedGuests || []).map((g) => (g.id === guestId ? updatedGuest : g)),
+          }
+        : w
+    );
+    setWeddings(nextWeddings);
+
+    const prof = getCelebrationProfile(targetWedding.celebrationCategory);
+    void defaultCelebrationRepository.syncManagedGuest(
+      updatedGuest,
+      ownerUserId,
+      {
+        slug: targetWedding.slug,
+        coupleNames: targetWedding.coupleNames,
+        categoryLabel: prof.title,
+        weddingDate: targetWedding.weddingDate,
+        city: targetWedding.city,
+        venue: targetWedding.venue,
+        hideVenue: targetWedding.privacy?.hideVenue,
+        isArchivedOrUnavailable: Boolean(targetWedding.archivedAtIso),
+      },
+      { onWrite: recordSparkWrite }
+    );
+    syncAccountSummaryForOwner(ownerUserId, nextWeddings);
+    return { success: true, guest: updatedGuest };
+  };
+
+  const bulkImportManagedGuests = (
+    weddingId: string,
+    rows: ParsedGuestCsvRowPreview[]
+  ): {
+    success: boolean;
+    importedCount: number;
+    skippedDuplicatesCount: number;
+    skippedOverQuotaCount: number;
+    error?: string;
+  } => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    if (!targetWedding) {
+      return {
+        success: false,
+        importedCount: 0,
+        skippedDuplicatesCount: 0,
+        skippedOverQuotaCount: 0,
+        error: 'Celebration not found.',
+      };
+    }
+
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const { membership, summary } = computeHostAccountUsageSummary({
+      ownerUserId,
+      weddings,
+      userMemberships,
+      consumedLedgerByOwner,
+      upgradePolicy,
     });
 
-    return { success: true, guest: newGuest };
+    if (summary.isExpired) {
+      return {
+        success: false,
+        importedCount: 0,
+        skippedDuplicatesCount: 0,
+        skippedOverQuotaCount: 0,
+        error: 'Membership expired. Please renew or upgrade before importing guests.',
+      };
+    }
+    if (membership.tierOrder < (upgradePolicy.csvImportMinTier ?? 1)) {
+      const reqPlan = membershipPlans.find((p) => p.tierOrder === (upgradePolicy.csvImportMinTier ?? 1));
+      return {
+        success: false,
+        importedCount: 0,
+        skippedDuplicatesCount: 0,
+        skippedOverQuotaCount: 0,
+        error: `CSV Guest Import is available from ${reqPlan?.name || 'Samriddhi'} membership and higher.`,
+      };
+    }
+
+    let remaining = summary.guestsRemaining;
+    let workingList = [...(targetWedding.managedGuests || [])];
+    const newlyAdded: ManagedCelebrationGuest[] = [];
+    let skippedDuplicatesCount = 0;
+    let skippedOverQuotaCount = 0;
+
+    for (const row of rows) {
+      if (!row.selectedForImport || !row.isValid || row.isDuplicate) {
+        if (row.isDuplicate) skippedDuplicatesCount += 1;
+        continue;
+      }
+      const dup = findDuplicateGuestInCelebration(workingList, {
+        name: row.name,
+        mobileNumber: row.mobileNumber,
+        email: row.email,
+        groupName: row.groupName,
+      });
+      if (dup) {
+        skippedDuplicatesCount += 1;
+        continue;
+      }
+      if (row.invitedAttendees > remaining) {
+        skippedOverQuotaCount += 1;
+        continue;
+      }
+      const normalized = normalizeGuestRecord(
+        {
+          id: `gst_csv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          weddingId,
+          ownerUserId,
+          name: row.name,
+          fullName: row.name,
+          mobileNumber: row.mobileNumber,
+          email: row.email,
+          phoneOrEmail: row.mobileNumber || row.email,
+          groupName: row.groupName,
+          sideOrGroup: row.groupName,
+          invitationStatus: row.invitationStatus,
+          rsvpStatus: row.rsvpStatus,
+          guestCount: row.invitedAttendees,
+          invitedAttendees: row.invitedAttendees,
+          confirmedAttendees: row.rsvpStatus === 'attending' ? row.invitedAttendees : 0,
+          assignedEvents: row.assignedEvents,
+          invitedEvents: row.assignedEvents,
+          privateNotes: row.privateNotes,
+          consumedQuotaLocked:
+            row.invitationStatus !== 'draft_uninvited' || row.rsvpStatus !== 'awaiting_response',
+          addedAtIso: new Date().toISOString(),
+        },
+        ownerUserId
+      );
+      newlyAdded.push(normalized);
+      workingList = [normalized, ...workingList];
+      remaining -= row.invitedAttendees;
+    }
+
+    if (newlyAdded.length === 0) {
+      return {
+        success: false,
+        importedCount: 0,
+        skippedDuplicatesCount,
+        skippedOverQuotaCount,
+        error:
+          skippedOverQuotaCount > 0
+            ? `Remaining guest allowance (${summary.guestsRemaining} slots) is insufficient for the selected guests. Upgrade or add a Guest Pack.`
+            : 'No eligible new guests were selected for import.',
+      };
+    }
+
+    const nextWeddings = weddings.map((w) =>
+      w.id === weddingId ? { ...w, managedGuests: workingList } : w
+    );
+    setWeddings(nextWeddings);
+    syncAccountSummaryForOwner(ownerUserId, nextWeddings);
+    recordSparkWrite(1);
+    return {
+      success: true,
+      importedCount: newlyAdded.length,
+      skippedDuplicatesCount,
+      skippedOverQuotaCount,
+    };
   };
 
   const updateManagedGuestRsvp = (
     weddingId: string,
     guestId: string,
-    rsvpStatus: ManagedCelebrationGuest['rsvpStatus']
-  ) => {
+    rsvpStatus: ManagedCelebrationGuest['rsvpStatus'],
+    confirmedAttendees?: number
+  ): { success: boolean; error?: string } => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const guestRaw = (targetWedding?.managedGuests || []).find((g) => g.id === guestId);
+    if (!targetWedding || !guestRaw) {
+      return { success: false, error: 'Guest record not found.' };
+    }
+    const maxAllowed = getGuestInvitedAttendees(guestRaw);
+    const normRsvp = normalizeGuestRsvpForDisplay(rsvpStatus);
+
+    if (normRsvp === 'attending' && confirmedAttendees !== undefined) {
+      if (confirmedAttendees < 1 || confirmedAttendees > maxAllowed) {
+        return {
+          success: false,
+          error: `Confirmed attendees must be between 1 and ${maxAllowed} (invited headcount limit).`,
+        };
+      }
+    }
+
+    const nextConfirmed =
+      normRsvp === 'attending'
+        ? Math.min(maxAllowed, Math.max(1, confirmedAttendees ?? maxAllowed))
+        : 0;
+
     setWeddings((prev) =>
       prev.map((w) =>
         w.id === weddingId
           ? {
               ...w,
               managedGuests: (w.managedGuests || []).map((g) =>
-                g.id === guestId ? { ...g, rsvpStatus } : g
+                g.id === guestId
+                  ? {
+                      ...g,
+                      rsvpStatus: normRsvp,
+                      confirmedAttendees: nextConfirmed,
+                      consumedQuotaLocked: true,
+                      rsvpRespondedAtIso: new Date().toISOString(),
+                    }
+                  : g
               ),
             }
           : w
       )
     );
+    return { success: true };
   };
 
-  const removeManagedGuest = (weddingId: string, guestId: string) => {
-    setWeddings((prev) =>
-      prev.map((w) => {
-        if (w.id !== weddingId) return w;
-        const nextGuests = (w.managedGuests || []).filter((g) => g.id !== guestId);
-        return {
-          ...w,
-          managedGuests: nextGuests,
-        };
-      })
+  const markGuestInvitationSharedManual = (weddingId: string, guestId: string) => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    if (!targetWedding) return;
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const nowIso = new Date().toISOString();
+    const nextWeddings = weddings.map((w) =>
+      w.id === weddingId
+        ? {
+            ...w,
+            managedGuests: (w.managedGuests || []).map((g) =>
+              g.id === guestId
+                ? {
+                    ...g,
+                    invitationStatus: 'shared_manual' as const,
+                    consumedQuotaLocked: true,
+                    lastSharedAtIso: nowIso,
+                  }
+                : g
+            ),
+          }
+        : w
     );
+    setWeddings(nextWeddings);
+    syncAccountSummaryForOwner(ownerUserId, nextWeddings);
+  };
+
+  const removeManagedGuest = (
+    weddingId: string,
+    guestId: string
+  ): { success: boolean; quotaRestored: boolean; message: string } => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const guestRaw = (targetWedding?.managedGuests || []).find((g) => g.id === guestId);
+    if (!targetWedding || !guestRaw) {
+      return { success: false, quotaRestored: false, message: 'Guest record not found.' };
+    }
+
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const normalized = normalizeGuestRecord(guestRaw, ownerUserId);
+    const attendeesCount = getGuestInvitedAttendees(normalized);
+    const wasAlreadyInvited =
+      Boolean(normalized.consumedQuotaLocked) ||
+      normalized.invitationStatus !== 'draft_uninvited';
+
+    let nextLedger = consumedLedgerByOwner;
+    if (wasAlreadyInvited) {
+      const prevOwnerLedger = consumedLedgerByOwner[ownerUserId] || {
+        consumedDeletedInvitedAttendees: 0,
+        consumedArchivedOrDeletedCelebrations: 0,
+      };
+      nextLedger = {
+        ...consumedLedgerByOwner,
+        [ownerUserId]: {
+          ...prevOwnerLedger,
+          consumedDeletedInvitedAttendees:
+            prevOwnerLedger.consumedDeletedInvitedAttendees + attendeesCount,
+        },
+      };
+      setConsumedLedgerByOwner(nextLedger);
+    } else {
+      void defaultCelebrationRepository.deleteUninvitedDraftGuest(
+        guestId,
+        normalized.rsvpToken,
+        { onWrite: recordSparkWrite }
+      );
+    }
+
+    const nextWeddings = weddings.map((w) =>
+      w.id === weddingId
+        ? { ...w, managedGuests: (w.managedGuests || []).filter((g) => g.id !== guestId) }
+        : w
+    );
+    setWeddings(nextWeddings);
+    syncAccountSummaryForOwner(ownerUserId, nextWeddings, userMemberships, nextLedger);
+
+    return {
+      success: true,
+      quotaRestored: !wasAlreadyInvited,
+      message: wasAlreadyInvited
+        ? `Removed "${normalized.name}" from view. Consumed guest allowance (${attendeesCount} attendee(s)) remains locked because an invitation was already generated/sent.`
+        : `Deleted uninvited draft "${normalized.name}". Tentative allowance (${attendeesCount} attendee(s)) returned to remaining quota.`,
+    };
+  };
+
+  const getGuestGroupsForWedding = (weddingId: string): GuestGroupSpec[] => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const defaults: GuestGroupSpec[] = DEFAULT_GUEST_GROUPS.map((name, idx) => ({
+      id: `grp_def_${idx}`,
+      ownerUserId,
+      name,
+      isDefault: true,
+      createdAtIso: '2026-11-01T00:00:00.000Z',
+    }));
+    const customs = customGuestGroupsByOwner[ownerUserId] || [];
+    return [...defaults, ...customs];
+  };
+
+  const addCustomGuestGroup = (
+    weddingId: string,
+    groupName: string
+  ): { success: boolean; error?: string; group?: GuestGroupSpec } => {
+    const cleanName = sanitizeUserText(groupName, 50);
+    if (!cleanName || cleanName.length < 2) {
+      return { success: false, error: 'Group name must be at least 2 characters.' };
+    }
+    const existingGroups = getGuestGroupsForWedding(weddingId);
+    if (existingGroups.some((g) => g.name.toLowerCase() === cleanName.toLowerCase())) {
+      return { success: false, error: `Group "${cleanName}" already exists.` };
+    }
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const newGroup: GuestGroupSpec = {
+      id: `grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ownerUserId,
+      weddingId,
+      name: cleanName,
+      isDefault: false,
+      createdAtIso: new Date().toISOString(),
+    };
+    setCustomGuestGroupsByOwner((prev) => ({
+      ...prev,
+      [ownerUserId]: [...(prev[ownerUserId] || []), newGroup],
+    }));
+    void defaultCelebrationRepository.syncGuestGroup(newGroup, { onWrite: recordSparkWrite });
+    return { success: true, group: newGroup };
+  };
+
+  const removeCustomGuestGroup = (weddingId: string, groupId: string) => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    setCustomGuestGroupsByOwner((prev) => ({
+      ...prev,
+      [ownerUserId]: (prev[ownerUserId] || []).filter((g) => g.id !== groupId || g.isDefault),
+    }));
+    void defaultCelebrationRepository.deleteGuestGroup(groupId, { onWrite: recordSparkWrite });
+  };
+
+  const getSanitizedPublicRsvpByToken = async (
+    token: string
+  ): Promise<PublicGuestRsvpViewPayload | null> => {
+    const localSanitized = buildSanitizedPublicRsvpPayload(weddings, token);
+    if (localSanitized) return localSanitized;
+    return defaultCelebrationRepository.fetchPublicRsvpInviteByToken(token, {
+      onRead: recordSparkRead,
+    });
+  };
+
+  const submitPublicGuestRsvpByToken = async (params: {
+    token: string;
+    rsvpStatus: 'awaiting_response' | 'attending' | 'not_attending' | 'maybe';
+    confirmedAttendees: number;
+  }): Promise<{ success: boolean; error?: string; payload?: PublicGuestRsvpViewPayload }> => {
+    const existingLocal = buildSanitizedPublicRsvpPayload(weddings, params.token);
+    const remotePayload = existingLocal
+      ? null
+      : await defaultCelebrationRepository.fetchPublicRsvpInviteByToken(params.token, {
+          onRead: recordSparkRead,
+        });
+    const targetPayload = existingLocal || remotePayload;
+    if (!targetPayload) {
+      return { success: false, error: 'Invalid or expired invitation RSVP token.' };
+    }
+    if (targetPayload.isArchivedOrUnavailable) {
+      return {
+        success: false,
+        error: 'This celebration is no longer accepting RSVP updates.',
+      };
+    }
+
+    const normStatus = normalizeGuestRsvpForDisplay(params.rsvpStatus);
+    const requestedCount = Math.floor(Number(params.confirmedAttendees) || 0);
+    if (normStatus === 'attending') {
+      if (requestedCount < 1 || requestedCount > targetPayload.maxAllowedAttendees) {
+        return {
+          success: false,
+          error: `Confirmed attendee count must be between 1 and ${targetPayload.maxAllowedAttendees} for this invitation.`,
+        };
+      }
+    }
+
+    const finalConfirmed = normStatus === 'attending' ? requestedCount : 0;
+    const nowIso = new Date().toISOString();
+
+    if (existingLocal) {
+      setWeddings((prev) =>
+        prev.map((w) =>
+          w.id === existingLocal.weddingId
+            ? {
+                ...w,
+                managedGuests: (w.managedGuests || []).map((g) =>
+                  g.rsvpToken === params.token
+                    ? {
+                        ...g,
+                        rsvpStatus: normStatus,
+                        confirmedAttendees: finalConfirmed,
+                        consumedQuotaLocked: true,
+                        rsvpRespondedAtIso: nowIso,
+                      }
+                    : g
+                ),
+              }
+            : w
+        )
+      );
+    }
+
+    await defaultCelebrationRepository.submitPublicRsvpInviteByToken({
+      token: params.token,
+      rsvpStatus: normStatus,
+      confirmedAttendees: finalConfirmed,
+      callbacks: { onWrite: recordSparkWrite },
+    });
+
+    return {
+      success: true,
+      payload: {
+        ...targetPayload,
+        currentRsvpStatus: normStatus,
+        currentConfirmedAttendees: finalConfirmed,
+        respondedAtIso: nowIso,
+      },
+    };
   };
 
   // ---------------------------------------------------------------------------
@@ -3723,39 +4294,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
       setMembershipPlanVersions((prev) => [versionRecord, ...prev]);
 
-      if (auth.currentUser && auth.currentUser.emailVerified) {
-        setDoc(doc(db, 'membershipPlans', snap.id), {
-          id: snap.id,
-          name: snap.name,
-          tierOrder: snap.tierOrder,
-          joiningFeePaise: snap.joiningFeePaise,
-          guestLimit: snap.guestLimit,
-          eventLimit: snap.eventLimit,
-          validityDays: snap.validityDays,
-          wishlistItemsLimit: snap.wishlistItemsLimit,
-          isRecommended: snap.isRecommended,
-          isEnabled: snap.isEnabled,
-          version: snap.version,
-          updatedAt: Date.now(),
-        })
-          .then(() => recordSparkWrite(1))
-          .catch(() => {});
-
-        setDoc(doc(db, 'membershipPlanVersions', versionRecord.id), {
-          id: versionRecord.id,
-          planId: versionRecord.planId,
-          version: versionRecord.version,
-          joiningFeePaise: snap.joiningFeePaise,
-          guestLimit: snap.guestLimit,
-          eventLimit: snap.eventLimit,
-          validityDays: snap.validityDays,
-          changedByEmail: adminEmail,
-          changeReason: versionRecord.changeReason,
-          createdAt: Date.now(),
-        })
-          .then(() => recordSparkWrite(1))
-          .catch(() => {});
-      }
+      void defaultCelebrationRepository.syncPlanUpdate(snap, versionRecord, adminEmail, {
+        onWrite: recordSparkWrite,
+      });
 
       recordAuditLog(
         adminEmail,
@@ -3796,21 +4337,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         a.id === addOnId ? { ...a, ...updates, updatedAtIso: new Date().toISOString() } : a
       )
     );
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      const target = addOnPackages.find((a) => a.id === addOnId);
-      if (target) {
-        const merged = { ...target, ...updates };
-        setDoc(doc(db, 'addOnPackages', addOnId), {
-          id: merged.id,
-          category: merged.category,
-          name: merged.name,
-          feePaise: merged.feePaise,
-          isEnabled: merged.isEnabled,
-          updatedAt: Date.now(),
-        })
-          .then(() => recordSparkWrite(1))
-          .catch(() => {});
-      }
+    const target = addOnPackages.find((a) => a.id === addOnId);
+    if (target) {
+      const merged = { ...target, ...updates };
+      void defaultCelebrationRepository.syncAddOnUpdate(merged, {
+        onWrite: recordSparkWrite,
+      });
     }
     recordAuditLog(
       adminEmail,
@@ -3842,20 +4374,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return [promo, ...prev];
     });
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      setDoc(doc(db, 'promotions', promo.id), {
-        id: promo.id,
-        code: promo.code,
-        title: promo.title,
-        discountType: promo.discountType,
-        discountPercent: promo.discountPercent || 0,
-        discountFlatPaise: promo.discountFlatPaise || 0,
-        isEnabled: promo.isEnabled,
-        updatedAt: Date.now(),
-      })
-        .then(() => recordSparkWrite(1))
-        .catch(() => {});
-    }
+    void defaultCelebrationRepository.syncPromotionUpdate(promo, {
+      onWrite: recordSparkWrite,
+    });
     recordAuditLog(
       adminEmail,
       'platform_owner',
@@ -4016,11 +4537,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     localStorage.removeItem(WEDDING_CARDS_STORAGE_KEY);
     localStorage.removeItem(USER_MEMBERSHIPS_STORAGE_KEY);
     localStorage.removeItem(MEMBERSHIP_ORDERS_STORAGE_KEY);
+    localStorage.removeItem(CONSUMED_LEDGER_STORAGE_KEY);
+    localStorage.removeItem(GUEST_GROUPS_STORAGE_KEY);
     const freshWeddings = enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS);
     setWeddings(freshWeddings);
     setWeddingCards(buildInitialSeededWeddingCards(freshWeddings));
     setUserMemberships(INITIAL_USER_MEMBERSHIPS);
     setMembershipOrders(INITIAL_MEMBERSHIP_ORDERS);
+    setConsumedLedgerByOwner({});
+    setCustomGuestGroupsByOwner({});
     setDrafts({});
     setActiveWeddingId(INITIAL_AARAV_ANANYA_DEMO.id || 'wedding_aarav_ananya');
   };
@@ -4117,8 +4642,24 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         reconcileBahiKhataContribution,
         bulkConfirmPendingContributions,
         addManagedGuest,
+        updateManagedGuest,
+        bulkImportManagedGuests,
         updateManagedGuestRsvp,
+        markGuestInvitationSharedManual,
         removeManagedGuest,
+        activeAccountUsageSummary,
+        activeHostCelebrations,
+        getAccountUsageSummaryForWedding,
+        getGuestGroupsForWedding,
+        addCustomGuestGroup,
+        removeCustomGuestGroup,
+        createIndependentCelebration,
+        archiveCelebration,
+        deleteCelebration,
+        addCelebrationCeremony,
+        removeCelebrationCeremony,
+        getSanitizedPublicRsvpByToken,
+        submitPublicGuestRsvpByToken,
         updateMembershipPlan,
         createMembershipPlan,
         updateAddOnPackage,
@@ -4128,6 +4669,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateUpgradePolicy,
         grantComplimentaryMembership,
         secureQrStateByWedding,
+        secureQrFetchStatusByWedding,
         activeSecureQrState,
         emailQuotaMetrics,
         refreshSecureQrState,

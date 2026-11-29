@@ -20,7 +20,10 @@ export const RESERVED_SYSTEM_SLUGS = new Set<string>([
   'admin',
   'superadmin',
   'api',
+  'c',
   'w',
+  'celebration',
+  'celebrations',
   'wedding',
   'weddings',
   'settings',
@@ -66,14 +69,23 @@ export function normalizeCoupleSlug(rawInput: string): string {
 }
 
 /**
- * Generates an initial clean slug from both partners' names.
- * Example: ("Aarav Singhania", "Ananya Mehra") -> "aarav-ananya"
+ * Generates an initial clean slug from honoree names.
+ * Supports dual honorees ("Aarav", "Ananya" -> "aarav-ananya") and single honorees ("Kavya", "" -> "kavya-celebration").
  */
-export function generateSlugFromPartnerNames(partnerOne: string, partnerTwo: string): string {
-  const firstOne = (partnerOne || '').trim().split(/\s+/)[0] || 'partner1';
-  const firstTwo = (partnerTwo || '').trim().split(/\s+/)[0] || 'partner2';
-  const base = normalizeCoupleSlug(`${firstOne}-${firstTwo}`);
-  return base || 'our-wedding';
+export function generateSlugFromPartnerNames(
+  partnerOne: string,
+  partnerTwo: string,
+  fallbackSuffix = 'celebration'
+): string {
+  const firstOne = (partnerOne || '').trim().split(/\s+/)[0] || '';
+  const firstTwo = (partnerTwo || '').trim().split(/\s+/)[0] || '';
+  if (firstOne && firstTwo) {
+    return normalizeCoupleSlug(`${firstOne}-${firstTwo}`) || 'our-celebration';
+  }
+  if (firstOne) {
+    return normalizeCoupleSlug(`${firstOne}-${fallbackSuffix}`) || 'our-celebration';
+  }
+  return 'our-celebration';
 }
 
 /**
@@ -88,20 +100,29 @@ export function suggestAlternativeSlugs(
   currentWeddingId?: string,
   slugOwnerMap?: Record<string, string>
 ): string[] {
-  const p1 = normalizeCoupleSlug((partnerOne || '').trim().split(/\s+/)[0] || 'couple');
-  const p2 = normalizeCoupleSlug((partnerTwo || '').trim().split(/\s+/)[0] || 'wedding');
+  const p1 = normalizeCoupleSlug((partnerOne || '').trim().split(/\s+/)[0] || 'host');
+  const p2 = normalizeCoupleSlug((partnerTwo || '').trim().split(/\s+/)[0] || '');
   const yearMatch = (weddingDate || '').match(/\b(202\d|203\d)\b/);
   const year = yearMatch ? yearMatch[1] : '2027';
 
-  const candidates = [
-    `${p1}-weds-${p2}`,
-    `${p1}-${p2}-${year}`,
-    `${p2}-${p1}`,
-    `celebrate-${p1}-${p2}`,
-    `${baseSlug}-${year}`,
-    `${baseSlug}-celebration`,
-    `${p1}-and-${p2}`,
-  ].map(normalizeCoupleSlug);
+  const candidates = (
+    p2
+      ? [
+          `${p1}-and-${p2}`,
+          `${p1}-${p2}-${year}`,
+          `${p2}-${p1}`,
+          `celebrate-${p1}-${p2}`,
+          `${baseSlug}-${year}`,
+          `${baseSlug}-celebration`,
+        ]
+      : [
+          `${p1}-${year}`,
+          `celebrate-${p1}`,
+          `${p1}-milestone-${year}`,
+          `${baseSlug}-${year}`,
+          `${baseSlug}-shagun`,
+        ]
+  ).map(normalizeCoupleSlug);
 
   const available: string[] = [];
   for (const cand of candidates) {
@@ -217,16 +238,20 @@ export function getConfiguredProductionDomain(): string | null {
  * or the application's actual working origin dynamically.
  * Never hardcodes an unconfirmed domain or generates fake short URLs.
  */
-export function getDynamicWeddingUrl(slug: string): string {
+export function getDynamicCelebrationUrl(slug: string, routePrefix: 'w' | 'c' = 'c'): string {
   const cleanSlug = normalizeCoupleSlug(slug) || 'aarav-ananya';
   const prodDomain = getConfiguredProductionDomain();
   if (prodDomain) {
-    return `https://${prodDomain}/w/${cleanSlug}`;
+    return `https://${prodDomain}/${routePrefix}/${cleanSlug}`;
   }
   if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin}/w/${cleanSlug}`;
+    return `${window.location.origin}/${routePrefix}/${cleanSlug}`;
   }
-  return `/w/${cleanSlug}`;
+  return `/${routePrefix}/${cleanSlug}`;
+}
+
+export function getDynamicWeddingUrl(slug: string): string {
+  return getDynamicCelebrationUrl(slug, 'w');
 }
 
 /**

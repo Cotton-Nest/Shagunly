@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import {
   INITIAL_AARAV_ANANYA_DEMO,
   INITIAL_SEEDED_WEDDINGS,
@@ -27,13 +29,30 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
+const FIREBASE_PROJECT_ID = 'gen-lang-client-0838797128';
+const FIRESTORE_DATABASE_ID = 'ai-studio-shugunly-2c225eb2-965b-40b1-9f37-63b5c34d431a';
 const isProduction =
   process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
 
-// Server-side trusted administrator registry (independent of Cotton Nest)
+// Explicit non-production dev sandbox toggle — NEVER enabled in production
+const isDemoSandboxEnabled =
+  !isProduction && process.env.SHAGUNSHRI_ALLOW_DEMO_SANDBOX !== 'false';
+
+// Fixed, isolated demo fixture IDs permitted ONLY in the non-production dev sandbox
+const DEMO_WEDDING_FIXTURE_IDS = new Set<string>(
+  INITIAL_SEEDED_WEDDINGS.map((w) => w.id || 'wedding_aarav_ananya')
+);
+
+// Initialize Firebase Admin Auth ONLY (Starter Tier blocks firebase-admin/firestore & IAM user lookups)
+const adminApp =
+  getApps().length > 0
+    ? getApp()
+    : initializeApp({ projectId: FIREBASE_PROJECT_ID });
+const adminAuth = getAuth(adminApp);
+
+// Server-side trusted administrator registry (real Google-verified admin accounts only)
 const TRUSTED_SUPER_ADMIN_EMAILS = new Set<string>([
   'adityaa.451485@gmail.com',
-  'superadmin@shagunly.in',
   'founder@shagunly.in',
   ...(process.env.SHAGUNLY_SUPER_ADMIN_EMAILS || '')
     .split(',')
@@ -51,12 +70,16 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB strict ceiling
 
 // =============================================================================
 // PHASE 1.5 — MANDATORY SECURITY & DATA PROTECTION ENGINE
-// Backend-controlled authoritative Secure QR Lock, Keyed HMAC OTP Engine,
-// Resend Free Plan Quota Guard, and 24-Hour Cooling Period Enforcement
+// Cryptographic Firebase ID Token Verification, Isolated Dev Demo Tokens,
+// Authoritative Secure QR Lock, Keyed HMAC OTP Engine, and Resend Quota Guard
 // =============================================================================
 
 const SERVER_OTP_HMAC_SECRET =
   (process.env.SHAGUNSHRI_OTP_HMAC_SECRET || '').trim() ||
+  crypto.randomBytes(32).toString('hex');
+
+const DEMO_SANDBOX_HMAC_SECRET =
+  (process.env.SHAGUNSHRI_DEMO_SANDBOX_SECRET || '').trim() ||
   crypto.randomBytes(32).toString('hex');
 
 const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
@@ -473,7 +496,166 @@ function recordOtpRateLimitHit(actorKey: string, nowMs: number) {
   otpRequestTimestampsByActor.set(actorKey, history);
 }
 
-function verifyFreshGoogleAuth(weddingId: string, actorEmail: string): { isFresh: boolean; validUntilMs: number } {
+type DemoSandboxPersona =
+  | 'wedding_owner'
+  | 'wedding_co_owner'
+  | 'other_host'
+  | 'public_guest'
+  | 'platform_admin_demo'
+  | 'dev_super_admin';
+
+interface VerifiedFirebaseCaller {
+  kind: 'firebase';
+  uid: string;
+  email: string;
+  emailVerified: true;
+  authTimeMs: number;
+  isFreshAuth: boolean;
+  validUntilMs: number;
+  decoded: DecodedIdToken;
+}
+
+interface VerifiedDemoCaller {
+  kind: 'demo';
+  uid: string;
+  email: string;
+  persona: DemoSandboxPersona;
+  role: SecurityActorRole;
+  boundWeddingId: string;
+  authTimeMs: number;
+  isFreshAuth: boolean;
+  validUntilMs: number;
+}
+
+type ResolvedCallerAuth =
+  | { kind: 'anonymous' }
+  | { kind: 'invalid'; status: number; reason: string }
+  | VerifiedFirebaseCaller
+  | VerifiedDemoCaller;
+
+function signDemoSandboxToken(payload: {
+  uid: string;
+  email: string;
+  persona: DemoSandboxPersona;
+  role: SecurityActorRole;
+  boundWeddingId: string;
+  authTimeMs: number;
+  expMs: number;
+}): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', DEMO_SANDBOX_HMAC_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  return `demo.${encoded}.${sig}`;
+}
+
+function verifyDemoSandboxToken(token: string): ResolvedCallerAuth {
+  if (!isDemoSandboxEnabled) {
+    return {
+      kind: 'invalid',
+      status: 403,
+      reason: 'Demonstration authentication tokens are strictly rejected in production.',
+    };
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== 'demo') {
+    return { kind: 'invalid', status: 401, reason: 'Malformed demonstration session token.' };
+  }
+  const [, encoded, providedSig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', DEMO_SANDBOX_HMAC_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { kind: 'invalid', status: 401, reason: 'Invalid demonstration token signature.' };
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    const nowMs = Date.now();
+    if (!parsed.expMs || nowMs > Number(parsed.expMs)) {
+      return { kind: 'invalid', status: 401, reason: 'Demonstration session token expired.' };
+    }
+    const authTimeMs = Number(parsed.authTimeMs || 0);
+    const validUntilMs = authTimeMs + FRESH_GOOGLE_AUTH_WINDOW_MS;
+    const isFreshAuth = authTimeMs > 0 && nowMs <= validUntilMs;
+    return {
+      kind: 'demo',
+      uid: String(parsed.uid || ''),
+      email: String(parsed.email || '').toLowerCase(),
+      persona: parsed.persona as DemoSandboxPersona,
+      role: parsed.role as SecurityActorRole,
+      boundWeddingId: String(parsed.boundWeddingId || ''),
+      authTimeMs,
+      isFreshAuth,
+      validUntilMs: authTimeMs > 0 ? validUntilMs : 0,
+    };
+  } catch {
+    return { kind: 'invalid', status: 401, reason: 'Corrupted demonstration session token.' };
+  }
+}
+
+async function resolveCallerAuth(req: express.Request): Promise<ResolvedCallerAuth> {
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (!authHeader) {
+    return { kind: 'anonymous' };
+  }
+  if (!authHeader.startsWith('Bearer ')) {
+    return { kind: 'invalid', status: 401, reason: 'Unsupported Authorization header format.' };
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return { kind: 'invalid', status: 401, reason: 'Empty Bearer token.' };
+  }
+
+  if (token.startsWith('demo.')) {
+    return verifyDemoSandboxToken(token);
+  }
+
+  try {
+    const decoded = await adminAuth.verifyIdToken(token);
+    if (decoded.aud !== FIREBASE_PROJECT_ID) {
+      return {
+        kind: 'invalid',
+        status: 401,
+        reason: 'Firebase ID token does not belong to the ShagunShri Firebase project.',
+      };
+    }
+    const email = String(decoded.email || '').trim().toLowerCase();
+    if (!decoded.uid || !email || decoded.email_verified !== true) {
+      return {
+        kind: 'invalid',
+        status: 401,
+        reason: 'Verified Firebase account with confirmed email_verified claim is required.',
+      };
+    }
+    const authTimeSec = Number(decoded.auth_time || 0);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const authAgeSec = nowSec - authTimeSec;
+    const isFreshAuth = authTimeSec > 0 && authAgeSec >= -30 && authAgeSec <= 300;
+    const authTimeMs = authTimeSec * 1000;
+    return {
+      kind: 'firebase',
+      uid: decoded.uid,
+      email,
+      emailVerified: true,
+      authTimeMs,
+      isFreshAuth,
+      validUntilMs: authTimeMs > 0 ? authTimeMs + FRESH_GOOGLE_AUTH_WINDOW_MS : 0,
+      decoded,
+    };
+  } catch {
+    return {
+      kind: 'invalid',
+      status: 401,
+      reason: 'Invalid, malformed, or expired Firebase ID token.',
+    };
+  }
+}
+
+function getDemoReauthWindow(weddingId: string, actorEmail: string): { isFresh: boolean; validUntilMs: number } {
   const key = `${weddingId}:${actorEmail.toLowerCase()}`;
   const lastAuthMs = freshGoogleReauthByKey.get(key) || 0;
   const nowMs = Date.now();
@@ -481,6 +663,102 @@ function verifyFreshGoogleAuth(weddingId: string, actorEmail: string): { isFresh
   return {
     isFresh: lastAuthMs > 0 && nowMs <= validUntilMs,
     validUntilMs: lastAuthMs > 0 ? validUntilMs : 0,
+  };
+}
+
+function authorizeDemoOwnerAction(params: {
+  caller: ResolvedCallerAuth;
+  weddingId: string;
+  requireFreshReauth: boolean;
+}):
+  | { ok: true; state: SecureQrConfigState; actorEmail: string; validUntilMs: number }
+  | { ok: false; status: number; error: string } {
+  if (isProduction || !isDemoSandboxEnabled) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Production QR modifications, OTP approvals, and live gifting are disabled in this Starter Tier environment. Upgrade to Option C (user-managed Firebase Spark) with authoritative Firestore ownership verification before enabling production QR persistence.',
+    };
+  }
+
+  if (params.caller.kind === 'anonymous') {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Authentication required: Provide a valid Bearer token.',
+    };
+  }
+  if (params.caller.kind === 'invalid') {
+    return {
+      ok: false,
+      status: params.caller.status,
+      error: params.caller.reason,
+    };
+  }
+
+  if (!DEMO_WEDDING_FIXTURE_IDS.has(params.weddingId)) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Authoritative server-side celebration ownership verification is unavailable on AI Studio Starter Tier (backend Firestore access denied). Real celebration QR modifications are disabled until Option C migration.',
+    };
+  }
+
+  if (params.caller.kind === 'firebase') {
+    // Verified Firebase user on a synthetic dev demo wedding cannot impersonate synthetic demo hosts
+    return {
+      ok: false,
+      status: 403,
+      error:
+        'Access denied: Genuine Firebase accounts cannot modify isolated demonstration wedding fixtures, and server-side ownership verification for user-created celebrations requires Option C.',
+    };
+  }
+
+  const state = secureQrStateByWeddingId.get(params.weddingId);
+  if (!state) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'Demonstration celebration fixture not found.',
+    };
+  }
+
+  if (
+    params.caller.persona !== 'wedding_owner' ||
+    params.caller.boundWeddingId !== params.weddingId ||
+    params.caller.email !== state.ownerEmail.toLowerCase()
+  ) {
+    appendSecurityAudit(state, {
+      actorEmail: params.caller.email || 'unauthorised',
+      actorRole: params.caller.role,
+      eventType: 'UNAUTHORIZED_ACTION_BLOCKED',
+      summary: `Blocked security mutation attempt by ${params.caller.role} (${params.caller.email}). Only the verified primary demo host (${state.ownerEmail}) is permitted.`,
+    });
+    return {
+      ok: false,
+      status: 403,
+      error: `Access denied for role "${params.caller.role}": Only the verified primary host (${state.ownerEmail}) for this celebration is authorised.`,
+    };
+  }
+
+  const reauthState = getDemoReauthWindow(params.weddingId, state.ownerEmail);
+  const isFresh = params.caller.isFreshAuth && reauthState.isFresh;
+  if (params.requireFreshReauth && !isFresh) {
+    return {
+      ok: false,
+      status: 401,
+      error:
+        'Fresh reauthentication within the previous 5 minutes is required before performing this security-sensitive operation.',
+    };
+  }
+
+  return {
+    ok: true,
+    state,
+    actorEmail: state.ownerEmail.toLowerCase(),
+    validUntilMs: Math.min(params.caller.validUntilMs, reauthState.validUntilMs || params.caller.validUntilMs),
   };
 }
 
@@ -512,62 +790,207 @@ async function startServer() {
     !shagunlyCloudinaryCloudName.toLowerCase().includes('cotton') &&
     !shagunlyCloudinaryPreset.toLowerCase().includes('cotton');
 
-  // Shagunly App Configuration (Step 3 — Independent Firebase Spark & Super Admin Governance)
+  // ShagunShri App Configuration (Option A Starter Tier Security Mode)
   app.get('/api/config', (_req, res) => {
     res.json({
       brand: SHAGUNLY_BRAND.name,
-      mode: 'step3-firebase-spark-multi-tenant',
+      mode: 'option-a-starter-tier-hardened',
       firebaseConnected: true,
-      firebaseProjectId: 'gen-lang-client-0838797128',
-      firestoreDatabaseId: 'ai-studio-shugunly-2c225eb2-965b-40b1-9f37-63b5c34d431a',
+      firebaseProjectId: FIREBASE_PROJECT_ID,
+      firestoreDatabaseId: FIRESTORE_DATABASE_ID,
       cloudinaryConnected: isCloudinaryIsolatedAndConfigured,
       paymentsActive: false,
+      livePaymentsEnabled: false,
+      productionQrMutationsEnabled: false,
+      demoSandboxEnabled: isDemoSandboxEnabled,
       defaultServiceFeePercent: SHAGUNLY_BRAND.defaultServiceFeePercent,
       appUrl: process.env.APP_URL || '',
       secureQrLockEnabled: true,
-      emailOtpMode: isResendLiveConfigured ? 'resend_live' : 'simulated_isolated',
+      emailOtpMode: isResendLiveConfigured && isProduction ? 'resend_live' : 'simulated_isolated',
+    });
+  });
+
+  // Strict Non-Production Dev Sandbox Session Token Issuer
+  // Never trusts client-provided email strings or role overrides for real accounts; disabled in production.
+  app.post('/api/demo/session', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (isProduction || !isDemoSandboxEnabled) {
+      res.status(403).json({
+        error: 'Demonstration sandbox sessions are strictly disabled in production.',
+      });
+      return;
+    }
+
+    const persona = String(req.body?.persona || '').trim() as DemoSandboxPersona;
+    const requestedWeddingId = String(req.body?.weddingId || 'wedding_aarav_ananya').trim();
+    const allowedPersonas = new Set<DemoSandboxPersona>([
+      'wedding_owner',
+      'wedding_co_owner',
+      'other_host',
+      'public_guest',
+      'platform_admin_demo',
+      'dev_super_admin',
+    ]);
+    if (!allowedPersonas.has(persona)) {
+      res.status(400).json({ error: 'Unsupported demonstration sandbox persona.' });
+      return;
+    }
+
+    if (!DEMO_WEDDING_FIXTURE_IDS.has(requestedWeddingId)) {
+      res.status(403).json({
+        error:
+          'Demo sandbox tokens are strictly restricted to isolated demonstration wedding fixtures.',
+      });
+      return;
+    }
+
+    const fixtureState = secureQrStateByWeddingId.get(requestedWeddingId);
+    const fixtureSlug = fixtureState?.slug || 'aarav-ananya';
+    const nowMs = Date.now();
+    const expMs = nowMs + 30 * 60 * 1000;
+
+    let uid = `demo_${requestedWeddingId}`;
+    let email = fixtureState?.ownerEmail.toLowerCase() || 'aarav.ananya@demo.shagunly.in';
+    let role: SecurityActorRole = 'wedding_owner';
+
+    if (persona === 'wedding_co_owner') {
+      uid = `demo_coowner_${requestedWeddingId}`;
+      email = `family.coowner.${fixtureSlug}@demo.shagunly.in`;
+      role = 'wedding_co_owner';
+    } else if (persona === 'other_host') {
+      uid = 'demo_other_host';
+      email = 'other.couple.host@demo.shagunly.in';
+      role = 'other_host';
+    } else if (persona === 'public_guest') {
+      uid = 'demo_public_guest';
+      email = 'guest.visitor@example.com';
+      role = 'public_guest';
+    } else if (persona === 'platform_admin_demo' || persona === 'dev_super_admin') {
+      uid = 'demo_sandbox_admin';
+      email = 'sandbox.reviewer@demo.shagunly.in';
+      role = 'platform_admin';
+    }
+
+    const token = signDemoSandboxToken({
+      uid,
+      email,
+      persona,
+      role,
+      boundWeddingId: requestedWeddingId,
+      authTimeMs: nowMs,
+      expMs,
+    });
+
+    res.json({
+      mode: 'non_production_demo_sandbox',
+      token,
+      persona,
+      role,
+      weddingId: requestedWeddingId,
+      actorEmail: email,
+      authTimeMs: nowMs,
+      expiresAtMs: expMs,
+      freshAuthValidUntilMs: nowMs + FRESH_GOOGLE_AUTH_WINDOW_MS,
     });
   });
 
   // Trusted Server-Side RBAC Verification Endpoint
-  app.post('/api/admin/verify', (req, res) => {
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const emailVerified = Boolean(req.body?.emailVerified);
-    if (!email || !emailVerified || !TRUSTED_SUPER_ADMIN_EMAILS.has(email)) {
-      res.status(403).json({
+  // Cryptographically verifies Firebase ID token — never trusts body email strings or demo sessions.
+  app.post('/api/admin/verify', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const caller = await resolveCallerAuth(req);
+    if (caller.kind !== 'firebase') {
+      res.status(caller.kind === 'invalid' ? caller.status : 401).json({
         authorized: false,
         role: 'public_guest',
-        reason: 'Access denied: Verified ShagunShri Super Admin authorization required.',
+        reason:
+          caller.kind === 'invalid'
+            ? caller.reason
+            : 'Access denied: Verified Firebase ID token required in Authorization Bearer header.',
       });
       return;
     }
-    const role = email === 'adityaa.451485@gmail.com' || email === 'founder@shagunly.in'
-      ? 'platform_owner'
-      : 'platform_admin';
+
+    if (!caller.emailVerified || !TRUSTED_SUPER_ADMIN_EMAILS.has(caller.email)) {
+      res.status(403).json({
+        authorized: false,
+        role: 'public_guest',
+        reason: 'Access denied: Account is not listed in ShagunShri Super Admin authorization allowlist.',
+      });
+      return;
+    }
+
+    const role =
+      caller.email === 'adityaa.451485@gmail.com' || caller.email === 'founder@shagunly.in'
+        ? 'platform_owner'
+        : 'platform_admin';
     res.json({
       authorized: true,
-      email,
+      uid: caller.uid,
+      email: caller.email,
       role,
+      authTimeMs: caller.authTimeMs,
       verifiedAt: Date.now(),
     });
   });
 
   // ===========================================================================
-  // PHASE 1.5 — SECURE QR LOCK & OTP VERIFICATION ENDPOINTS
+  // PHASE 1.5 — SECURE QR LOCK & OTP VERIFICATION ENDPOINTS (OPTION A HARDENED)
   // ===========================================================================
 
   // 1. Get Authoritative Secure QR Lock State for a Celebration
-  // Returns full private state only to the verified celebration owner or trusted Super Admin;
-  // public callers receive a strictly sanitized payment projection (no PII, audit logs, or pending changes, and no QR when frozen).
-  app.get('/api/security/state/:weddingId', (req, res) => {
+  app.get('/api/security/state/:weddingId', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.params.weddingId || 'wedding_aarav_ananya').trim();
-    const actorEmail = String(req.query.actorEmail || '').trim().toLowerCase();
-    const state = getOrCreateSecureQrState(weddingId);
-    const isOwner = Boolean(actorEmail) && actorEmail === state.ownerEmail.toLowerCase();
-    const isTrustedAdmin = Boolean(actorEmail) && TRUSTED_SUPER_ADMIN_EMAILS.has(actorEmail);
 
-    if (!isOwner && !isTrustedAdmin) {
+    // Production or non-demo fixtures fail closed: real gifting & production QR displays remain disabled
+    if (isProduction || !DEMO_WEDDING_FIXTURE_IDS.has(weddingId)) {
+      res.json({
+        state: {
+          weddingId,
+          coupleNames: 'Celebration Host',
+          slug: weddingId,
+          ownerUserId: '',
+          ownerEmail: '',
+          securityEmail: null,
+          securityEmailVerified: false,
+          isSecurityEmailSameAsGoogleLogin: false,
+          pendingSecurityEmailChange: null,
+          lockStatus: 'admin_security_frozen',
+          giftingFrozen: true,
+          freezeReason: isProduction
+            ? 'Live gifting and production UPI QR displays are disabled on AI Studio Starter Tier.'
+            : 'Authoritative backend QR state for user-created celebrations requires Option C migration.',
+          activeConfig: null,
+          pendingReplacement: null,
+          configHistory: [],
+          securityAuditTrail: [],
+          freshGoogleAuthValidUntilMs: 0,
+          updatedAtMs: Date.now(),
+          updatedAtIso: new Date().toISOString(),
+        },
+        emailQuota: getEmailQuotaMetrics(),
+        serverNowMs: Date.now(),
+        failClosed: true,
+      });
+      return;
+    }
+
+    const caller = await resolveCallerAuth(req);
+    const state = getOrCreateSecureQrState(weddingId);
+
+    const isDemoOwner =
+      caller.kind === 'demo' &&
+      caller.persona === 'wedding_owner' &&
+      caller.boundWeddingId === weddingId &&
+      caller.email === state.ownerEmail.toLowerCase();
+    const isFirebaseSuperAdmin =
+      caller.kind === 'firebase' && TRUSTED_SUPER_ADMIN_EMAILS.has(caller.email);
+    const isDemoAdminReviewer =
+      caller.kind === 'demo' &&
+      (caller.persona === 'platform_admin_demo' || caller.persona === 'dev_super_admin');
+
+    if (!isDemoOwner && !isFirebaseSuperAdmin && !isDemoAdminReviewer) {
       const publicActiveConfig =
         state.giftingFrozen || !state.activeConfig
           ? null
@@ -612,8 +1035,8 @@ async function startServer() {
       return;
     }
 
-    const freshAuth = isOwner
-      ? verifyFreshGoogleAuth(weddingId, actorEmail)
+    const freshAuth = isDemoOwner
+      ? getDemoReauthWindow(weddingId, state.ownerEmail)
       : { isFresh: false, validUntilMs: 0 };
 
     res.json({
@@ -626,23 +1049,24 @@ async function startServer() {
     });
   });
 
-  // 2. Get Simulated Transactional Security Email Outbox (Test-Mode Inspection Only)
-  // Disabled in production or when live Resend delivery is configured; isolated per celebration owner.
-  app.get('/api/security/simulated-outbox/:weddingId', (req, res) => {
+  // 2. Get Simulated Transactional Security Email Outbox (Non-Prod Dev Sandbox Only)
+  app.get('/api/security/simulated-outbox/:weddingId', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (isProduction || isResendLiveConfigured) {
+    if (isProduction || !isDemoSandboxEnabled || isResendLiveConfigured) {
       res.status(403).json({
         error: 'Simulated OTP outbox is disabled in production and live-email environments.',
       });
       return;
     }
     const weddingId = String(req.params.weddingId || 'wedding_aarav_ananya').trim();
-    const actorEmail = String(req.query.actorEmail || '').trim().toLowerCase();
-    const state = getOrCreateSecureQrState(weddingId);
-    if (!actorEmail || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({
-        error: 'Access denied: Simulated outbox is restricted to the verified celebration owner.',
-      });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: false,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
     const messages = simulatedEmailOutboxByWedding.get(weddingId) || [];
@@ -653,45 +1077,109 @@ async function startServer() {
     });
   });
 
-  // 3. Step 3 — Fresh Google Reauthentication Verification
-  app.post('/api/security/reauth', (req, res) => {
+  // 3. Step 3 — Fresh Authentication Verification
+  // Verifies genuine Firebase ID tokens + auth_time <= 300s (or isolated dev demo tokens in dev sandbox)
+  app.post('/api/security/reauth', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
-
-    if (!weddingId || !actorEmail) {
-      res.status(400).json({ error: 'Missing celebration ID or authenticated Google email.' });
+    if (!weddingId) {
+      res.status(400).json({ error: 'Missing celebration ID.' });
       return;
     }
 
-    const state = getOrCreateSecureQrState(weddingId);
+    const caller = await resolveCallerAuth(req);
+    if (caller.kind === 'anonymous') {
+      res.status(401).json({ error: 'Bearer authentication token is required.' });
+      return;
+    }
+    if (caller.kind === 'invalid') {
+      res.status(caller.status).json({ error: caller.reason });
+      return;
+    }
 
-    // Section 9: Role-Based Permission Check — Only wedding_owner may perform host reauth for QR/security email changes
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
+    // Genuine Firebase ID token cryptographic + auth_time verification
+    if (caller.kind === 'firebase') {
+      if (!caller.isFreshAuth) {
+        res.status(401).json({
+          error:
+            'Firebase authentication is older than 5 minutes (stale auth_time). Complete fresh Google reauthentication and retry.',
+        });
+        return;
+      }
+      if (isProduction || !DEMO_WEDDING_FIXTURE_IDS.has(weddingId)) {
+        res.status(503).json({
+          verifiedAuth: true,
+          uid: caller.uid,
+          email: caller.email,
+          authTimeMs: caller.authTimeMs,
+          validUntilMs: caller.validUntilMs,
+          ownershipVerified: false,
+          error:
+            'Firebase ID token and 5-minute auth_time freshness verified cryptographically, but celebration ownership verification and production QR Lock persistence are disabled on AI Studio Starter Tier (Option C required).',
+        });
+        return;
+      }
+      // Verified Firebase account attempting to access synthetic demo fixture -> deny cross-account
+      res.status(403).json({
+        error:
+          'Genuine Firebase accounts cannot access isolated demonstration wedding fixtures.',
+      });
+      return;
+    }
+
+    // Dev Sandbox Demo Token path (strictly non-production)
+    if (isProduction || !isDemoSandboxEnabled) {
+      res.status(403).json({ error: 'Demo authentication is disabled in production.' });
+      return;
+    }
+    if (!DEMO_WEDDING_FIXTURE_IDS.has(weddingId)) {
+      res.status(403).json({
+        error: 'Demo tokens cannot access non-demo celebrations.',
+      });
+      return;
+    }
+
+    const state = secureQrStateByWeddingId.get(weddingId);
+    if (!state) {
+      res.status(404).json({ error: 'Demonstration celebration fixture not found.' });
+      return;
+    }
+
+    if (
+      caller.persona !== 'wedding_owner' ||
+      caller.boundWeddingId !== weddingId ||
+      caller.email !== state.ownerEmail.toLowerCase()
+    ) {
       appendSecurityAudit(state, {
-        actorEmail,
-        actorRole,
+        actorEmail: caller.email,
+        actorRole: caller.role,
         eventType: 'UNAUTHORIZED_ACTION_BLOCKED',
-        summary: `Blocked Google Reauthentication attempt by ${actorRole} (${actorEmail}). Only the authorised primary host (${state.ownerEmail}) is permitted.`,
+        summary: `Blocked reauthentication attempt by ${caller.role} (${caller.email}). Only the verified primary demo host (${state.ownerEmail}) is permitted.`,
       });
       res.status(403).json({
-        error: `Role permission denied (${actorRole}): Only the primary authorised host (${state.ownerEmail}) can reauthenticate for Secure QR Lock operations.`,
+        error: `Role permission denied (${caller.role}): Only the primary authorised host (${state.ownerEmail}) can reauthenticate for Secure QR Lock operations.`,
+      });
+      return;
+    }
+
+    if (!caller.isFreshAuth) {
+      res.status(401).json({
+        error: 'Demo reauthentication token is older than 5 minutes. Refresh your demo session.',
       });
       return;
     }
 
     const nowMs = Date.now();
-    const key = `${weddingId}:${actorEmail}`;
+    const key = `${weddingId}:${state.ownerEmail.toLowerCase()}`;
     freshGoogleReauthByKey.set(key, nowMs);
     state.lastFreshGoogleAuthAtMs = nowMs;
     state.freshGoogleAuthValidUntilMs = nowMs + FRESH_GOOGLE_AUTH_WINDOW_MS;
 
     appendSecurityAudit(state, {
-      actorEmail,
+      actorEmail: state.ownerEmail.toLowerCase(),
       actorRole: 'wedding_owner',
       eventType: 'GOOGLE_REAUTH_VERIFIED',
-      summary: `Fresh Google Reauthentication completed for ${actorEmail} (valid for 5 minutes until ${formatDisplayTime(
+      summary: `Fresh dev-sandbox reauthentication verified for ${state.ownerEmail} (valid for 5 minutes until ${formatDisplayTime(
         nowMs + FRESH_GOOGLE_AUTH_WINDOW_MS
       )}).`,
     });
@@ -704,42 +1192,26 @@ async function startServer() {
     });
   });
 
-  // 4. Issue Cryptographically Bound 6-Digit Email OTP Challenge (Section 4, 6, 7)
+  // 4. Issue Cryptographically Bound 6-Digit Email OTP Challenge (Non-Prod Dev Demo Only)
   app.post('/api/security/otp/send', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
     const actionType = String(req.body?.actionType || '') as SecurityOtpActionType;
     const proposedUpiId = String(req.body?.proposedUpiId || '').trim().toLowerCase();
     const proposedRecipientName = String(req.body?.proposedRecipientName || '').trim();
     const proposedSecurityEmail = String(req.body?.proposedSecurityEmail || '').trim().toLowerCase();
 
-    const state = getOrCreateSecureQrState(weddingId);
-
-    // Section 9: Strict Role Enforcement
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      appendSecurityAudit(state, {
-        actorEmail: actorEmail || 'unknown',
-        actorRole,
-        eventType: 'UNAUTHORIZED_ACTION_BLOCKED',
-        summary: `Blocked OTP request (${actionType}) by role "${actorRole}" (${actorEmail}). Only authorised host (${state.ownerEmail}) is allowed.`,
-      });
-      res.status(403).json({
-        error: `Access denied for role "${actorRole}". Public visitors, guests, other hosts, family co-owners, and Super Admins cannot request QR or security email OTPs.`,
-      });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
-
-    // Section 3 Step 3 / Section 8: Require fresh Google Reauthentication before issuing OTP
-    const freshAuth = verifyFreshGoogleAuth(weddingId, actorEmail);
-    if (!freshAuth.isFresh) {
-      res.status(401).json({
-        error:
-          'Fresh Google Reauthentication is required before requesting a security OTP. An existing login session alone is not sufficient — please complete Step 3 (Google Reauthentication) first.',
-      });
-      return;
-    }
+    const { state, actorEmail } = authz;
 
     const nowMs = Date.now();
     const clientIp = String(req.ip || req.socket.remoteAddress || 'local');
@@ -1007,16 +1479,26 @@ async function startServer() {
     });
   });
 
-  // 5. Verify 6-Digit Email OTP Atomically (Section 6)
-  app.post('/api/security/otp/verify', (req, res) => {
+  // 5. Verify 6-Digit Email OTP Atomically (Non-Prod Dev Demo Only)
+  app.post('/api/security/otp/verify', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
     const actionType = String(req.body?.actionType || '') as SecurityOtpActionType;
     const expectedConfigHash = String(req.body?.configHash || '').trim();
     const otpInput = String(req.body?.otpCode || '').trim();
 
-    const state = getOrCreateSecureQrState(weddingId);
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
+      return;
+    }
+    const { state, actorEmail } = authz;
+
     const challengeKey = `${weddingId}:${actionType}`;
     const challenge = activeOtpChallengesByKey.get(challengeKey);
     const nowMs = Date.now();
@@ -1140,22 +1622,24 @@ async function startServer() {
     });
   });
 
-  // 6. Register or Change Registered Security Email (Section 5)
+  // 6. Register or Change Registered Security Email (Non-Prod Dev Demo Only)
   app.post('/api/security/security-email/confirm', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
     const grantToken = String(req.body?.grantToken || '').trim();
     const proposedSecurityEmail = String(req.body?.proposedSecurityEmail || '').trim().toLowerCase();
 
-    const state = getOrCreateSecureQrState(weddingId);
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({
-        error: 'Only the authorised primary host can update the Registered Security Email.',
-      });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+    const { state, actorEmail } = authz;
 
     const grant = verifiedActionGrants.get(grantToken);
     const nowMs = Date.now();
@@ -1308,21 +1792,22 @@ async function startServer() {
     res.status(400).json({ error: 'Unsupported Security Email grant action.' });
   });
 
-  // Finalize Security Email Change after 24-hour cooling period
-  app.post('/api/security/security-email/finalize-after-cooling', (req, res) => {
+  // Finalize Security Email Change after 24-hour cooling period (Non-Prod Dev Demo Only)
+  app.post('/api/security/security-email/finalize-after-cooling', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
-    const state = getOrCreateSecureQrState(weddingId);
-    const nowMs = Date.now();
-
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({
-        error: 'Only the authorised primary host can finalise a Security Email change.',
-      });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+    const { state, actorEmail } = authz;
+    const nowMs = Date.now();
 
     if (!state.pendingSecurityEmailChange) {
       res.status(400).json({ error: 'No pending Security Email change request.' });
@@ -1354,34 +1839,31 @@ async function startServer() {
     res.json({ success: true, state });
   });
 
-  // 7. Section 3 (Steps 5 & 6) — First-Time UPI QR Registration & Secure QR Lock Activation
+  // 7. Section 3 (Steps 5 & 6) — First-Time UPI QR Registration & Secure QR Lock Activation (Non-Prod Dev Demo Only)
   app.post('/api/security/qr/register-initial', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
     const grantToken = String(req.body?.grantToken || '').trim();
     const proposedUpiId = String(req.body?.proposedUpiId || '').trim().toLowerCase();
     const proposedRecipientName = String(req.body?.proposedRecipientName || '').trim();
     const hostExplicitApproval = Boolean(req.body?.hostExplicitApproval);
 
-    const state = getOrCreateSecureQrState(weddingId);
-
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({ error: 'Only the authorised primary host can lock the recipient UPI QR.' });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+    const { state, actorEmail } = authz;
 
     if (!hostExplicitApproval) {
       res.status(400).json({
         error: 'Step 5 Final Approval is required: Please explicitly confirm the recipient UPI ID and Name.',
       });
-      return;
-    }
-
-    const freshAuth = verifyFreshGoogleAuth(weddingId, actorEmail);
-    if (!freshAuth.isFresh) {
-      res.status(401).json({ error: 'Fresh Google Reauthentication has expired. Please reauthenticate.' });
       return;
     }
 
@@ -1480,32 +1962,26 @@ async function startServer() {
     });
   });
 
-  // 8. Section 8 (Steps 1–10) — Request Existing QR Replacement (Starts 24h Cooling & Freezes Gifting)
+  // 8. Section 8 (Steps 1–10) — Request Existing QR Replacement (Non-Prod Dev Demo Only)
   app.post('/api/security/qr/request-replacement', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
     const grantToken = String(req.body?.grantToken || '').trim();
     const proposedUpiId = String(req.body?.proposedUpiId || '').trim().toLowerCase();
     const proposedRecipientName = String(req.body?.proposedRecipientName || '').trim();
     const hostExplicitApproval = Boolean(req.body?.hostExplicitApproval);
 
-    const state = getOrCreateSecureQrState(weddingId);
-
-    // Section 9: Role-Based Permission Check
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      appendSecurityAudit(state, {
-        actorEmail: actorEmail || 'unknown',
-        actorRole,
-        eventType: 'UNAUTHORIZED_ACTION_BLOCKED',
-        summary: `Blocked QR replacement request by role "${actorRole}" (${actorEmail}).`,
-      });
-      res.status(403).json({
-        error: `Role permission denied (${actorRole}): Only the authorised primary host may request a QR replacement.`,
-      });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+    const { state, actorEmail } = authz;
 
     if (!state.activeConfig) {
       res.status(400).json({
@@ -1517,14 +1993,6 @@ async function startServer() {
     if (!hostExplicitApproval) {
       res.status(400).json({
         error: 'Explicit host approval of the proposed replacement recipient configuration is required.',
-      });
-      return;
-    }
-
-    const freshAuth = verifyFreshGoogleAuth(weddingId, actorEmail);
-    if (!freshAuth.isFresh) {
-      res.status(401).json({
-        error: 'Fresh Google Reauthentication is required to request a QR replacement.',
       });
       return;
     }
@@ -1628,22 +2096,25 @@ async function startServer() {
     });
   });
 
-  // 9. Section 8 (Steps 11–17) — Finalize QR Replacement After 24-Hour Cooling Period
+  // 9. Section 8 (Steps 11–17) — Finalize QR Replacement After 24-Hour Cooling Period (Non-Prod Dev Demo Only)
   app.post('/api/security/qr/finalize-replacement', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
     const grantToken = String(req.body?.grantToken || '').trim();
     const confirmConfigHash = String(req.body?.confirmConfigHash || '').trim();
 
-    const state = getOrCreateSecureQrState(weddingId);
-    const nowMs = Date.now();
-
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({ error: 'Only the authorised primary host can finalise a QR replacement.' });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+    const { state, actorEmail } = authz;
+    const nowMs = Date.now();
 
     if (!state.pendingReplacement) {
       res.status(400).json({ error: 'No pending QR replacement request found.' });
@@ -1656,14 +2127,6 @@ async function startServer() {
         error: `24-hour security cooling period has not finished yet (Server timestamp check: ends at ${formatDisplayTime(
           state.pendingReplacement.coolingEndsAtMs
         )}).`,
-      });
-      return;
-    }
-
-    const freshAuth = verifyFreshGoogleAuth(weddingId, actorEmail);
-    if (!freshAuth.isFresh) {
-      res.status(401).json({
-        error: 'Fresh Google Reauthentication is required after the 24-hour cooling period.',
       });
       return;
     }
@@ -1765,23 +2228,23 @@ async function startServer() {
     });
   });
 
-  // 10. Section 8 — Cancel Suspicious QR Replacement Request
-  // CRITICAL: "A cancelled change must not automatically reactivate gifting without appropriate security verification."
+  // 10. Section 8 — Cancel Suspicious QR Replacement Request (Non-Prod Dev Demo Only)
   app.post('/api/security/qr/cancel-replacement', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
 
-    const state = getOrCreateSecureQrState(weddingId);
-    const nowMs = Date.now();
-
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({
-        error: 'Only the authorised primary host can cancel a pending QR replacement request.',
-      });
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: false,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+    const { state, actorEmail } = authz;
+    const nowMs = Date.now();
 
     if (!state.pendingReplacement) {
       res.status(400).json({ error: 'No pending QR replacement request to cancel.' });
@@ -1790,16 +2253,14 @@ async function startServer() {
 
     const cancelledProposal = `${state.pendingReplacement.proposedRecipientName} (${state.pendingReplacement.proposedUpiId})`;
     state.pendingReplacement = null;
-    // Keep gifting frozen until host completes fresh Google reauth + Email OTP unfreeze!
     state.lockStatus = 'cancelled_frozen';
     state.giftingFrozen = true;
     state.frozenAtMs = nowMs;
     state.frozenAtIso = new Date(nowMs).toISOString();
     state.frozenByRole = 'wedding_owner';
     state.freezeReason =
-      'Pending QR replacement was cancelled by the host. For your security, Direct UPI gifting remains paused until you complete fresh Google Reauthentication and Email OTP verification to reactivate gifting.';
+      'Pending QR replacement was cancelled by the host. For your security, Direct UPI gifting remains paused until you complete fresh reauthentication and Email OTP verification to reactivate gifting.';
 
-    // Invalidate any active finalize_qr_change OTP challenge
     const finalizeChallenge = activeOtpChallengesByKey.get(`${weddingId}:finalize_qr_change`);
     if (finalizeChallenge) {
       finalizeChallenge.invalidated = true;
@@ -1809,7 +2270,7 @@ async function startServer() {
       actorEmail,
       actorRole: 'wedding_owner',
       eventType: 'QR_REPLACEMENT_CANCELLED_FROZEN',
-      summary: `Cancelled pending QR replacement request for ${cancelledProposal}. Direct UPI gifting remains frozen until verified unfreeze (Google Reauthentication + Email OTP).`,
+      summary: `Cancelled pending QR replacement request for ${cancelledProposal}. Direct UPI gifting remains frozen until verified unfreeze.`,
     });
 
     if (state.securityEmail) {
@@ -1817,9 +2278,7 @@ async function startServer() {
         weddingId,
         toEmail: state.securityEmail,
         subject: 'ShagunShri Security Alert — Pending QR Replacement Cancelled (Gifting Paused)',
-        bodyText: `Namaste,\n\nThe pending QR replacement request (${cancelledProposal}) on ${state.coupleNames} has been cancelled.\n\nFor your protection, Direct UPI gifting and monetary wishlist contributions remain paused. To reactivate gifting with your previous locked QR (v${
-          state.activeConfig?.version || 1
-        }), please complete fresh Google Reauthentication and Email OTP verification in Payment Security.\n\nWarm regards,\nShagunShri Security Team\nShagun se sapno tak...`,
+        bodyText: `Namaste,\n\nThe pending QR replacement request (${cancelledProposal}) on ${state.coupleNames} has been cancelled.\n\nFor your protection, Direct UPI gifting and monetary wishlist contributions remain paused.\n\nWarm regards,\nShagunShri Security Team\nShagun se sapno tak...`,
         category: 'security_notification',
       });
     }
@@ -1831,39 +2290,64 @@ async function startServer() {
     });
   });
 
-  // 11. Section 10 — Emergency Freeze Gifting (Immediate without waiting for OTP!)
-  // Also supports Section 9 Super Admin security freeze (while blocking Super Admin from replacing QR)
+  // 11. Section 10 — Emergency Freeze Gifting (Immediate without waiting for OTP)
   app.post('/api/security/qr/emergency-freeze', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
-    const reason = String(req.body?.reason || '').trim();
+    const reason = String(req.body?.reason || '').trim().slice(0, 300);
 
-    const state = getOrCreateSecureQrState(weddingId);
-    const nowMs = Date.now();
+    const caller = await resolveCallerAuth(req);
+    if (caller.kind === 'anonymous') {
+      res.status(401).json({ error: 'Bearer authentication token is required.' });
+      return;
+    }
+    if (caller.kind === 'invalid') {
+      res.status(caller.status).json({ error: caller.reason });
+      return;
+    }
 
-    const isOwner =
-      actorRole === 'wedding_owner' && actorEmail === state.ownerEmail.toLowerCase();
-    const isSuperAdmin =
-      (actorRole === 'platform_owner' || actorRole === 'platform_admin') &&
-      TRUSTED_SUPER_ADMIN_EMAILS.has(actorEmail);
-
-    if (!isOwner && !isSuperAdmin) {
-      appendSecurityAudit(state, {
-        actorEmail: actorEmail || 'unknown',
-        actorRole,
-        eventType: 'UNAUTHORIZED_ACTION_BLOCKED',
-        summary: `Blocked unauthorized freeze attempt by ${actorRole} (${actorEmail}).`,
-      });
-      res.status(403).json({
+    if (isProduction || !isDemoSandboxEnabled || !DEMO_WEDDING_FIXTURE_IDS.has(weddingId)) {
+      res.status(503).json({
         error:
-          'Only the authorised primary host (or Super Admin for security incident protection) can freeze gifting.',
+          'Authoritative celebration ownership verification & production QR persistence require Option C migration. Production gifting and QR displays are already disabled (fail-closed) in this Starter Tier environment.',
       });
       return;
     }
 
-    // Cancel any pending replacement when Emergency Freeze is triggered
+    const state = secureQrStateByWeddingId.get(weddingId);
+    if (!state) {
+      res.status(404).json({ error: 'Demonstration celebration fixture not found.' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const isDemoOwner =
+      caller.kind === 'demo' &&
+      caller.persona === 'wedding_owner' &&
+      caller.boundWeddingId === weddingId &&
+      caller.email === state.ownerEmail.toLowerCase();
+    const isFirebaseSuperAdmin =
+      caller.kind === 'firebase' && TRUSTED_SUPER_ADMIN_EMAILS.has(caller.email);
+    const isDemoAdmin =
+      caller.kind === 'demo' &&
+      (caller.persona === 'platform_admin_demo' || caller.persona === 'dev_super_admin');
+
+    if (!isDemoOwner && !isFirebaseSuperAdmin && !isDemoAdmin) {
+      const blockedRole: SecurityActorRole =
+        caller.kind === 'firebase' ? 'other_host' : caller.role;
+      appendSecurityAudit(state, {
+        actorEmail: caller.email,
+        actorRole: blockedRole,
+        eventType: 'UNAUTHORIZED_ACTION_BLOCKED',
+        summary: `Blocked unauthorized freeze attempt by ${blockedRole} (${caller.email}).`,
+      });
+      res.status(403).json({
+        error:
+          'Only the authorised primary host (or verified Super Admin for security incident protection) can freeze gifting.',
+      });
+      return;
+    }
+
     if (state.pendingReplacement) {
       state.pendingReplacement = null;
     }
@@ -1872,17 +2356,21 @@ async function startServer() {
     state.frozenAtMs = nowMs;
     state.frozenAtIso = new Date(nowMs).toISOString();
 
-    if (isSuperAdmin && !isOwner) {
+    if (isFirebaseSuperAdmin || isDemoAdmin) {
+      const adminRole: 'platform_owner' | 'platform_admin' =
+        caller.email === 'adityaa.451485@gmail.com' || caller.email === 'founder@shagunly.in'
+          ? 'platform_owner'
+          : 'platform_admin';
       state.lockStatus = 'admin_security_frozen';
-      state.frozenByRole = actorRole;
+      state.frozenByRole = adminRole;
       state.freezeReason =
         reason ||
         'Temporarily suspended by ShagunShri Platform Security Administration for payment protection.';
       appendSecurityAudit(state, {
-        actorEmail,
-        actorRole,
+        actorEmail: caller.email,
+        actorRole: adminRole,
         eventType: 'ADMIN_SECURITY_FREEZE_ACTIVATED',
-        summary: `Super Admin (${actorEmail}) froze Direct UPI gifting & wishlist contributions for security protection. Reason: ${state.freezeReason}`,
+        summary: `Super Admin (${caller.email}) froze Direct UPI gifting & wishlist contributions for security protection. Reason: ${state.freezeReason}`,
       });
     } else {
       state.lockStatus = 'emergency_frozen';
@@ -1891,7 +2379,7 @@ async function startServer() {
         reason ||
         'Emergency Freeze Gifting activated immediately by the celebration host. All Direct UPI QR displays and monetary wishlist contributions are paused.';
       appendSecurityAudit(state, {
-        actorEmail,
+        actorEmail: caller.email,
         actorRole: 'wedding_owner',
         eventType: 'EMERGENCY_FREEZE_ACTIVATED',
         summary: `Authorised host activated Emergency Freeze Gifting immediately (no OTP delay). Public UPI QR hidden and wishlist contributions paused.`,
@@ -1905,7 +2393,7 @@ async function startServer() {
         subject: 'ShagunShri Urgent Security Alert — Emergency Freeze Gifting Activated',
         bodyText: `Namaste,\n\nEmergency Freeze Gifting has been activated on your ShagunShri celebration (${state.coupleNames}) at ${formatDisplayTime(
           nowMs
-        )}.\n\nWhat this means:\n- Your recipient UPI QR code is immediately hidden from your public celebration website and digital invitations.\n- Monetary wishlist contribution submissions are paused.\n- Any pending QR replacement requests have been cancelled.\n\nTo unfreeze and reactivate gifting, you must complete fresh Google Reauthentication and Email OTP verification.\n\nWarm regards,\nShagunShri Security Team\nShagun se sapno tak...`,
+        )}.\n\nWarm regards,\nShagunShri Security Team\nShagun se sapno tak...`,
         category: 'security_notification',
       });
     }
@@ -1916,31 +2404,24 @@ async function startServer() {
     });
   });
 
-  // 12. Unfreeze & Reactivate Gifting (Requires Fresh Google Reauth + Email OTP)
+  // 12. Unfreeze & Reactivate Gifting (Requires Fresh Auth + Email OTP, Non-Prod Dev Demo Only)
   app.post('/api/security/qr/unfreeze', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const actorRole = String(req.body?.actorRole || 'wedding_owner') as SecurityActorRole;
     const grantToken = String(req.body?.grantToken || '').trim();
 
-    const state = getOrCreateSecureQrState(weddingId);
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: true,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
+      return;
+    }
+    const { state, actorEmail } = authz;
     const nowMs = Date.now();
-
-    if (actorRole !== 'wedding_owner' || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({
-        error: 'Only the authorised primary host can unfreeze and reactivate gifting.',
-      });
-      return;
-    }
-
-    const freshAuth = verifyFreshGoogleAuth(weddingId, actorEmail);
-    if (!freshAuth.isFresh) {
-      res.status(401).json({
-        error: 'Fresh Google Reauthentication is required to unfreeze gifting.',
-      });
-      return;
-    }
 
     const expectedConfigHash = state.activeConfig?.configHash || 'UNFREEZE_ACTIVE_CONFIG';
     const grant = verifiedActionGrants.get(grantToken);
@@ -1978,7 +2459,7 @@ async function startServer() {
       actorEmail,
       actorRole: 'wedding_owner',
       eventType: 'GIFTING_UNFROZEN_REACTIVATED',
-      summary: `Reactivated Direct UPI gifting and wishlist contributions after fresh Google Reauthentication and Email OTP verification (Active Lock v${
+      summary: `Reactivated Direct UPI gifting and wishlist contributions after fresh reauthentication and Email OTP verification (Active Lock v${
         state.activeConfig?.version || 1
       }).`,
       configVersion: state.activeConfig?.version,
@@ -1990,7 +2471,7 @@ async function startServer() {
         weddingId,
         toEmail: state.securityEmail,
         subject: 'ShagunShri — Direct UPI Gifting Reactivated',
-        bodyText: `Namaste,\n\nDirect UPI gifting and wishlist contributions have been unfrozen and reactivated for ${state.coupleNames} following fresh Google Reauthentication and Email OTP verification.\n\nActive Locked Recipient: ${
+        bodyText: `Namaste,\n\nDirect UPI gifting and wishlist contributions have been unfrozen and reactivated for ${state.coupleNames}.\n\nActive Locked Recipient: ${
           state.activeConfig?.recipientName || state.coupleNames
         } (${state.activeConfig?.upiId || 'N/A'})\n\nWarm regards,\nShagunShri Security Team\nShagun se sapno tak...`,
         category: 'security_notification',
@@ -2004,25 +2485,28 @@ async function startServer() {
   });
 
   // 13. Test-Mode Server Clock Fast-Forward for 24-Hour Cooling Period Verification
-  // Disabled in production; requires owner email in non-production dev/test mode and clears pre-cooling auth.
-  app.post('/api/security/test-mode/advance-cooling-clock', (req, res) => {
+  // Strictly non-production dev sandbox only; requires signed demo owner token bound to weddingId.
+  app.post('/api/security/test-mode/advance-cooling-clock', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (isProduction && process.env.SHAGUNSHRI_ENABLE_TEST_MODE !== 'true') {
+    if (isProduction || !isDemoSandboxEnabled) {
       res.status(403).json({
         error: 'Test-mode cooling clock simulation is disabled in production.',
       });
       return;
     }
     const weddingId = String(req.body?.weddingId || '').trim();
-    const actorEmail = String(req.body?.actorEmail || '').trim().toLowerCase();
-    const target = String(req.body?.target || 'qr_replacement'); // 'qr_replacement' | 'security_email'
-    const state = getOrCreateSecureQrState(weddingId);
-    if (!actorEmail || actorEmail !== state.ownerEmail.toLowerCase()) {
-      res.status(403).json({
-        error: 'Only the authorised celebration owner can use test-mode cooling simulation.',
-      });
+    const target = String(req.body?.target || 'qr_replacement');
+    const caller = await resolveCallerAuth(req);
+    const authz = authorizeDemoOwnerAction({
+      caller,
+      weddingId,
+      requireFreshReauth: false,
+    });
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+    const { state } = authz;
     const nowMs = Date.now();
 
     if (target === 'qr_replacement' && state.pendingReplacement) {
@@ -2030,13 +2514,13 @@ async function startServer() {
       state.pendingReplacement.coolingEndsAtMs = nowMs - 60000;
       state.pendingReplacement.coolingEndsAtIso = new Date(nowMs - 60000).toISOString();
       state.pendingReplacement.status = 'ready_for_final_unlock';
-      // Require fresh Google Reauthentication after cooling completes
+      // Clear pre-cooling fresh reauth so post-cooling finalization requires fresh authentication
       freshGoogleReauthByKey.delete(`${weddingId}:${state.ownerEmail.toLowerCase()}`);
       state.freshGoogleAuthValidUntilMs = 0;
       res.json({
         success: true,
         message:
-          'Test-Mode Simulation: Advanced server cooling timestamp by 24 hours. Step 11 (Post-Cooling Fresh Google Reauthentication + Second Email OTP) is now unlocked.',
+          'Test-Mode Simulation: Advanced server cooling timestamp by 24 hours. Post-Cooling Fresh Authentication + Second Email OTP is now required.',
         state,
       });
       return;

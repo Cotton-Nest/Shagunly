@@ -341,15 +341,17 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           </div>
 
           <div className="space-y-3">
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => void loginAuthorizedSuperAdminTestAccount()}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#782F40] hover:bg-[#612332] text-white font-medium text-sm flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              Authenticate with Authorized Super Admin Test Account (superadmin@shagunly.in)
-            </button>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void loginAuthorizedSuperAdminTestAccount()}
+                className="w-full py-3.5 px-5 rounded-xl bg-[#782F40] hover:bg-[#612332] text-white font-medium text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                Open Dev Sandbox Admin Preview (Disabled in Production)
+              </button>
+            )}
 
             <button
               type="button"
@@ -357,7 +359,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
               onClick={() => void signInWithGoogle()}
               className="w-full py-3 px-5 rounded-xl border border-[#D8CFC0] hover:bg-[#FAF7F2] text-[#1F1A1C] font-medium text-sm flex items-center justify-center gap-2 transition cursor-pointer"
             >
-              Sign in with Verified Google Admin Account (adityaa.451485@gmail.com)
+              Sign in with Verified Google Admin Account
             </button>
 
             <button
@@ -540,8 +542,8 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   Super Admin Executive Overview
                 </h1>
                 <p className="text-sm text-[#6E6366]">
-                  Real-time multi-tenant SaaS metrics, simulated gift volume, and 3% platform
-                  commission performance.
+                  Real-time multi-celebration SaaS metrics, simulated gift volume, and 0% commission
+                  V2.0 membership performance.
                 </p>
               </div>
               <div className="flex items-center gap-1.5 bg-white border border-[#E5DDD0] rounded-xl p-1">
@@ -658,7 +660,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                       Simulated Gift Volume &amp; Commission Revenue ({periodFilter})
                     </h3>
                     <p className="text-xs text-[#6E6366]">
-                      Separates couple gift principal from {BRAND_CONFIG.brandName} 3% service fee revenue
+                      Tracks direct host gift volume alongside archived V1 fee records (0% in {BRAND_CONFIG.brandName} V2.0)
                     </p>
                   </div>
                   <span className="text-[11px] px-2.5 py-1 rounded bg-amber-100 text-amber-900 font-medium">
@@ -2555,7 +2557,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                       Gift Contribution Demonstration Mode
                     </div>
                     <div className="text-[11px] text-[#6E6366]">
-                      Allow guests to simulate shagun contributions with 3% fee preview
+                      Allow guests to simulate Direct UPI shagun &amp; wishlist blessings at 0% commission
                     </div>
                   </div>
                   <input

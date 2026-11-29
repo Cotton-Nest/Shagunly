@@ -296,6 +296,20 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
           </div>
         </div>
 
+        {/* Phase 3 Clarity Callout: Independent Celebration vs. Internal Ceremony Schedule */}
+        <div className="mb-6 p-4 rounded-xl bg-white border border-[#E4D5C3] flex items-start gap-3 text-xs text-[#262626]/85">
+          <Info className="w-4 h-4 text-[#782F40] shrink-0 mt-0.5" />
+          <div className="leading-relaxed">
+            <strong className="text-[#782F40]">Celebration vs. Internal Ceremony Schedule:</strong>{' '}
+            Your membership&apos;s <strong>Celebration / Event</strong> allowance covers{' '}
+            <strong>independent published celebration websites</strong> (such as a Wedding,
+            Engagement, Housewarming, or Milestone Birthday) with a shared guest pool across all
+            of them. Adding multiple <strong>internal ceremonies</strong> inside one celebration
+            (like Haldi, Mehendi, Sangeet, Baraat, and Reception) does{' '}
+            <strong>not</strong> consume extra celebration slots.
+          </div>
+        </div>
+
         {/* Responsive Grid of 7 Plans */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {enabledPlans.map((plan) => {

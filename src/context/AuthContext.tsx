@@ -69,6 +69,8 @@ export interface UserProfile {
   isDemoSession: boolean;
   firebaseAuthActive?: boolean;
   serverAdminVerified?: boolean;
+  devSandboxAdminVerified?: boolean;
+  demoSandboxToken?: string;
   adminPermissions?: AdminPermissions;
 }
 
@@ -129,14 +131,19 @@ const DEFAULT_DEMO_COUPLE: UserProfile = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 async function verifyServerAdminAuthorization(
-  email: string,
-  emailVerified: boolean
+  idToken: string
 ): Promise<{ authorized: boolean; role: ShagunlyRole }> {
+  if (!idToken) {
+    return { authorized: false, role: 'wedding_owner' };
+  }
   try {
     const res = await fetch('/api/admin/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, emailVerified }),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({}),
     });
     if (!res.ok) {
       return { authorized: false, role: 'wedding_owner' };
@@ -163,18 +170,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const stored = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as UserProfile;
-        // Never trust localStorage admin elevation without re-verification
+        // Demo sessions are strictly prohibited outside explicit non-production dev mode
+        if (parsed.isDemoSession && !import.meta.env.DEV) {
+          sessionStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(STORAGE_KEY);
+          return null;
+        }
+        // Never trust persisted admin flags without fresh server/Firebase verification
+        parsed.serverAdminVerified = false;
+        parsed.devSandboxAdminVerified = false;
         if (parsed.role === 'platform_owner' || parsed.role === 'platform_admin') {
-          if (!parsed.serverAdminVerified) {
-            parsed.role = 'wedding_owner';
-          }
+          parsed.role = 'wedding_owner';
         }
         return parsed;
       }
     } catch {
       // ignore storage errors
     }
-    return DEFAULT_DEMO_COUPLE;
+    return import.meta.env.DEV ? DEFAULT_DEMO_COUPLE : null;
   });
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -205,7 +218,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!fbUser) return;
       try {
         const email = (fbUser.email || '').toLowerCase();
-        const serverCheck = await verifyServerAdminAuthorization(email, fbUser.emailVerified);
+        const idToken = await fbUser.getIdToken();
+        const serverCheck = await verifyServerAdminAuthorization(idToken);
 
         // Check Firestore /admins/{uid} and /users/{uid}
         let role: ShagunlyRole = serverCheck.authorized ? serverCheck.role : 'wedding_owner';
@@ -297,7 +311,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cred = await signInWithPopup(auth, googleProvider);
       const fbUser = cred.user;
       const email = (fbUser.email || '').toLowerCase();
-      const serverCheck = await verifyServerAdminAuthorization(email, fbUser.emailVerified);
+      const idToken = await fbUser.getIdToken();
+      const serverCheck = await verifyServerAdminAuthorization(idToken);
       const role: ShagunlyRole = serverCheck.authorized ? serverCheck.role : 'wedding_owner';
 
       const profile: UserProfile = {
@@ -337,7 +352,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cleanEmail = email.trim().toLowerCase();
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
       const fbUser = cred.user;
-      const serverCheck = await verifyServerAdminAuthorization(cleanEmail, fbUser.emailVerified);
+      const idToken = await fbUser.getIdToken();
+      const serverCheck = await verifyServerAdminAuthorization(idToken);
 
       const profile: UserProfile = {
         id: fbUser.uid,
@@ -455,6 +471,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     weddingCity?: string,
     themeId?: string
   ): UserProfile => {
+    if (!import.meta.env.DEV || auth.currentUser) {
+      setAuthError(
+        !import.meta.env.DEV
+          ? 'Demonstration couple login is strictly disabled in production.'
+          : 'Sign out of your genuine Firebase account before switching to a demonstration fixture.'
+      );
+      return user || DEFAULT_DEMO_COUPLE;
+    }
+
     const cleanNames = (coupleNames || '').trim() || DEFAULT_DEMO_COUPLE.coupleNames;
     const cleanEmail = (email || '').trim().toLowerCase() || DEFAULT_DEMO_COUPLE.email;
 
@@ -473,30 +498,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isDemoSession: true,
       firebaseAuthActive: false,
       serverAdminVerified: false,
+      devSandboxAdminVerified: false,
     };
 
     persistProfile(profile);
     return profile;
   };
 
-  // Authorized Administrative Test Account verified by Server RBAC (/api/admin/verify)
+  // Isolated Non-Production Dev Sandbox Reviewer Account (never elevates Firebase/Production Super Admin)
   const loginAuthorizedSuperAdminTestAccount = async (): Promise<UserProfile | null> => {
+    if (!import.meta.env.DEV) {
+      setAuthError(
+        'Demonstration Super Admin access is strictly disabled in production. Sign in with an authorised Google Admin account.'
+      );
+      return null;
+    }
     setIsLoading(true);
     setAuthError(null);
     try {
-      const testAdminEmail = 'superadmin@shagunly.in';
-      const check = await verifyServerAdminAuthorization(testAdminEmail, true);
-      if (!check.authorized) {
-        setAuthError('Server rejected administrative authorization.');
+      const res = await fetch('/api/demo/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          persona: 'dev_super_admin',
+          weddingId: 'wedding_aarav_ananya',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.token) {
+        setAuthError(data.error || 'Dev sandbox session server rejected administrative preview.');
         return null;
       }
       const adminProfile: UserProfile = {
-        id: 'admin_shagunly_platform_owner',
+        id: 'dev_sandbox_reviewer',
         weddingId: 'wedding_aarav_ananya',
         slug: 'aarav-ananya',
-        coupleNames: 'ShagunShri Platform Owner',
-        email: testAdminEmail,
-        role: 'platform_owner',
+        coupleNames: 'ShagunShri Dev Sandbox Reviewer',
+        email: data.actorEmail || 'sandbox.reviewer@demo.shagunly.in',
+        role: 'platform_admin',
         accountStatus: 'active',
         emailVerified: true,
         weddingDate: '14 February 2027',
@@ -504,12 +543,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         themeId: 'royal-heritage',
         isDemoSession: true,
         firebaseAuthActive: false,
-        serverAdminVerified: true,
+        serverAdminVerified: false,
+        devSandboxAdminVerified: true,
+        demoSandboxToken: String(data.token),
         adminPermissions: FULL_OWNER_PERMISSIONS,
       };
       persistProfile(adminProfile);
-      setAuthNotice('Authenticated as ShagunShri Super Admin (Server-Verified Platform Owner).');
+      setAuthNotice('Authenticated in Non-Production Dev Sandbox Review Mode.');
       return adminProfile;
+    } catch {
+      setAuthError('Unable to reach backend /api/demo/session for dev sandbox review.');
+      return null;
     } finally {
       setIsLoading(false);
     }
@@ -530,9 +574,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateCoupleProfile = (data: Partial<UserProfile>) => {
     setUser((prev) => {
-      const base = prev || DEFAULT_DEMO_COUPLE;
+      const base = prev || (import.meta.env.DEV ? DEFAULT_DEMO_COUPLE : null);
+      if (!base) return null;
       // Prevent client-side privilege escalation via updateCoupleProfile
-      const { role: _ignoreRole, serverAdminVerified: _ignoreAdmin, ...safeData } = data;
+      const {
+        role: _ignoreRole,
+        serverAdminVerified: _ignoreAdmin,
+        devSandboxAdminVerified: _ignoreDevAdmin,
+        demoSandboxToken: _ignoreDemoToken,
+        firebaseAuthActive: _ignoreFbActive,
+        ...safeData
+      } = data;
       const updated = { ...base, ...safeData };
       try {
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
@@ -546,12 +598,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isSuperAdmin = Boolean(
     user &&
-      user.serverAdminVerified &&
-      (user.role === 'platform_owner' || user.role === 'platform_admin')
+      ((user.firebaseAuthActive &&
+        user.serverAdminVerified &&
+        (user.role === 'platform_owner' || user.role === 'platform_admin')) ||
+        (import.meta.env.DEV &&
+          user.isDemoSession &&
+          user.devSandboxAdminVerified &&
+          Boolean(user.demoSandboxToken) &&
+          (user.role === 'platform_owner' || user.role === 'platform_admin')))
   );
 
   const isPlatformOwner = Boolean(
-    user && user.serverAdminVerified && user.role === 'platform_owner'
+    user && user.firebaseAuthActive && user.serverAdminVerified && user.role === 'platform_owner'
   );
 
   return (

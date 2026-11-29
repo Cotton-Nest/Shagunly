@@ -9,6 +9,10 @@ import {
   formatCleanCeremonyTitle,
   isValidDesignatedCouplePhoto,
 } from '../data/weddingCardData';
+import {
+  getCelebrationProfile,
+  formatHonoreeDisplayNames,
+} from '../data/celebrationProfiles';
 import { buildQrSvgMarkup } from '../utils/qrCodeGenerator';
 import { formatDisplayWeddingUrl } from '../utils/slugEngine';
 import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
@@ -34,6 +38,15 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
 }) => {
   const [imgLoadFailed, setImgLoadFailed] = useState(false);
   const template = resolveCardTemplate(card.templateId, customTemplates);
+  const activeProfile = getCelebrationProfile(card.celebrationCategory);
+  const resolvedDisplayNames =
+    card.coupleNamesDisplay ||
+    formatHonoreeDisplayNames(
+      card.partnerOneName,
+      card.partnerTwoName,
+      card.celebrationCategory
+    );
+  const isWeddingCategory = activeProfile.slug === 'wedding';
   const formatSpec =
     WEDDING_CARD_FORMATS.find((f) => f.id === card.formatId) || WEDDING_CARD_FORMATS[0];
 
@@ -268,7 +281,13 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
             className="text-sm sm:text-base font-bold tracking-wide"
           >
             <span style={{ color: gold }}>
-              {fullPageMode ? 'Wedding Ceremonies & Celebrations' : 'Wedding Events'}
+              {fullPageMode
+                ? isWeddingCategory
+                  ? 'Wedding Ceremonies & Celebrations'
+                  : `${activeProfile.shortTag} Schedule & Gatherings`
+                : isWeddingCategory
+                  ? 'Wedding Events'
+                  : 'Celebration Schedule'}
             </span>
           </span>
           <span className="h-[1px] flex-1 max-w-14 opacity-60" style={{ backgroundColor: gold }} />
@@ -461,7 +480,7 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                   className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg text-xs font-semibold shadow-xs transition-transform active:scale-98 cursor-pointer border"
                 >
                   <span style={{ color: isDarkTheme ? gold : primaryText }}>
-                    Explore Our Wedding Wishlist →
+                    {isWeddingCategory ? 'Explore Our Wedding Wishlist →' : 'Explore Our Wishlist →'}
                   </span>
                 </a>
               </div>
@@ -576,10 +595,7 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                       >
                         <img
                           src={card.couplePhotoUrl}
-                          alt={
-                            card.coupleNamesDisplay ||
-                            `${card.partnerOneName} & ${card.partnerTwoName}`
-                          }
+                          alt={resolvedDisplayNames}
                           className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"
                           onError={() => setImgLoadFailed(true)}
@@ -589,7 +605,7 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                   </div>
                 )}
 
-                {/* Both Partners' Names in Large Elegant Serif Typography */}
+                {/* Honoree Name(s) in Large Elegant Serif Typography */}
                 <h2
                   style={{
                     ...headingFontStyle,
@@ -597,7 +613,7 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                   }}
                   className="text-3xl sm:text-4xl font-bold tracking-tight leading-none text-balance pt-0.5"
                 >
-                  {card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`}
+                  {resolvedDisplayNames}
                 </h2>
 
                 {/* Decorative Divider Beneath Names */}
@@ -693,7 +709,7 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                   style={{ ...headingFontStyle, color: primaryText }}
                   className="text-2xl sm:text-3xl font-bold"
                 >
-                  {card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`}
+                  {resolvedDisplayNames}
                 </h3>
                 {renderUnderNameDivider()}
               </div>
@@ -709,7 +725,7 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                   style={{ ...headingFontStyle, color: primaryText }}
                   className="text-2xl sm:text-3xl font-bold"
                 >
-                  {card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`}
+                  {resolvedDisplayNames}
                 </h3>
                 {renderUnderNameDivider()}
               </div>

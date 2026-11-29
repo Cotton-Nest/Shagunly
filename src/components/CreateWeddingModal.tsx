@@ -31,41 +31,35 @@ import {
   CELEBRATION_CATEGORIES,
   CelebrationCategorySlug,
 } from '../data/membershipArchitecture';
+import {
+  getCelebrationProfile,
+  formatHonoreeDisplayNames,
+  buildStarterWishlistFromProfile,
+} from '../data/celebrationProfiles';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import {
   generateSlugFromPartnerNames,
   getDynamicWeddingUrl,
+  getDynamicCelebrationUrl,
   normalizeCoupleSlug,
 } from '../utils/slugEngine';
 import { OptimizedPicture } from './OptimizedPicture';
 
 interface CreateWeddingViewProps {
   demoData: DemoWeddingData;
+  initialCategory?: CelebrationCategorySlug;
   onUpdateDemoWedding?: (updated: Partial<DemoWeddingData>) => void;
   onAddCustomGoal?: (goal: WishlistGoal) => void;
   onViewLiveDemo: (slug?: string) => void;
   onOpenDashboard?: () => void;
 }
 
-const ONBOARDING_STEPS = [
-  { step: 1, title: 'Register / Sign In', optional: false },
-  { step: 2, title: 'Couple Names', optional: false },
-  { step: 3, title: 'Wedding Date', optional: false },
-  { step: 4, title: 'Cover Photo', optional: true },
-  { step: 5, title: 'Our Story', optional: true },
-  { step: 6, title: 'Select Theme', optional: false },
-  { step: 7, title: 'Dream Wishlist', optional: true },
-  { step: 8, title: 'Website URL', optional: false },
-  { step: 9, title: 'Privacy Settings', optional: true },
-  { step: 10, title: 'Preview & Publish', optional: false },
-];
-
 const CURATED_COVER_OPTIONS = [
-  { label: 'Udaipur Palace Mandap', url: SHAGUNLY_IMAGES.heroWedding },
-  { label: 'Royal Couple Portrait', url: SHAGUNLY_IMAGES.demoCouple },
-  { label: 'Sandstone Heritage Arch', url: SHAGUNLY_IMAGES.themePalace },
-  { label: 'Coastal Honeymoon Sunset', url: SHAGUNLY_IMAGES.goalHoneymoon },
+  { label: 'Royal Mandap & Celebration Arch', url: SHAGUNLY_IMAGES.heroWedding },
+  { label: 'Festive Host & Family Portrait', url: SHAGUNLY_IMAGES.demoCouple },
+  { label: 'Sandstone Heritage Courtyard', url: SHAGUNLY_IMAGES.themePalace },
+  { label: 'Dream Travel & Milestone Sunset', url: SHAGUNLY_IMAGES.goalHoneymoon },
   { label: 'First Home Courtyard', url: SHAGUNLY_IMAGES.goalHome },
   { label: 'Artisanal Dining & Hospitality', url: SHAGUNLY_IMAGES.goalCulinary },
 ];
@@ -73,6 +67,7 @@ const CURATED_COVER_OPTIONS = [
 const WIZARD_DRAFT_STORAGE_KEY = 'shagunly_onboarding_wizard_draft_v2';
 
 export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
+  initialCategory,
   onViewLiveDemo,
   onOpenDashboard,
 }) => {
@@ -84,66 +79,41 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     setActiveWeddingById,
   } = useTenant();
 
-  const [currentStep, setCurrentStep] = useState<number>(1);
+  const initialCatSlug = initialCategory || 'wedding';
+  const initialProfile = getCelebrationProfile(initialCatSlug);
+
+  const [currentStep, setCurrentStep] = useState<number>(initialCategory ? 2 : 1);
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [email, setEmail] = useState<string>('kabir.meera@demo.shagunly.in');
-  const [partnerOne, setPartnerOne] = useState<string>('Kabir Oberoi');
-  const [partnerTwo, setPartnerTwo] = useState<string>('Meera Rathore');
-  const [celebrationCategory, setCelebrationCategory] = useState<CelebrationCategorySlug>('wedding');
-  const [recipientUpiId, setRecipientUpiId] = useState<string>('kabir.meera@okaxis');
+  const [partnerOne, setPartnerOne] = useState<string>(
+    initialProfile.slug === 'wedding' ? 'Kabir Oberoi' : initialProfile.honoreeOnePlaceholder.replace(/^e\.g\.\s*/i, '')
+  );
+  const [partnerTwo, setPartnerTwo] = useState<string>(
+    initialProfile.slug === 'wedding'
+      ? 'Meera Rathore'
+      : initialProfile.requireSecondHonoree
+      ? initialProfile.honoreeTwoPlaceholder.replace(/^e\.g\.\s*/i, '')
+      : ''
+  );
+  const [celebrationCategory, setCelebrationCategory] = useState<CelebrationCategorySlug>(initialCatSlug);
   const [weddingDate, setWeddingDate] = useState<string>('18 December 2027');
   const [weddingDateIso, setWeddingDateIso] = useState<string>('2027-12-18');
   const [city, setCity] = useState<string>('Jodhpur, Rajasthan');
   const [venue, setVenue] = useState<string>('Umaid Bhawan Gardens, Jodhpur');
   const [heroImage, setHeroImage] = useState<string>(SHAGUNLY_IMAGES.heroWedding);
   const [coupleImage, setCoupleImage] = useState<string>(SHAGUNLY_IMAGES.demoCouple);
-  const [storyExcerpt, setStoryExcerpt] = useState<string>(
-    'What began over filter coffee and vinyl records in Delhi grew into six years of adventures across two continents.'
-  );
-  const [fullStory, setFullStory] = useState<string>(
-    'From late-night walks around Lodhi Garden to planning our winter celebration in Jodhpur, every chapter of our story has been shaped by the warmth of our families and friends.'
-  );
-  const [welcomeNote, setWelcomeNote] = useState<string>(
-    'Your presence and blessings at our wedding mean everything to us. Instead of boxed gifts, we have curated a few meaningful dreams we are building together.'
-  );
-  const [thankYouNote, setThankYouNote] = useState<string>(
-    'Thank you for showering our new beginning with your heartfelt blessings and love.'
-  );
-  const [selectedThemeId, setSelectedThemeId] = useState<string>('royal-heritage');
+  const [storyExcerpt, setStoryExcerpt] = useState<string>(initialProfile.defaultStoryExcerpt);
+  const [fullStory, setFullStory] = useState<string>(initialProfile.defaultFullStory);
+  const [welcomeNote, setWelcomeNote] = useState<string>(initialProfile.defaultWelcomeNote);
+  const [thankYouNote, setThankYouNote] = useState<string>(initialProfile.defaultThankYouNote);
+  const [selectedThemeId, setSelectedThemeId] = useState<string>(initialProfile.recommendedThemeId);
   const [coverLayout, setCoverLayout] = useState<CoverLayoutStyle>('arch-frame');
   const [fontPairing, setFontPairing] = useState<FontPairingStyle>('cormorant-jakarta');
   const [animationsEnabled, setAnimationsEnabled] = useState<boolean>(true);
 
-  const [wishlistGoals, setWishlistGoals] = useState<WishlistGoal[]>([
-    {
-      id: 'wiz-goal-1',
-      title: 'Amalfi Coast & Tuscany Honeymoon Drive',
-      category: 'Dream honeymoon',
-      description: 'Sunset cliffside dinners, vineyard stays, and coastal drives on our first journey as a married couple.',
-      coupleNote: 'Thank you for helping us create memories we will cherish forever!',
-      targetAmount: 210000,
-      raisedAmount: 0,
-      contributorsCount: 0,
-      image: SHAGUNLY_IMAGES.goalHoneymoon,
-      suggestedAmounts: [501, 1001, 2101, 5001],
-      isActive: true,
-      orderIndex: 0,
-    },
-    {
-      id: 'wiz-goal-2',
-      title: 'First Home Dining Table & Teak Credenza',
-      category: 'Home furniture',
-      description: 'Handcrafted solid Burma teak 8-seater dining table for hosting family dinners in our new home.',
-      coupleNote: 'Every family dinner around this table will remind us of your love.',
-      targetAmount: 145000,
-      raisedAmount: 0,
-      contributorsCount: 0,
-      image: SHAGUNLY_IMAGES.goalHome,
-      suggestedAmounts: [501, 1001, 2101, 5001],
-      isActive: true,
-      orderIndex: 1,
-    },
-  ]);
+  const [wishlistGoals, setWishlistGoals] = useState<WishlistGoal[]>(() =>
+    buildStarterWishlistFromProfile(initialProfile, 1)
+  );
 
   // New goal form fields inside Step 7
   const [newGoalTitle, setNewGoalTitle] = useState('');
@@ -152,7 +122,12 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [newGoalDescription, setNewGoalDescription] = useState('');
 
   // Step 8: Personalized URL Slug
-  const [customSlug, setCustomSlug] = useState<string>('kabir-meera');
+  const [customSlug, setCustomSlug] = useState<string>(() =>
+    generateSlugFromPartnerNames(
+      initialProfile.slug === 'wedding' ? 'Kabir Oberoi' : initialProfile.honoreeOnePlaceholder.replace(/^e\.g\.\s*/i, ''),
+      initialProfile.slug === 'wedding' ? 'Meera Rathore' : initialProfile.requireSecondHonoree ? initialProfile.honoreeTwoPlaceholder.replace(/^e\.g\.\s*/i, '') : ''
+    )
+  );
   const [slugTouchedManually, setSlugTouchedManually] = useState<boolean>(false);
 
   // Step 9: Privacy settings
@@ -168,6 +143,50 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [publishedTenant, setPublishedTenant] = useState<DemoWeddingData | null>(null);
+
+  const activeProfile = getCelebrationProfile(celebrationCategory);
+  const urlPrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
+
+  const applyCategoryDefaults = (catSlug: CelebrationCategorySlug) => {
+    const profile = getCelebrationProfile(catSlug);
+    setCelebrationCategory(catSlug);
+    setSelectedThemeId(profile.recommendedThemeId);
+    setStoryExcerpt(profile.defaultStoryExcerpt);
+    setFullStory(profile.defaultFullStory);
+    setWelcomeNote(profile.defaultWelcomeNote);
+    setThankYouNote(profile.defaultThankYouNote);
+    setWishlistGoals(buildStarterWishlistFromProfile(profile));
+    if (!profile.requireSecondHonoree && partnerTwo === 'Meera Rathore') {
+      setPartnerTwo('');
+    }
+    if (profile.requireSecondHonoree && !partnerTwo.trim()) {
+      setPartnerTwo(profile.honoreeTwoPlaceholder.replace(/^e\.g\.\s*/i, ''));
+    }
+    if (partnerOne === 'Kabir Oberoi' && profile.slug !== 'wedding') {
+      setPartnerOne(profile.honoreeOnePlaceholder.replace(/^e\.g\.\s*/i, ''));
+    }
+  };
+
+  useEffect(() => {
+    if (initialCategory) {
+      applyCategoryDefaults(initialCategory);
+      setCurrentStep(2);
+      setPublishedTenant(null);
+    }
+  }, [initialCategory]);
+
+  const ONBOARDING_STEPS = [
+    { step: 1, title: 'Register / Sign In', optional: false },
+    { step: 2, title: activeProfile.honoreeHeading, optional: false },
+    { step: 3, title: activeProfile.dateLabel, optional: false },
+    { step: 4, title: 'Cover Photo', optional: true },
+    { step: 5, title: activeProfile.storyKicker, optional: true },
+    { step: 6, title: 'Select Theme', optional: false },
+    { step: 7, title: 'Gift Wishlist', optional: true },
+    { step: 8, title: 'Website URL', optional: false },
+    { step: 9, title: 'Privacy Settings', optional: true },
+    { step: 10, title: 'Preview & Publish', optional: false },
+  ];
 
   // Load saved onboarding draft on mount if available
   useEffect(() => {
@@ -245,14 +264,18 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       }
     }
     if (currentStep === 2) {
-      if (!partnerOne.trim() || !partnerTwo.trim()) {
-        setValidationError("Please enter both partners' names to continue.");
+      if (!partnerOne.trim()) {
+        setValidationError(`Please enter ${activeProfile.honoreeOneLabel} to continue.`);
+        return false;
+      }
+      if (activeProfile.requireSecondHonoree && !partnerTwo.trim()) {
+        setValidationError(`Please enter ${activeProfile.honoreeTwoLabel} to continue.`);
         return false;
       }
     }
     if (currentStep === 3) {
       if (!weddingDate.trim()) {
-        setValidationError('Please specify your wedding celebration date.');
+        setValidationError(`Please specify your ${activeProfile.dateLabel.toLowerCase()}.`);
         return false;
       }
     }
@@ -324,17 +347,21 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     }
 
     const p1 = partnerOne.trim() || 'Kabir Oberoi';
-    const p2 = partnerTwo.trim() || 'Meera Rathore';
-    const s1 = p1.split(/\s+/)[0];
-    const s2 = p2.split(/\s+/)[0];
-    const coupleNames = `${s1} & ${s2}`;
+    const p2 = partnerTwo.trim();
+    const coupleNames = formatHonoreeDisplayNames(p1, p2, celebrationCategory);
+    const s1 = p1.split(/\s+/)[0] || 'ShagunShri';
+    const s2 = p2 ? p2.split(/\s+/)[0] : '';
+    const computedHashtag = s2
+      ? `#${s1}${activeProfile.defaultHashtagPrefix}${s2}`
+      : `#${s1}${activeProfile.defaultHashtagPrefix}`;
 
     const created = createOrRegisterCoupleTenant({
       email,
       partnerOne: p1,
       partnerTwo: p2,
       coupleNames,
-      hashtag: `#${s1}Weds${s2}`,
+      honoreeRoleLabel: activeProfile.honoreeHeading,
+      hashtag: computedHashtag,
       slug: slugValidation.normalizedSlug,
       weddingDate,
       weddingDateIso,
@@ -348,8 +375,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       thankYouNote,
       themeId: selectedTheme.id,
       celebrationCategory,
-      recipientUpiId: recipientUpiId.trim() || `${slugValidation.normalizedSlug}@okaxis`,
-      recipientAccountHolder: coupleNames,
+      recipientUpiId: '',
+      recipientAccountHolder: '',
       publicationStatus: asDraftOnly ? 'draft' : 'published',
       onboardingCompleted: !asDraftOnly,
       onboardingStep: 10,
@@ -402,7 +429,12 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const progressPercent = Math.round((currentStep / ONBOARDING_STEPS.length) * 100);
 
   if (publishedTenant) {
-    const fullUrl = getDynamicWeddingUrl(publishedTenant.slug);
+    const pubProfile = getCelebrationProfile(publishedTenant.celebrationCategory);
+    const pubPrefix = pubProfile.slug === 'wedding' ? 'w' : 'c';
+    const fullUrl =
+      pubPrefix === 'c'
+        ? getDynamicCelebrationUrl(publishedTenant.slug, 'c')
+        : getDynamicWeddingUrl(publishedTenant.slug);
     return (
       <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-6">
@@ -412,26 +444,26 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           <div className="space-y-2">
             <div className="text-xs font-semibold text-[#782F40] uppercase tracking-wider">
               {publishedTenant.publicationStatus === 'published'
-                ? 'Wedding Website Published · Demonstration Mode'
-                : 'Saved as Private Draft · Demonstration Mode'}
+                ? `${pubProfile.title} Website Published · Sandbox Mode`
+                : 'Saved as Private Draft · Sandbox Mode'}
             </div>
             <h1 className="font-serif-luxury text-4xl sm:text-5xl font-bold text-[#262626]">
               Congratulations, {publishedTenant.coupleNames}!
             </h1>
             <p className="text-sm text-[#262626]/75 max-w-xl mx-auto leading-relaxed">
-              Your independent multi-tenant ShagunShri wedding website and dream wishlist have been created with isolated tenant data.
+              Your independent multi-tenant ShagunShri {pubProfile.celebrationNoun} website and gift wishlist are ready. Configure your UPI QR destination anytime inside Secure QR Lock in your Host Dashboard.
             </p>
           </div>
 
           <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] max-w-xl mx-auto space-y-2">
             <div className="text-xs font-semibold text-[#262626]/65">
-              Your Unique Personalised Wedding Website URL
+              Your Personalised Celebration Website URL
             </div>
             <div className="font-mono text-sm sm:text-base font-bold text-[#782F40] break-all">
               {fullUrl}
             </div>
             <div className="text-[11px] text-[#262626]/60">
-              Slug reserved in multi-tenant registry: <strong>/w/{publishedTenant.slug}</strong>
+              Slug reserved in multi-tenant registry: <strong>/{pubPrefix}/{publishedTenant.slug}</strong>
             </div>
           </div>
 
@@ -441,7 +473,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               onClick={() => onViewLiveDemo(publishedTenant.slug)}
               className="px-6 py-3.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2"
             >
-              <span>Visit /w/{publishedTenant.slug}</span>
+              <span>Visit /{pubPrefix}/{publishedTenant.slug}</span>
               <ExternalLink className="w-4 h-4 text-[#E4D5C3]" />
             </button>
 
@@ -452,7 +484,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 className="px-6 py-3.5 rounded-lg bg-[#262626] hover:bg-black text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2"
               >
                 <LayoutDashboard className="w-4 h-4 text-[#B89A5E]" />
-                <span>Open Couple SaaS Dashboard</span>
+                <span>Open Host Dashboard</span>
               </button>
             )}
           </div>
@@ -468,13 +500,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         <div className="space-y-2 max-w-2xl">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#782F40]">
             <Sparkles className="w-4 h-4 text-[#B89A5E]" />
-            <span>Step {currentStep} of 10 · ShagunShri Guided Couple Onboarding Wizard</span>
+            <span>Step {currentStep} of 10 · {activeProfile.title} Onboarding Wizard</span>
           </div>
           <h1 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
-            Create Your Personalised Wedding Website
+            Create Your Personalised Celebration Website
           </h1>
           <p className="text-sm text-[#262626]/75 leading-relaxed">
-            Set up your independent ShagunShri wedding website (<em className="font-serif-luxury font-semibold text-[15px] text-[#9C6A2C]">Shagun se sapno tak...</em>), claim your unique <strong>/w/couple-slug</strong> URL, and curate your dream wishlist in 10 guided steps.
+            Set up your independent ShagunShri celebration page (<em className="font-serif-luxury font-semibold text-[15px] text-[#9C6A2C]">Shagun se sapno tak...</em>), claim your unique <strong>/{urlPrefix}/slug</strong> URL, and curate your gift wishlist across 13 occasions.
           </p>
         </div>
 
@@ -695,43 +727,62 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           </div>
         )}
 
-        {/* STEP 2: ENTER BOTH PARTNERS' NAMES */}
+        {/* STEP 2: ENTER CELEBRATION CATEGORY & HONOREE NAMES */}
         {currentStep === 2 && (
           <div className="max-w-2xl space-y-5">
             <div>
-              <span className="text-xs font-semibold text-[#782F40]">Step 2 of 10 · Couple Details</span>
+              <span className="text-xs font-semibold text-[#782F40]">
+                Step 2 of 10 · {activeProfile.title} Details
+              </span>
               <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                Enter Both Partners’ Names &amp; Celebration City
+                Select Celebration Type &amp; Enter {activeProfile.honoreeHeading}
               </h2>
               <p className="text-sm text-[#262626]/75 mt-1">
-                Your names will headline your wedding website and automatically generate your personalised wedding URL suggestion.
+                Choose from all 13 ShagunShri celebration categories—we tailor starter ceremonies, wishlist milestones, and your URL link automatically.
               </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#262626] mb-1">
+                Celebration Category (13 Supported Occasions) *
+              </label>
+              <select
+                value={celebrationCategory}
+                onChange={(e) => applyCategoryDefaults(e.target.value as CelebrationCategorySlug)}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm font-semibold text-[#782F40]"
+              >
+                {CELEBRATION_CATEGORIES.map((cat) => (
+                  <option key={cat.slug} value={cat.slug}>
+                    {cat.title} ({cat.hindiSubtitle})
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Partner One Full Name *
+                  {activeProfile.honoreeOneLabel} *
                 </label>
                 <input
                   type="text"
                   required
                   value={partnerOne}
                   onChange={(e) => setPartnerOne(e.target.value)}
-                  placeholder="e.g. Kabir Oberoi"
+                  placeholder={activeProfile.honoreeOnePlaceholder}
                   className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Partner Two Full Name *
+                  {activeProfile.honoreeTwoLabel} {activeProfile.requireSecondHonoree ? '*' : ''}
                 </label>
                 <input
                   type="text"
-                  required
+                  required={activeProfile.requireSecondHonoree}
                   value={partnerTwo}
                   onChange={(e) => setPartnerTwo(e.target.value)}
-                  placeholder="e.g. Meera Rathore"
+                  placeholder={activeProfile.honoreeTwoPlaceholder}
                   className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
                 />
               </div>
@@ -752,7 +803,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Optional Wedding Venue
+                  {activeProfile.venueLabel} (Optional)
                 </label>
                 <input
                   type="text"
@@ -764,53 +815,29 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/80 space-y-1.5">
               <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Celebration Category (13 Supported Occasions) *
-                </label>
-                <select
-                  value={celebrationCategory}
-                  onChange={(e) => setCelebrationCategory(e.target.value as CelebrationCategorySlug)}
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm font-semibold text-[#782F40]"
-                >
-                  {CELEBRATION_CATEGORIES.map((cat) => (
-                    <option key={cat.slug} value={cat.slug}>
-                      {cat.title} ({cat.hindiSubtitle})
-                    </option>
-                  ))}
-                </select>
+                Auto-suggested Celebration URL: <strong className="text-[#782F40]">/{urlPrefix}/{customSlug}</strong> (Customise in Step 8).
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Demonstration Direct UPI ID (100% Shagun · 0% Commission)
-                </label>
-                <input
-                  type="text"
-                  value={recipientUpiId}
-                  onChange={(e) => setRecipientUpiId(e.target.value)}
-                  placeholder="e.g. kabir.meera@okaxis"
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm font-mono text-[#262626]"
-                />
+              <div className="text-[#262626]/70">
+                <strong>Direct UPI Security:</strong> Recipient UPI QR details are kept isolated from website editing and can be configured anytime in your Host Dashboard under <strong>Secure QR Lock</strong>.
               </div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/75">
-              Auto-suggested Celebration URL: <strong className="text-[#782F40]">/w/{customSlug}</strong> (You can customise this in Step 8).
             </div>
           </div>
         )}
 
-        {/* STEP 3: SELECT WEDDING DATE */}
+        {/* STEP 3: SELECT CELEBRATION DATE */}
         {currentStep === 3 && (
           <div className="max-w-2xl space-y-5">
             <div>
-              <span className="text-xs font-semibold text-[#782F40]">Step 3 of 10 · Celebration Date</span>
+              <span className="text-xs font-semibold text-[#782F40]">
+                Step 3 of 10 · {activeProfile.dateLabel}
+              </span>
               <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                When Is Your Wedding Celebration?
+                When Is Your {activeProfile.title}?
               </h2>
               <p className="text-sm text-[#262626]/75 mt-1">
-                We use your wedding date to display a live celebration countdown on your public website and couple dashboard.
+                We use this date to display a live celebration countdown on your public website and host dashboard.
               </p>
             </div>
 
@@ -1446,18 +1473,18 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           </div>
         )}
 
-        {/* STEP 10: PREVIEW AND PUBLISH WEDDING WEBSITE */}
+        {/* STEP 10: PREVIEW AND PUBLISH CELEBRATION WEBSITE */}
         {currentStep === 10 && (
           <div className="space-y-6">
             <div>
               <span className="text-xs font-semibold text-[#782F40]">
-                Step 10 of 10 · Review, Preview &amp; Publish
+                Step 10 of 10 · Review, Preview &amp; Publish ({activeProfile.title})
               </span>
               <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                Ready to Launch Your ShagunShri Wedding Page
+                Ready to Launch Your ShagunShri Celebration Page
               </h2>
               <p className="text-sm text-[#262626]/75 mt-1">
-                Review your personalised wedding configuration below. You can publish immediately or save as an unpublished draft in your Couple Dashboard.
+                Review your personalised {activeProfile.celebrationNoun} configuration below. You can publish immediately or save as an unpublished draft in your Host Dashboard.
               </p>
             </div>
 
@@ -1466,10 +1493,10 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 <div className="flex items-center justify-between border-b border-[#E4D5C3] pb-3">
                   <div>
                     <div className="text-xs font-semibold text-[#782F40]">
-                      Personalised URL: /w/{slugValidation.normalizedSlug}
+                      Personalised URL: /{urlPrefix}/{slugValidation.normalizedSlug} · {activeProfile.shortTag}
                     </div>
                     <h3 className="font-serif-luxury text-3xl font-bold text-[#262626]">
-                      {partnerOne.split(/\s+/)[0]} &amp; {partnerTwo.split(/\s+/)[0]}
+                      {formatHonoreeDisplayNames(partnerOne, partnerTwo, celebrationCategory)}
                     </h3>
                   </div>
                   <span className="px-3 py-1 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold text-[#782F40]">
@@ -1479,13 +1506,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <span className="text-[#262626]/60">Partners:</span>
+                    <span className="text-[#262626]/60">{activeProfile.honoreeHeading}:</span>
                     <div className="font-semibold text-[#262626]">
-                      {partnerOne} &amp; {partnerTwo}
+                      {partnerTwo.trim() ? `${partnerOne} & ${partnerTwo}` : partnerOne}
                     </div>
                   </div>
                   <div>
-                    <span className="text-[#262626]/60">Wedding Date:</span>
+                    <span className="text-[#262626]/60">{activeProfile.dateLabel}:</span>
                     <div className="font-semibold text-[#262626]">{weddingDate}</div>
                   </div>
                   <div>
@@ -1497,7 +1524,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   <div>
                     <span className="text-[#262626]/60">Visibility &amp; Wishlist:</span>
                     <div className="font-semibold text-[#262626] capitalize">
-                      {visibility} · {wishlistGoals.length} Dream Goals
+                      {visibility} · {wishlistGoals.length} Wishlist Goals
                     </div>
                   </div>
                 </div>
@@ -1516,7 +1543,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     Free Shubh (₹0) Membership · 0% Gift Commission
                   </h4>
                   <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
-                    Your account starts on the free <strong>Shubh (₹0)</strong> membership (5 guests, 1 celebration, 15 days validity, 3 wishlist items) with <strong>0% commission</strong> on Direct UPI gifts. You can upgrade anytime to unlock more guests, events, themes, and extended validity.
+                    Your account starts on the free <strong>Shubh (₹0)</strong> membership (5 guests, 1 celebration, 15 days validity, 3 wishlist items) with <strong>0% commission</strong> on Direct UPI gifts. Upgrade anytime to unlock more guests, events, themes, and extended validity.
                   </p>
                 </div>
 
@@ -1527,7 +1554,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     className="w-full py-3.5 px-5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
                   >
                     <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
-                    <span>Publish Wedding Website (/w/{slugValidation.normalizedSlug})</span>
+                    <span>Publish Celebration Page (/{urlPrefix}/{slugValidation.normalizedSlug})</span>
                   </button>
                   <button
                     type="button"

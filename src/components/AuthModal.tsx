@@ -244,111 +244,115 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </form>
         </div>
 
-        {/* 1 Authorized Administrative Test Account (Section 19) */}
-        <div className="p-5 rounded-2xl bg-[#1A1417] text-[#F5EFE6] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#E9D7B9]" />
-              <span className="text-xs uppercase tracking-wider font-semibold text-[#E9D7B9]">
-                Authorized Administrative Test Account (RBAC Verified)
-              </span>
-            </div>
-            <div className="font-serif-luxury text-2xl font-bold text-white">
-              {BRAND_CONFIG.brandName} Platform Owner (superadmin@shagunly.in)
-            </div>
-            <p className="text-xs text-[#C7B9BC]">
-              Unlocks the 15-section <code>/super-admin</code> control panel, dynamic commission
-              management (default 3%), 18-column transaction ledger, and KYC monitor.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={async () => {
-                await loginAuthorizedSuperAdminTestAccount();
-                if (onNavigateToSuperAdmin) onNavigateToSuperAdmin();
-              }}
-              className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#91394E] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Sign In &amp; Open /super-admin</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 3 Fictional Couple Accounts Switcher (Section 19) */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#262626]">
-            <Users className="w-4 h-4 text-[#782F40]" />
-            <span>
-              Three Fictional Couple Test Accounts ({weddings.length} Active Multi-Tenant Websites):
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3">
-            {weddings.map((w) => {
-              const isCurrent =
-                !isSuperAdmin && (user?.weddingId === w.id || user?.slug === w.slug);
-              const theme = resolveWeddingTheme(w.themeId);
-
-              return (
-                <div
-                  key={w.id}
-                  className={`p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                    isCurrent
-                      ? 'border-[#782F40] bg-[#782F40]/5'
-                      : 'border-[#E4D5C3] bg-[#FAF7F2]'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                        {w.coupleNames}
-                      </span>
-                      <code className="px-2 py-0.5 rounded bg-white border border-[#E4D5C3] text-xs font-mono font-bold text-[#782F40]">
-                        /w/{w.slug}
-                      </code>
-                      {isCurrent && (
-                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-semibold">
-                          Active Couple Session ✓
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-[#262626]/70">
-                      {w.weddingDate} · {w.city} · Theme: <strong>{theme.name}</strong> ·{' '}
-                      {w.wishlist.length} Wishlist Goals
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSelectAndSignInTenant(w.id!);
-                        if (onNavigateToDashboard) onNavigateToDashboard();
-                      }}
-                      className="px-3.5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      <LayoutDashboard className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                      <span>Open Couple Dashboard</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSelectAndSignInTenant(w.id!);
-                        onNavigateToDemo(w.slug);
-                      }}
-                      className="px-3 py-2 rounded-lg bg-white hover:bg-[#E4D5C3]/30 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <span>View /w/{w.slug}</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </button>
-                  </div>
+        {/* Non-Production Dev Sandbox Admin & Fictional Couple Accounts */}
+        {import.meta.env.DEV && (
+          <>
+            <div className="p-5 rounded-2xl bg-[#1A1417] text-[#F5EFE6] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#E9D7B9]" />
+                  <span className="text-xs uppercase tracking-wider font-semibold text-[#E9D7B9]">
+                    Non-Production Dev Sandbox Reviewer Account
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+                <div className="font-serif-luxury text-2xl font-bold text-white">
+                  {BRAND_CONFIG.brandName} Dev Sandbox Reviewer (Disabled in Production)
+                </div>
+                <p className="text-xs text-[#C7B9BC]">
+                  Issues a short-lived signed dev-only token for the 15-section{' '}
+                  <code>/super-admin</code> preview. Production <code>/super-admin</code> requires
+                  verified Google Sign-In.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const profile = await loginAuthorizedSuperAdminTestAccount();
+                    if (profile && onNavigateToSuperAdmin) onNavigateToSuperAdmin();
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#91394E] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Open Dev /super-admin Preview</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#262626]">
+                <Users className="w-4 h-4 text-[#782F40]" />
+                <span>
+                  Dev Sandbox Couple Fixtures ({weddings.length} Isolated Seeded Websites):
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3">
+                {weddings.map((w) => {
+                  const isCurrent =
+                    !isSuperAdmin && (user?.weddingId === w.id || user?.slug === w.slug);
+                  const theme = resolveWeddingTheme(w.themeId);
+
+                  return (
+                    <div
+                      key={w.id}
+                      className={`p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                        isCurrent
+                          ? 'border-[#782F40] bg-[#782F40]/5'
+                          : 'border-[#E4D5C3] bg-[#FAF7F2]'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                            {w.coupleNames}
+                          </span>
+                          <code className="px-2 py-0.5 rounded bg-white border border-[#E4D5C3] text-xs font-mono font-bold text-[#782F40]">
+                            /w/{w.slug}
+                          </code>
+                          {isCurrent && (
+                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-semibold">
+                              Active Couple Session ✓
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-[#262626]/70">
+                          {w.weddingDate} · {w.city} · Theme: <strong>{theme.name}</strong> ·{' '}
+                          {w.wishlist.length} Wishlist Goals
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectAndSignInTenant(w.id!);
+                            if (onNavigateToDashboard) onNavigateToDashboard();
+                          }}
+                          className="px-3.5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <LayoutDashboard className="w-3.5 h-3.5 text-[#E4D5C3]" />
+                          <span>Open Couple Dashboard</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectAndSignInTenant(w.id!);
+                            onNavigateToDemo(w.slug);
+                          }}
+                          className="px-3 py-2 rounded-lg bg-white hover:bg-[#E4D5C3]/30 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <span>View /w/{w.slug}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
 
         {isAuthenticated && user && (
           <div className="pt-4 border-t border-[#E4D5C3] flex flex-wrap items-center justify-between gap-3">

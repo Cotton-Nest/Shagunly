@@ -51,6 +51,7 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
     togglePromotionStatus,
     updateUpgradePolicy,
     grantComplimentaryMembership,
+    getAccountUsageSummaryForWedding,
   } = useTenant();
 
   const [subTab, setSubTab] = useState<
@@ -1014,6 +1015,117 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                   <span>Auto-Recommend Higher Tier When Better Value</span>
                 </label>
               </div>
+
+              {/* Phase 3 Guest & Celebration Governance Controls */}
+              <div className="mt-4 p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-4">
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-[#782F40]">
+                    Phase 3 Guest, Draft &amp; Ceremony Schedule Governance
+                  </div>
+                  <p className="text-[11px] text-[#262626]/70 mt-0.5">
+                    Configure draft limits, internal ceremony caps, alert thresholds, and minimum
+                    tier gates. Existing purchased customer snapshots remain locked to their
+                    purchase-time plan allowances.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">Max Unpublished Drafts / Host</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={upgradePolicy.draftCelebrationsLimit ?? 3}
+                      onChange={(e) =>
+                        updateUpgradePolicy(
+                          { draftCelebrationsLimit: Math.max(1, Number(e.target.value) || 3) },
+                          adminEmail
+                        )
+                      }
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Ceremony Schedule Cap / Celebration
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={upgradePolicy.scheduleEntriesPerCelebrationLimit ?? 20}
+                      onChange={(e) =>
+                        updateUpgradePolicy(
+                          {
+                            scheduleEntriesPerCelebrationLimit: Math.max(
+                              1,
+                              Number(e.target.value) || 20
+                            ),
+                          },
+                          adminEmail
+                        )
+                      }
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Usage Alert Thresholds (%)
+                    </label>
+                    <input
+                      type="text"
+                      value={(upgradePolicy.usageNotificationThresholds || [80, 90, 100]).join(', ')}
+                      onChange={(e) => {
+                        const parsed = e.target.value
+                          .split(',')
+                          .map((s) => Math.min(100, Math.max(10, Math.round(Number(s.trim())))))
+                          .filter((n) => Number.isFinite(n) && n > 0);
+                        if (parsed.length > 0) {
+                          updateUpgradePolicy(
+                            { usageNotificationThresholds: Array.from(new Set(parsed)).sort((a, b) => a - b) },
+                            adminEmail
+                          );
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    { key: 'guestCrudMinTier' as const, label: 'Guest CRUD Min Tier' },
+                    { key: 'customGuestGroupsMinTier' as const, label: 'Custom Groups Min Tier' },
+                    { key: 'csvImportMinTier' as const, label: 'CSV Import Min Tier' },
+                    { key: 'rsvpPortalMinTier' as const, label: 'Tokenized RSVP Min Tier' },
+                    {
+                      key: 'personalisedCardInviteMinTier' as const,
+                      label: 'Personalised Card Invite Min Tier',
+                    },
+                  ].map((ctrl) => (
+                    <div key={ctrl.key}>
+                      <label className="block font-semibold mb-1">{ctrl.label}</label>
+                      <select
+                        value={upgradePolicy[ctrl.key] ?? 0}
+                        onChange={(e) =>
+                          updateUpgradePolicy(
+                            { [ctrl.key]: Number(e.target.value) || 0 },
+                            adminEmail
+                          )
+                        }
+                        className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3]"
+                      >
+                        {membershipPlans.map((pl) => (
+                          <option key={pl.id} value={pl.tierOrder}>
+                            Tier {pl.tierOrder} · {pl.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1111,8 +1223,8 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                   <tr className="border-b border-[#E4D5C3] bg-[#FAF7F2] uppercase text-[#262626]/75">
                     <th className="p-3">Celebration Host</th>
                     <th className="p-3">Active Plan</th>
-                    <th className="p-3">Guests Used</th>
-                    <th className="p-3">Events Used</th>
+                    <th className="p-3">Shared Guests Used</th>
+                    <th className="p-3">Celebrations Used</th>
                     <th className="p-3">Validity Remaining</th>
                     <th className="p-3">Type</th>
                   </tr>
@@ -1123,7 +1235,7 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                     const mem = userMemberships[wid];
                     if (!mem) return null;
                     const expiry = evaluateMembershipExpiry(mem);
-                    const actualGuests = w.managedGuests?.length ?? mem.guestsUsedCount;
+                    const usage = getAccountUsageSummaryForWedding(wid);
 
                     return (
                       <tr key={wid} className="hover:bg-[#FAF7F2]/60">
@@ -1136,11 +1248,11 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                         <td className="p-3 font-bold text-[#782F40]">
                           {mem.planName} (v{mem.planVersion})
                         </td>
-                        <td className="p-3">
-                          {actualGuests} / {mem.totalGuestAllowance}
+                        <td className="p-3 tabular-nums">
+                          {usage.guestsUsed} / {usage.totalGuestAllowance}
                         </td>
-                        <td className="p-3">
-                          {w.events.length} / {mem.totalEventAllowance}
+                        <td className="p-3 tabular-nums">
+                          {usage.celebrationsUsed} / {usage.totalCelebrationAllowance}
                         </td>
                         <td className="p-3">
                           <span

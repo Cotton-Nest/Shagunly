@@ -73,6 +73,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'ownerUserId', 'slug', 'coupleNames', 'publicationStatus', 'visibility', 'createdAt']) &&
         data.keys().hasOnly([
           'id', 'ownerUserId', 'slug', 'coupleNames', 'partnerOne', 'partnerTwo',
+          'celebrationCategory', 'honoreeRoleLabel',
           'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
           'fullStory', 'heroImageUrl', 'coupleImageUrl', 'themeId',
           'publicationStatus', 'visibility', 'createdAt', 'updatedAt'
@@ -84,6 +85,8 @@ service cloud.firestore {
         data.publicationStatus in ['published', 'draft', 'unpublished', 'suspended'] &&
         data.visibility in ['public', 'unlisted', 'private'] &&
         data.createdAt is int &&
+        (!('celebrationCategory' in data) || (data.celebrationCategory is string && data.celebrationCategory.size() <= 64)) &&
+        (!('honoreeRoleLabel' in data) || (data.honoreeRoleLabel is string && data.honoreeRoleLabel.size() <= 80)) &&
         (!('heroImageUrl' in data) || isCleanAssetOrHttpsUrl(data.heroImageUrl)) &&
         (!('coupleImageUrl' in data) || isCleanAssetOrHttpsUrl(data.coupleImageUrl));
     }
@@ -112,6 +115,7 @@ service cloud.firestore {
       return data.keys().hasAll(['slug', 'weddingId', 'ownerUserId', 'coupleNames', 'publicationStatus', 'visibility']) &&
         data.keys().hasOnly([
           'slug', 'weddingId', 'ownerUserId', 'coupleNames', 'partnerOne', 'partnerTwo',
+          'celebrationCategory', 'honoreeRoleLabel',
           'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
           'heroImageUrl', 'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
         ]) &&
@@ -121,6 +125,8 @@ service cloud.firestore {
         data.coupleNames is string && data.coupleNames.size() > 0 && data.coupleNames.size() <= 140 &&
         data.publicationStatus in ['published', 'unpublished', 'suspended'] &&
         data.visibility in ['public', 'unlisted', 'private'] &&
+        (!('celebrationCategory' in data) || (data.celebrationCategory is string && data.celebrationCategory.size() <= 64)) &&
+        (!('honoreeRoleLabel' in data) || (data.honoreeRoleLabel is string && data.honoreeRoleLabel.size() <= 80)) &&
         (!('heroImageUrl' in data) || isCleanAssetOrHttpsUrl(data.heroImageUrl)) &&
         (!('coupleImageUrl' in data) || isCleanAssetOrHttpsUrl(data.coupleImageUrl));
     }
@@ -262,7 +268,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'cardSlug', 'weddingId', 'ownerUserId', 'weddingSlug',
           'cardTitle', 'templateId', 'templateVersion', 'formatId', 'cardMode',
-          'status', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'status', 'celebrationCategory', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
           'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
           'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl',
           'qrCodeCaption', 'createdAt', 'updatedAt'
@@ -277,6 +283,7 @@ service cloud.firestore {
         data.formatId in ['portrait_1080_1920', 'square_1080_1080', 'premium_portrait_1200_1800', 'landscape_1920_1080', 'printable_a5', 'printable_a4', 'multipage_digital'] &&
         data.cardMode in ['single', 'multipage'] &&
         data.status in ['draft', 'published'] &&
+        (!('celebrationCategory' in data) || (data.celebrationCategory is string && data.celebrationCategory.size() <= 64)) &&
         data.coupleNamesDisplay is string && data.coupleNamesDisplay.size() > 0 && data.coupleNamesDisplay.size() <= 140 &&
         data.personalisedWebsiteUrl is string && data.personalisedWebsiteUrl.size() > 0 && data.personalisedWebsiteUrl.size() <= 300 &&
         data.createdAt is int &&
@@ -292,7 +299,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'cardSlug', 'cardId', 'weddingId', 'ownerUserId', 'weddingSlug',
           'cardTitle', 'templateId', 'formatId', 'cardMode', 'status',
-          'websiteVisibility', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'celebrationCategory', 'websiteVisibility', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
           'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
           'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl',
           'qrCodeCaption', 'updatedAt'
@@ -308,6 +315,7 @@ service cloud.firestore {
         data.cardMode in ['single', 'multipage'] &&
         data.status in ['published', 'draft'] &&
         data.websiteVisibility in ['public', 'unlisted', 'private'] &&
+        (!('celebrationCategory' in data) || (data.celebrationCategory is string && data.celebrationCategory.size() <= 64)) &&
         data.coupleNamesDisplay is string && data.coupleNamesDisplay.size() > 0 && data.coupleNamesDisplay.size() <= 140 &&
         data.personalisedWebsiteUrl is string && data.personalisedWebsiteUrl.size() > 0 && data.personalisedWebsiteUrl.size() <= 300 &&
         (!('couplePhotoUrl' in data) || isCleanAssetOrHttpsUrl(data.couplePhotoUrl));
@@ -505,6 +513,91 @@ service cloud.firestore {
         data.createdAt is int;
     }
 
+    function isValidManagedGuest(data) {
+      return data.keys().hasAll([
+          'id', 'weddingId', 'ownerUserId', 'name', 'groupName',
+          'invitationStatus', 'rsvpStatus', 'invitedAttendees', 'confirmedAttendees',
+          'rsvpToken', 'consumedQuotaLocked', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'weddingId', 'ownerUserId', 'name', 'mobileNumber', 'email',
+          'groupName', 'invitationStatus', 'rsvpStatus', 'invitedAttendees',
+          'confirmedAttendees', 'assignedEvents', 'privateNotes', 'rsvpToken',
+          'consumedQuotaLocked', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+        data.groupName is string && data.groupName.size() > 0 && data.groupName.size() <= 50 &&
+        data.invitationStatus in ['draft_uninvited', 'link_generated', 'shared_manual'] &&
+        data.rsvpStatus in ['awaiting_response', 'attending', 'not_attending', 'maybe'] &&
+        data.invitedAttendees is int && data.invitedAttendees >= 1 && data.invitedAttendees <= 50 &&
+        data.confirmedAttendees is int && data.confirmedAttendees >= 0 && data.confirmedAttendees <= data.invitedAttendees &&
+        data.rsvpToken is string && data.rsvpToken.size() >= 10 && data.rsvpToken.size() <= 64 &&
+        data.consumedQuotaLocked is bool &&
+        data.createdAt is int &&
+        data.updatedAt is int &&
+        (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 24)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('assignedEvents' in data) || (data.assignedEvents is list && data.assignedEvents.size() <= 25)) &&
+        (!('privateNotes' in data) || (data.privateNotes is string && data.privateNotes.size() <= 240));
+    }
+
+    function isValidGuestGroup(data) {
+      return data.keys().hasAll(['id', 'ownerUserId', 'name', 'isDefault', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerUserId', 'weddingId', 'name', 'isDefault', 'createdAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId == request.auth.uid && data.ownerUserId.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 50 &&
+        data.isDefault is bool &&
+        data.createdAt is int;
+    }
+
+    function isValidAccountUsageSummary(data) {
+      return data.keys().hasAll([
+          'ownerUserId', 'planId', 'totalGuestAllowance', 'guestsUsed',
+          'totalCelebrationAllowance', 'celebrationsUsed', 'consumedDeletedInvitedAttendees', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUserId', 'activeMembershipName', 'planId', 'totalGuestAllowance',
+          'guestsUsed', 'totalCelebrationAllowance', 'celebrationsUsed',
+          'consumedDeletedInvitedAttendees', 'updatedAt'
+        ]) &&
+        data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128 &&
+        data.planId is string && data.planId.size() > 0 && data.planId.size() <= 64 &&
+        data.totalGuestAllowance is int && data.totalGuestAllowance >= 0 &&
+        data.guestsUsed is int && data.guestsUsed >= 0 &&
+        data.totalCelebrationAllowance is int && data.totalCelebrationAllowance >= 0 &&
+        data.celebrationsUsed is int && data.celebrationsUsed >= 0 &&
+        data.consumedDeletedInvitedAttendees is int && data.consumedDeletedInvitedAttendees >= 0 &&
+        data.updatedAt is int;
+    }
+
+    function isValidPublicRsvpInvite(data) {
+      return data.keys().hasAll([
+          'token', 'weddingId', 'ownerUserId', 'celebrationSlug', 'celebrationTitle',
+          'guestId', 'guestDisplayName', 'maxAllowedAttendees', 'rsvpStatus', 'confirmedAttendees', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'token', 'weddingId', 'ownerUserId', 'celebrationSlug', 'celebrationTitle',
+          'celebrationCategoryLabel', 'celebrationDate', 'celebrationCity', 'celebrationVenue',
+          'guestId', 'guestDisplayName', 'assignedCeremonies', 'maxAllowedAttendees',
+          'rsvpStatus', 'confirmedAttendees', 'isArchivedOrUnavailable', 'updatedAt'
+        ]) &&
+        data.token is string && data.token.size() >= 10 && data.token.size() <= 64 &&
+        data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128 &&
+        isValidSlug(data.celebrationSlug) &&
+        data.celebrationTitle is string && data.celebrationTitle.size() > 0 && data.celebrationTitle.size() <= 140 &&
+        data.guestId is string && data.guestId.size() > 0 && data.guestId.size() <= 128 &&
+        data.guestDisplayName is string && data.guestDisplayName.size() > 0 && data.guestDisplayName.size() <= 80 &&
+        data.maxAllowedAttendees is int && data.maxAllowedAttendees >= 1 && data.maxAllowedAttendees <= 50 &&
+        data.rsvpStatus in ['awaiting_response', 'attending', 'not_attending', 'maybe'] &&
+        data.confirmedAttendees is int && data.confirmedAttendees >= 0 && data.confirmedAttendees <= data.maxAllowedAttendees &&
+        data.updatedAt is int;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Match Blocks
     // -------------------------------------------------------------------------
@@ -561,9 +654,9 @@ service cloud.firestore {
         incoming().publicationStatus in ['published', 'draft', 'unpublished'] &&
         existing().ownerUserId == request.auth.uid &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'slug', 'coupleNames', 'partnerOne', 'partnerTwo', 'weddingDate', 'city', 'venue',
-          'welcomeNote', 'thankYouNote', 'storyExcerpt', 'fullStory', 'heroImageUrl',
-          'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+          'slug', 'coupleNames', 'partnerOne', 'partnerTwo', 'celebrationCategory', 'honoreeRoleLabel',
+          'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt', 'fullStory',
+          'heroImageUrl', 'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
         ]);
       allow delete: if isValidId(weddingId) && isAdmin();
     }
@@ -619,9 +712,9 @@ service cloud.firestore {
         existing().ownerUserId == request.auth.uid &&
         existing().publicationStatus != 'suspended' &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'coupleNames', 'partnerOne', 'partnerTwo', 'weddingDate', 'city', 'venue',
-          'welcomeNote', 'thankYouNote', 'storyExcerpt', 'heroImageUrl', 'coupleImageUrl',
-          'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+          'coupleNames', 'partnerOne', 'partnerTwo', 'celebrationCategory', 'honoreeRoleLabel',
+          'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
+          'heroImageUrl', 'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
         ]);
       allow delete: if isValidSlug(slug) && isVerifiedUser() && (
         existing().ownerUserId == request.auth.uid || isAdmin()
@@ -810,7 +903,7 @@ service cloud.firestore {
         existing().ownerUserId == request.auth.uid &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'cardSlug', 'cardTitle', 'templateId', 'templateVersion', 'formatId',
-          'cardMode', 'status', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'cardMode', 'status', 'celebrationCategory', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
           'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
           'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl', 'qrCodeCaption', 'updatedAt'
         ]);
@@ -840,7 +933,7 @@ service cloud.firestore {
         existing().ownerUserId == request.auth.uid &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'cardId', 'cardTitle', 'templateId', 'formatId', 'cardMode', 'status',
-          'websiteVisibility', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
+          'celebrationCategory', 'websiteVisibility', 'coupleNamesDisplay', 'weddingDate', 'weddingVenue',
           'couplePhotoUrl', 'shagunSectionEnabled', 'shagunRequestMessage',
           'personalisedWebsiteUrl', 'showQrCode', 'showWebsiteUrl', 'qrCodeCaption', 'updatedAt'
         ]);
@@ -993,8 +1086,7 @@ service cloud.firestore {
     }
 
     // 26. secureQrConfigs/{weddingId} — Protected Authoritative Secure QR Lock State
-    // Ordinary website editing, guests, co-owners, and other hosts cannot modify recipient payment destination.
-    // Super Admin can only freeze gifting for security protection (never replace activeUpiId or activeRecipientName).
+    // Strictly read-only to clients when active (not frozen); all mutations MUST occur via trusted backend Admin SDK.
     match /secureQrConfigs/{weddingId} {
       allow get: if isValidId(weddingId) && (
         existing().giftingFrozen == false ||
@@ -1002,49 +1094,144 @@ service cloud.firestore {
         isAdmin()
       );
       allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
-      allow create: if isValidId(weddingId) && isVerifiedUser() &&
-        isValidSecureQrConfig(incoming()) &&
-        incoming().weddingId == weddingId &&
-        incoming().ownerUserId == request.auth.uid;
-      allow update: if isValidId(weddingId) && isValidSecureQrConfig(incoming()) &&
-        incoming().weddingId == existing().weddingId &&
-        incoming().ownerUserId == existing().ownerUserId && (
-          // Authorised primary host can update or emergency-freeze their own celebration's Secure QR Lock
-          (isVerifiedUser() && existing().ownerUserId == request.auth.uid) ||
-          // Super Admin can ONLY freeze gifting for security reasons — NEVER replace recipient UPI ID or name!
-          (
-            isAdmin() &&
-            incoming().activeUpiId == existing().activeUpiId &&
-            incoming().activeRecipientName == existing().activeRecipientName &&
-            incoming().activeConfigHash == existing().activeConfigHash &&
-            incoming().activeVersion == existing().activeVersion &&
-            incoming().giftingFrozen == true &&
-            incoming().lockStatus == 'admin_security_frozen' &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'lockStatus', 'giftingFrozen', 'freezeReason', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
-    // 27. securityAuditLogs/{logId} — Append-Only Security Audit Trail
+    // 27. securityAuditLogs/{logId} — Backend-Only Immutable Security Audit Trail
+    // Clients (including ordinary hosts & Super Admin UIs) cannot forge, edit, or delete security audit records.
     match /securityAuditLogs/{logId} {
       allow get: if isValidId(logId) && isSignedIn() && (
         existing().ownerUserId == request.auth.uid || isAdmin()
       );
       allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
-      allow create: if isValidId(logId) && isValidSecurityAuditLog(incoming()) &&
-        incoming().id == logId && (
+      allow create, update, delete: if false;
+    }
+
+    // 28. otpChallenges/{challengeId} — Backend-Only Keyed HMAC OTP Challenges (Never readable/writable by clients)
+    match /otpChallenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    // 29. otpRateLimits/{rateKey} — Backend-Only OTP Cooldowns & Account/IP Rate Limits
+    match /otpRateLimits/{rateKey} {
+      allow read, write: if false;
+    }
+
+    // 30. securitySecrets/{secretId} — Backend-Only Server HMAC/Signing Secrets
+    match /securitySecrets/{secretId} {
+      allow read, write: if false;
+    }
+
+    // 31. emailQuotaMetrics/{quotaId} — Backend-Only Email Quota Counters (Read-Only to Verified Admin)
+    match /emailQuotaMetrics/{quotaId} {
+      allow get: if isValidId(quotaId) && isAdmin();
+      allow list, create, update, delete: if false;
+    }
+
+    // 32. managedGuests/{guestId} — Strictly Host-Private Celebration Guest List
+    // Unauthenticated visitors and other hosts can NEVER read/list private guest contacts or notes.
+    match /managedGuests/{guestId} {
+      allow get: if isValidId(guestId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(guestId) && isVerifiedUser() &&
+        isValidManagedGuest(incoming()) &&
+        incoming().id == guestId &&
+        incoming().ownerUserId == request.auth.uid;
+      allow update: if isValidId(guestId) && isVerifiedUser() &&
+        isValidManagedGuest(incoming()) &&
+        existing().ownerUserId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        incoming().rsvpToken == existing().rsvpToken &&
+        incoming().createdAt == existing().createdAt &&
+        (!existing().consumedQuotaLocked || incoming().consumedQuotaLocked == true);
+      allow delete: if isValidId(guestId) && isVerifiedUser() && (
+        isAdmin() ||
+        (existing().ownerUserId == request.auth.uid && existing().consumedQuotaLocked == false)
+      );
+    }
+
+    // 33. guestGroups/{groupId} — Host-Private Custom Guest Groups
+    match /guestGroups/{groupId} {
+      allow get: if isValidId(groupId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(groupId) && isVerifiedUser() &&
+        isValidGuestGroup(incoming()) &&
+        incoming().id == groupId &&
+        incoming().ownerUserId == request.auth.uid;
+      allow update: if isValidId(groupId) && isVerifiedUser() &&
+        isValidGuestGroup(incoming()) &&
+        existing().ownerUserId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().ownerUserId == existing().ownerUserId;
+      allow delete: if isValidId(groupId) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 34. accountUsageSummaries/{ownerUserId} — Cached Single-Read Account Usage Summary
+    match /accountUsageSummaries/{ownerUserId} {
+      allow get: if isValidId(ownerUserId) && isSignedIn() && (
+        request.auth.uid == ownerUserId || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(ownerUserId) && isVerifiedUser() &&
+        request.auth.uid == ownerUserId &&
+        isValidAccountUsageSummary(incoming()) &&
+        incoming().ownerUserId == ownerUserId;
+      allow update: if isValidId(ownerUserId) && isVerifiedUser() &&
+        isValidAccountUsageSummary(incoming()) && (
+          isAdmin() ||
           (
-            isVerifiedUser() &&
-            incoming().ownerUserId == request.auth.uid &&
-            exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
-            get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid
-          ) ||
-          isAdmin()
+            request.auth.uid == ownerUserId &&
+            incoming().ownerUserId == existing().ownerUserId &&
+            incoming().totalGuestAllowance == existing().totalGuestAllowance &&
+            incoming().totalCelebrationAllowance == existing().totalCelebrationAllowance &&
+            incoming().celebrationsUsed >= existing().celebrationsUsed &&
+            incoming().consumedDeletedInvitedAttendees >= existing().consumedDeletedInvitedAttendees
+          )
         );
-      allow update, delete: if false;
+      allow delete: if false;
+    }
+
+    // 35. publicRsvpInvites/{token} — Sanitized Tokenized RSVP Projection (Zero Private Contact/Notes)
+    // Only accessible by exact unguessable token (`get`); collection listing restricted to owner.
+    match /publicRsvpInvites/{token} {
+      allow get: if isValidId(token) && (
+        existing().isArchivedOrUnavailable == false ||
+        (isSignedIn() && existing().ownerUserId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(token) && isVerifiedUser() &&
+        isValidPublicRsvpInvite(incoming()) &&
+        incoming().token == token &&
+        incoming().ownerUserId == request.auth.uid;
+      allow update: if isValidId(token) && isValidPublicRsvpInvite(incoming()) && (
+        (
+          isVerifiedUser() &&
+          existing().ownerUserId == request.auth.uid &&
+          incoming().token == existing().token &&
+          incoming().weddingId == existing().weddingId &&
+          incoming().ownerUserId == existing().ownerUserId &&
+          incoming().guestId == existing().guestId
+        ) ||
+        (
+          existing().isArchivedOrUnavailable == false &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['rsvpStatus', 'confirmedAttendees', 'updatedAt']) &&
+          incoming().confirmedAttendees >= 0 &&
+          incoming().confirmedAttendees <= existing().maxAllowedAttendees &&
+          (incoming().rsvpStatus != 'attending' || incoming().confirmedAttendees >= 1)
+        )
+      );
+      allow delete: if isValidId(token) && isVerifiedUser() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
     }
   }
 }

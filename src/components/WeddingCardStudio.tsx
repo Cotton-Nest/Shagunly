@@ -57,7 +57,11 @@ import {
 } from '../data/weddingCardData';
 import { SHAGUNLY_IMAGES } from '../data/shagunlyData';
 import {
-  getDynamicWeddingUrl,
+  getCelebrationProfile,
+  formatHonoreeDisplayNames,
+} from '../data/celebrationProfiles';
+import {
+  getDynamicCelebrationUrl,
   sanitizeUserText,
   formatDisplayWeddingUrl,
   isTemporaryDevelopmentUrl,
@@ -69,6 +73,11 @@ import {
   exportWeddingCardAsClickablePdf,
   renderWeddingCardAsShareableFile,
 } from '../utils/weddingCardExporter';
+import {
+  getGuestInvitedAttendees,
+  normalizeGuestRecord,
+} from '../data/membershipArchitecture';
+import { buildGuestSpecificRsvpUrl } from '../utils/phase3QuotaEngine';
 
 type StudioSubTab =
   | 'create'
@@ -97,6 +106,8 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 }) => {
   const {
     activeWedding,
+    activeMembership,
+    upgradePolicy,
     activeCoupleCards,
     cardTemplates,
     managedShagunMessages,
@@ -106,6 +117,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     renameWeddingCard,
     deleteWeddingCard,
     recordCardDownload,
+    markGuestInvitationSharedManual,
   } = useTenant();
 
   const [studioTab, setStudioTab] = useState<StudioSubTab>('editor');
@@ -117,19 +129,23 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   const [activeMultiPageIndex, setActiveMultiPageIndex] = useState<number>(0);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
+  const activeProfile = getCelebrationProfile(activeWedding.celebrationCategory);
+  const routePrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
+  const defaultCardTitleForProfile = `${activeProfile.shortTag} Invitation`;
+
   // Active working card state + Undo/Redo history stack
   const [workingCard, setWorkingCard] = useState<SavedWeddingCard>(() => {
     if (activeCoupleCards.length > 0) {
       return activeCoupleCards[0];
     }
-    return buildDefaultCardFromWedding(activeWedding, 'royal-heritage', 'Main Wedding Invitation');
+    return buildDefaultCardFromWedding(activeWedding, 'royal-heritage', defaultCardTitleForProfile);
   });
 
   const [historyStack, setHistoryStack] = useState<SavedWeddingCard[]>([]);
   const [redoStack, setRedoStack] = useState<SavedWeddingCard[]>([]);
 
   // Quick Create Modal / Panel state — Default 9:16 (1080 × 1920 px)
-  const [newCardTitle, setNewCardTitle] = useState<string>('Main Wedding Invitation');
+  const [newCardTitle, setNewCardTitle] = useState<string>(defaultCardTitleForProfile);
   const [newCardTemplateId, setNewCardTemplateId] =
     useState<WeddingCardTemplateId>('royal-heritage');
   const [newCardFormatId, setNewCardFormatId] =
@@ -150,23 +166,28 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   );
   const [newEventDressCode, setNewEventDressCode] = useState<string>('Royal Indian Festive');
   const [newEventDescription, setNewEventDescription] = useState<string>('');
+  const [selectedPersonalisedGuestId, setSelectedPersonalisedGuestId] = useState<string>('');
 
-  // Re-sync workingCard when active couple tenant switches
+  // Re-sync workingCard when active celebration tenant switches
   useEffect(() => {
     const coupleCards = activeCoupleCards;
     if (coupleCards.length > 0) {
       setWorkingCard(coupleCards[0]);
     } else {
       setWorkingCard(
-        buildDefaultCardFromWedding(activeWedding, 'royal-heritage', 'Main Wedding Invitation')
+        buildDefaultCardFromWedding(activeWedding, 'royal-heritage', defaultCardTitleForProfile)
       );
     }
+    setNewCardTitle(defaultCardTitleForProfile);
     setHistoryStack([]);
     setRedoStack([]);
   }, [activeWedding.id]);
 
-  // Keep personalisedWebsiteUrl synced to active couple's dynamic URL
-  const coupleDynamicUrl = getDynamicWeddingUrl(activeWedding.slug);
+  // Keep personalisedWebsiteUrl synced to active celebration's dynamic URL
+  const coupleDynamicUrl = getDynamicCelebrationUrl(
+    activeWedding.slug,
+    routePrefix
+  );
   useEffect(() => {
     if (
       workingCard.weddingSlug === activeWedding.slug &&
@@ -294,7 +315,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     setRedoStack([]);
     setStudioTab('editor');
     onNotify(
-      `Created "${saved.cardTitle}" (9:16 WhatsApp format) auto-populated with ${activeWedding.coupleNames}'s details and /w/${activeWedding.slug} QR code!`
+      `Created "${saved.cardTitle}" (9:16 WhatsApp format) auto-populated with ${activeWedding.coupleNames}'s details and /${routePrefix}/${activeWedding.slug} QR code!`
     );
   };
 
@@ -477,6 +498,9 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       );
       return;
     }
+    if (selectedPersonalisedGuestId && activeWedding.id) {
+      markGuestInvitationSharedManual(activeWedding.id, selectedPersonalisedGuestId);
+    }
     const textToShare =
       workingCard.whatsAppMessage ||
       buildDefaultWhatsAppShareMessage(
@@ -559,14 +583,14 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
           <div className="space-y-1">
             <div className="text-xs font-semibold text-[#782F40] flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5 text-[#9C6A2C]" />
-              <span>ShagunShri Digital Wedding Card Studio · Shagun se sapno tak...</span>
+              <span>ShagunShri Digital Invitation Studio · Shagun se sapno tak...</span>
             </div>
             <h1 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
-              Wedding Card Studio — {activeWedding.coupleNames}
+              Invitation Card Studio — {activeWedding.coupleNames}
             </h1>
             <p className="text-xs sm:text-sm text-[#262626]/75">
               Mobile &amp; WhatsApp Optimised (Default 9:16 · 1080 × 1920 px). Auto-populated from{' '}
-              <code>/w/{activeWedding.slug}</code> without modifying your original website data.
+              <code>/{routePrefix}/{activeWedding.slug}</code> ({activeProfile.shortTag}) without modifying your website data.
             </p>
           </div>
 
@@ -633,14 +657,14 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         {/* 6 Required Studio Navigation Tabs */}
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E4D5C3]">
           {[
-            { id: 'create' as StudioSubTab, label: 'Create Wedding Card', icon: Plus },
+            { id: 'create' as StudioSubTab, label: 'Create Invitation Card', icon: Plus },
             { id: 'templates' as StudioSubTab, label: 'Explore Templates (10)', icon: LayoutGrid },
             {
               id: 'saved-cards' as StudioSubTab,
               label: `My Saved Cards (${activeCoupleCards.length})`,
               icon: FolderHeart,
             },
-            { id: 'editor' as StudioSubTab, label: 'Edit Wedding Card', icon: Edit3 },
+            { id: 'editor' as StudioSubTab, label: 'Edit Card', icon: Edit3 },
             { id: 'preview' as StudioSubTab, label: 'Preview Card', icon: Eye },
             { id: 'download-share' as StudioSubTab, label: 'Download and Share', icon: Share2 },
           ].map((tab) => {
@@ -672,26 +696,26 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 sm:p-8 space-y-6">
           <div className="max-w-2xl space-y-1.5">
             <div className="text-xs font-semibold text-[#782F40]">
-              Automatic Wedding Information Population · Default 9:16 (1080 × 1920 px)
+              Automatic {activeProfile.shortTag} Information Population · Default 9:16 (1080 × 1920 px)
             </div>
             <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
-              Create a New Digital Wedding Card
+              Create a New Digital Invitation Card
             </h2>
             <p className="text-xs sm:text-sm text-[#262626]/75">
-              We automatically populate your partners&rsquo; names, wedding date, ceremonies,
-              couple photograph, scannable QR code, and clean <code>{cleanDisplayUrl}</code> link.
+              We automatically populate your honoree names, celebration date, schedule,
+              cover photo, scannable QR code, and clean <code>{cleanDisplayUrl}</code> link.
               Just choose a card title, template, and format to begin.
             </p>
           </div>
 
-          {/* Summary of Auto-Fetched Couple Data */}
+          {/* Summary of Auto-Fetched Celebration Data */}
           <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
             <div>
-              <div className="text-[#9C6A2C] font-semibold">Auto-Fetched Couple</div>
+              <div className="text-[#9C6A2C] font-semibold">Auto-Fetched Honoree / Host</div>
               <div className="font-bold text-[#262626] mt-0.5">{activeWedding.coupleNames}</div>
             </div>
             <div>
-              <div className="text-[#9C6A2C] font-semibold">Wedding Date &amp; City</div>
+              <div className="text-[#9C6A2C] font-semibold">Celebration Date &amp; City</div>
               <div className="font-bold text-[#262626] mt-0.5">
                 {activeWedding.weddingDate} · {activeWedding.city}
               </div>
@@ -822,10 +846,10 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div className="text-xs font-semibold text-[#782F40]">
-                Tenant-Isolated Saved Cards for {activeWedding.coupleNames} (/w/{activeWedding.slug})
+                Tenant-Isolated Saved Cards for {activeWedding.coupleNames} (/{routePrefix}/{activeWedding.slug})
               </div>
               <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
-                My Saved Wedding Cards ({activeCoupleCards.length})
+                My Saved Invitation Cards ({activeCoupleCards.length})
               </h2>
             </div>
 
@@ -835,7 +859,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               className="px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Create Additional Wedding Card</span>
+              <span>Create Additional Invitation Card</span>
             </button>
           </div>
 
@@ -1092,7 +1116,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             {leftSection === 'couple-info' && (
               <div className="space-y-3.5">
                 <div className="text-xs font-semibold text-[#782F40]">
-                  Sections A–C: Opening, Couple &amp; Wedding Details
+                  Sections A–C: Opening, Honoree &amp; {activeProfile.shortTag} Details
                 </div>
 
                 <div>
@@ -1137,7 +1161,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                           auspiciousInvocation: e.target.value,
                         }))
                       }
-                      placeholder="e.g. || श्री गणेशाय नमः || or Om Shree Ganeshaya Namah"
+                      placeholder="e.g. || श्री गणेशाय नमः || or Warm Celebration Greetings"
                       className="w-full px-3 py-1.5 rounded-lg border border-[#E4D5C3] text-xs bg-white"
                     />
                   )}
@@ -1146,7 +1170,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                      Partner One Name
+                      {activeProfile.honoreeOneLabel}
                     </label>
                     <input
                       type="text"
@@ -1156,7 +1180,11 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                         updateCardWithHistory((prev) => ({
                           ...prev,
                           partnerOneName: val,
-                          coupleNamesDisplay: `${val.split(' ')[0] || val} & ${prev.partnerTwoName.split(' ')[0] || prev.partnerTwoName}`,
+                          coupleNamesDisplay: formatHonoreeDisplayNames(
+                            val,
+                            prev.partnerTwoName,
+                            activeWedding.celebrationCategory
+                          ),
                         }));
                       }}
                       className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] text-xs"
@@ -1164,7 +1192,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                      Partner Two Name
+                      {activeProfile.honoreeTwoLabel}
                     </label>
                     <input
                       type="text"
@@ -1174,7 +1202,11 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                         updateCardWithHistory((prev) => ({
                           ...prev,
                           partnerTwoName: val,
-                          coupleNamesDisplay: `${prev.partnerOneName.split(' ')[0] || prev.partnerOneName} & ${val.split(' ')[0] || val}`,
+                          coupleNamesDisplay: formatHonoreeDisplayNames(
+                            prev.partnerOneName,
+                            val,
+                            activeWedding.celebrationCategory
+                          ),
                         }));
                       }}
                       className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] text-xs"
@@ -1184,7 +1216,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    Displayed Couple Headline (Supports English or Hindi: आरव संग अनन्या)
+                    Displayed Headline (Supports English or Hindi: e.g. आरव संग अनन्या)
                   </label>
                   <input
                     type="text"
@@ -1253,7 +1285,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                    Short Wedding Invitation Message
+                    Short Invitation Message
                   </label>
                   <textarea
                     rows={2}
@@ -1271,7 +1303,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                      Wedding Date
+                      Celebration Date
                     </label>
                     <input
                       type="text"
@@ -1287,7 +1319,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                      Wedding Time / Muhurat
+                      Celebration Time / Muhurat
                     </label>
                     <input
                       type="text"
@@ -1306,7 +1338,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#262626] mb-1">
-                      Wedding Venue
+                      Celebration Venue
                     </label>
                     <input
                       type="text"
@@ -2576,32 +2608,95 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               </div>
             </div>
 
-            {/* 2. WhatsApp Sharing & Accompanying Clickable Website URL Message */}
+            {/* 2. Personalise Card for Guest & WhatsApp Sharing with Unique RSVP Link */}
             <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-emerald-800">
-                    WhatsApp Invitation Companion Message
+                    WhatsApp Invitation Companion Message &amp; Personalised Guest RSVP Link
                   </div>
                   <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                    Share on WhatsApp with Clickable Website Link
+                    Share on WhatsApp with Clickable Website &amp; RSVP Link
                   </h3>
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setSelectedPersonalisedGuestId('');
                     updateCardWithHistory((prev) => ({
                       ...prev,
                       whatsAppMessage: buildDefaultWhatsAppShareMessage(
                         prev.coupleNamesDisplay,
                         prev.personalisedWebsiteUrl
                       ),
-                    }))
-                  }
+                    }));
+                  }}
                   className="text-xs font-semibold text-[#782F40] underline cursor-pointer"
                 >
                   Reset Default Message
                 </button>
+              </div>
+
+              {/* Phase 3 Guest Personalisation Selector */}
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#782F40] inline-flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Personalise Invite for Specific Guest &amp; Unique RSVP Link</span>
+                  </span>
+                  <span className="text-[11px] text-[#262626]/65">
+                    Manual share only (no automated WhatsApp delivery status)
+                  </span>
+                </div>
+                {activeMembership.tierOrder < (upgradePolicy.personalisedCardInviteMinTier ?? 1) ? (
+                  <p className="text-[11px] text-amber-900">
+                    Guest-personalised card messages unlock on Samriddhi (₹399) and higher memberships.
+                    You can still share your celebration URL and copy individual RSVP links from the Guest List tab.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedPersonalisedGuestId}
+                      onChange={(e) => {
+                        const gid = e.target.value;
+                        setSelectedPersonalisedGuestId(gid);
+                        const found = (activeWedding.managedGuests || []).find((g) => g.id === gid);
+                        if (!found) return;
+                        const norm = normalizeGuestRecord(found);
+                        const rsvpLink = norm.rsvpToken
+                          ? buildGuestSpecificRsvpUrl(norm.rsvpToken)
+                          : workingCard.personalisedWebsiteUrl;
+                        const ceremoniesLabel = (norm.assignedEvents || ['Main Celebration']).join(', ');
+                        const seats = getGuestInvitedAttendees(norm);
+                        const personalisedText = `Namaste ${
+                          norm.name || norm.fullName
+                        }!\n\nYou are warmly invited (${seats} ${
+                          seats === 1 ? 'seat' : 'seats'
+                        }) to ${workingCard.coupleNamesDisplay}'s celebration (${ceremoniesLabel}).\n\nConfirm your private RSVP:\n${rsvpLink}\n\nExplore Celebration Website & Wishlist:\n${
+                          workingCard.personalisedWebsiteUrl
+                        }`;
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          whatsAppMessage: personalisedText,
+                        }));
+                        onNotify(
+                          `Personalised invitation message & unique RSVP link loaded for ${
+                            norm.name || norm.fullName
+                          }.`
+                        );
+                      }}
+                      className="flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    >
+                      <option value="">-- Select Guest from Celebration List (Optional) --</option>
+                      {(activeWedding.managedGuests || []).map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name || g.fullName} ({getGuestInvitedAttendees(g)} seats ·{' '}
+                          {(g.assignedEvents || ['Main Celebration']).join(', ')})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <textarea

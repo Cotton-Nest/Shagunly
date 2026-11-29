@@ -12,6 +12,7 @@ export type AppRouteTab =
   | 'dashboard'
   | 'wedding-page'
   | 'wedding-card-view'
+  | 'guest-rsvp'
   | 'super-admin';
 
 export type PublicRouteSlug =
@@ -123,6 +124,13 @@ export const ROUTE_SEO_MAP: Record<AppRouteTab, RouteSeoMetadata> = {
     description:
       'View our personalised digital invitation card and explore our celebration wishlist on ShagunShri — Shagun se sapno tak...',
   },
+  'guest-rsvp': {
+    tab: 'guest-rsvp',
+    path: '/rsvp',
+    title: `Personal Invitation RSVP — ${BRAND_CONFIG.brandName}`,
+    description:
+      'Respond privately to your personal ShagunShri celebration invitation and confirm your attendance.',
+  },
   'super-admin': {
     tab: 'super-admin',
     path: '/super-admin',
@@ -132,9 +140,9 @@ export const ROUTE_SEO_MAP: Record<AppRouteTab, RouteSeoMetadata> = {
   },
 };
 
-export function getRoutePath(tab: AppRouteTab, slug?: string): string {
+export function getRoutePath(tab: AppRouteTab, slug?: string, routePrefix: 'w' | 'c' = 'w'): string {
   if ((tab === 'wedding-page' || tab === 'demo') && slug) {
-    return `/w/${slug}`;
+    return `/${routePrefix}/${slug}`;
   }
   if (tab === 'wedding-card-view' && slug) {
     return `/card/${slug}`;
@@ -167,6 +175,8 @@ export function applyDocumentSeoMetadata(
   customOptions?: {
     coupleNames?: string;
     slug?: string;
+    celebrationCategory?: string;
+    routePrefix?: 'w' | 'c';
     welcomeNote?: string;
     visibility?: 'public' | 'unlisted' | 'private';
     explicitPublicIndexing?: boolean;
@@ -176,16 +186,20 @@ export function applyDocumentSeoMetadata(
   const baseMeta = getRouteSeoMetadata(tab);
 
   const isWeddingPage = tab === 'wedding-page' || tab === 'demo';
+  const occasionLabel = customOptions?.celebrationCategory
+    ? `${customOptions.celebrationCategory} Celebration`
+    : 'Celebration';
   const title =
     isWeddingPage && customOptions?.coupleNames
-      ? `${customOptions.coupleNames} — Wedding Celebration & Dream Wishlist | ${BRAND_CONFIG.brandName}`
+      ? `${customOptions.coupleNames} — ${occasionLabel} & Gift Wishlist | ${BRAND_CONFIG.brandName}`
       : baseMeta.title;
   const description =
     isWeddingPage && customOptions?.welcomeNote
       ? customOptions.welcomeNote
       : baseMeta.description;
+  const prefix = customOptions?.routePrefix || 'w';
   const path =
-    isWeddingPage && customOptions?.slug ? `/w/${customOptions.slug}` : baseMeta.path;
+    isWeddingPage && customOptions?.slug ? `/${prefix}/${customOptions.slug}` : baseMeta.path;
 
   if (document.title !== title) {
     document.title = title;
@@ -205,6 +219,7 @@ export function applyDocumentSeoMetadata(
   const shouldNoIndex =
     tab === 'super-admin' ||
     tab === 'dashboard' ||
+    tab === 'guest-rsvp' ||
     (isWeddingPage && !customOptions?.explicitPublicIndexing);
 
   const robotsPolicy = shouldNoIndex ? 'noindex, nofollow' : 'index, follow';

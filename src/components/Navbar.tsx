@@ -146,7 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
             onClick={() => handleNavClick('create')}
             className="hidden sm:inline-flex items-center justify-center px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#FAF7F2] bg-[#782F40] hover:bg-[#5E2331] rounded-lg border border-[#B89A5E]/40 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            Create Your Wedding Page
+            Create Celebration Page
           </button>
 
           <button
@@ -193,7 +193,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
                 : 'text-[#262626] hover:bg-[#E4D5C3]/30'
             }`}
           >
-            <span>Couple Dashboard ({activeWedding.coupleNames})</span>
+            <span>Host Dashboard ({activeWedding.coupleNames})</span>
           </button>
 
           <button
@@ -226,7 +226,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
               onClick={() => handleNavClick('create')}
               className="w-full py-3 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-sm font-semibold text-center transition-colors cursor-pointer"
             >
-              Create Your Wedding Page
+              Create Celebration Page
             </button>
           </div>
         </div>

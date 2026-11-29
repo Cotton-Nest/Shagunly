@@ -32,7 +32,8 @@ import {
   ContributionRecord,
 } from '../data/shagunlyData';
 import { useTenant, ContentReportItem } from '../context/TenantContext';
-import { getDynamicWeddingUrl } from '../utils/slugEngine';
+import { getDynamicWeddingUrl, getDynamicCelebrationUrl } from '../utils/slugEngine';
+import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { OptimizedPicture } from './OptimizedPicture';
 import { generateSvgQrCodeDataUrl } from '../utils/qrCodeGenerator';
 
@@ -227,17 +228,21 @@ const ThemeOrnamentMotif: React.FC<{
   );
 };
 
-function computeWeddingCountdown(weddingDateIso?: string, weddingDateStr?: string) {
+function computeWeddingCountdown(
+  weddingDateIso?: string,
+  weddingDateStr?: string,
+  countdownSuffix = 'Until The Celebration'
+) {
   const targetStr = weddingDateIso || weddingDateStr || '2027-02-14';
   const parsed = new Date(targetStr);
   const now = new Date();
   const diffMs = parsed.getTime() - now.getTime();
   if (isNaN(parsed.getTime()) || diffMs <= 0) {
-    return { days: 80, hours: 14, label: '80 Days · 14 Hours to Go' };
+    return { days: 80, hours: 14, label: `80 Days · 14 Hours ${countdownSuffix}` };
   }
   const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
   const hours = Math.floor((diffMs / (1000 * 60 * 60)) % 24);
-  return { days, hours, label: `${days} Days · ${hours} Hours Until The Celebration` };
+  return { days, hours, label: `${days} Days · ${hours} Hours ${countdownSuffix}` };
 }
 
 export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
@@ -256,15 +261,37 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     setPublicationStatus,
     submitContentReport,
     secureQrStateByWedding,
+    secureQrFetchStatusByWedding,
     refreshSecureQrState,
   } = useTenant();
 
   const weddingIdKey = demoData.id || 'wedding_aarav_ananya';
   const secureQrState = secureQrStateByWedding[weddingIdKey] || null;
+  const secureQrStatus = secureQrFetchStatusByWedding[weddingIdKey] || 'idle';
+  const hasVerifiedActiveQr =
+    secureQrStatus === 'verified' &&
+    Boolean(secureQrState) &&
+    !secureQrState!.giftingFrozen &&
+    Boolean(secureQrState!.activeConfig?.upiId);
   const isGiftingFrozen = Boolean(secureQrState?.giftingFrozen);
+  const isPaymentBlocked = !hasVerifiedActiveQr;
+
+  const [isVerifyingModalSecurity, setIsVerifyingModalSecurity] = useState<boolean>(false);
+  const [modalSecurityError, setModalSecurityError] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshSecureQrState(weddingIdKey);
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshSecureQrState(weddingIdKey);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
   }, [weddingIdKey]);
 
   const hostMembership = getUserMembershipForWedding(weddingIdKey);
@@ -363,8 +390,19 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const overallProgressPercent =
     totalTarget > 0 ? Math.min(100, Math.round((totalRaised / totalTarget) * 100)) : 0;
 
-  const countdown = computeWeddingCountdown(demoData.weddingDateIso, demoData.weddingDate);
-  const dynamicWeddingUrl = getDynamicWeddingUrl(demoData.slug);
+  const activeProfile = getCelebrationProfile(demoData.celebrationCategory);
+  const routePrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
+  const hasSecondPartner = Boolean(demoData.partnerTwo && demoData.partnerTwo.trim());
+
+  const countdown = computeWeddingCountdown(
+    demoData.weddingDateIso,
+    demoData.weddingDate,
+    activeProfile.countdownSuffix
+  );
+  const dynamicWeddingUrl =
+    routePrefix === 'c'
+      ? getDynamicCelebrationUrl(demoData.slug, 'c')
+      : getDynamicWeddingUrl(demoData.slug);
 
   const approvedGuestbookEntries = (demoData.guestbook || []).filter(
     (entry) => entry.status === 'approved'
@@ -389,11 +427,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     if (onSelectTheme) onSelectTheme(themeId);
   };
 
-  const openContributionSimulator = (
+  const openContributionSimulator = async (
     goal: WishlistGoal | null,
     presetAmt?: number,
     directShagun = false
   ) => {
+    setModalSecurityError(null);
+    setIsVerifyingModalSecurity(true);
     if (directShagun) {
       setIsDirectUpiShagunModal(true);
       setSelectedGoal({
@@ -420,14 +460,35 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     setUpiRefInput('');
     setIsAnonymousGift(false);
     setContributionReceipt(null);
+
+    const latest = await refreshSecureQrState(weddingIdKey);
+    if (!latest || latest.giftingFrozen || !latest.activeConfig?.upiId) {
+      setModalSecurityError(
+        latest?.freezeReason ||
+          'Payment destination could not be verified or gifting is currently paused by ShagunShri Secure QR Lock.'
+      );
+    }
+    setIsVerifyingModalSecurity(false);
   };
 
-  const handleSimulateSubmit = (e: React.FormEvent) => {
+  const handleSimulateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedGoal || isGiftingFrozen) return;
+    if (!selectedGoal || isPaymentBlocked) return;
+
+    setIsVerifyingModalSecurity(true);
+    setModalSecurityError(null);
+    const latest = await refreshSecureQrState(weddingIdKey);
+    setIsVerifyingModalSecurity(false);
+    if (!latest || latest.giftingFrozen || !latest.activeConfig?.upiId) {
+      setModalSecurityError(
+        latest?.freezeReason ||
+          'Direct UPI gifting is paused or payment security state could not be re-verified. Submission blocked.'
+      );
+      return;
+    }
 
     const record = reportGuestDirectUpiContribution({
-      weddingId: demoData.id || 'wedding_aarav_ananya',
+      weddingId: weddingIdKey,
       goalId: isDirectUpiShagunModal ? 'direct-upi-shagun' : selectedGoal.id,
       giftAmountInr: giftAmount,
       contributorName: guestName.trim() || `${demoData.coupleNames}’s Well-Wisher`,
@@ -466,27 +527,24 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   };
 
   const feeBreakdown = calculateShagunBreakdown(giftAmount, 0);
-  // Authoritative Backend-Controlled Secure QR Lock Configuration (never displays pending replacement QR!)
-  const lockedUpiId =
-    secureQrState?.activeConfig?.upiId ||
-    demoData.recipientUpiId ||
-    `${demoData.slug.replace(/-/g, '.')}@okicici`;
-  const lockedRecipientName =
-    secureQrState?.activeConfig?.recipientName ||
-    demoData.recipientAccountHolder ||
-    demoData.coupleNames;
+  // Strict Fail-Closed Authoritative Secure QR Lock Configuration (NEVER falls back to unverified cached UPI IDs)
+  const lockedUpiId = hasVerifiedActiveQr ? secureQrState!.activeConfig!.upiId : '';
+  const lockedRecipientName = hasVerifiedActiveQr
+    ? secureQrState!.activeConfig!.recipientName
+    : '';
   const demoUpiId = lockedUpiId;
-  const demoUpiQrDataUrl = isGiftingFrozen
-    ? ''
-    : generateSvgQrCodeDataUrl(
-        `upi://pay?pa=${lockedUpiId}&pn=${encodeURIComponent(
-          lockedRecipientName
-        )}&am=${giftAmount}&cu=INR&tn=${encodeURIComponent(
-          selectedGoal?.title || 'Shagun Blessing'
-        )}`,
-        primaryColor,
-        '#FFFFFF'
-      );
+  const demoUpiQrDataUrl =
+    !hasVerifiedActiveQr || !lockedUpiId
+      ? ''
+      : generateSvgQrCodeDataUrl(
+          `upi://pay?pa=${lockedUpiId}&pn=${encodeURIComponent(
+            lockedRecipientName
+          )}&am=${giftAmount}&cu=INR&tn=${encodeURIComponent(
+            selectedGoal?.title || 'Shagun Blessing'
+          )}`,
+          primaryColor,
+          '#FFFFFF'
+        );
 
   const headingFontClass =
     fontPairing === 'editorial-clean'
@@ -507,13 +565,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             <ShieldAlert className="w-6 h-6" />
           </div>
           <div className="text-xs font-semibold text-red-700 uppercase tracking-wider">
-            Platform Governance Notice · /w/{demoData.slug}
+            Platform Governance Notice · /{routePrefix}/{demoData.slug}
           </div>
           <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
-            This Wedding Website Is Temporarily Suspended
+            This Celebration Website Is Temporarily Suspended
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
-            Access to <code>/w/{demoData.slug}</code> has been suspended by ShagunShri Super Admin
+            Access to <code>/{routePrefix}/{demoData.slug}</code> has been suspended by ShagunShri Super Admin
             governance. Platform administrators can restore this website from the{' '}
             <code>/super-admin</code> control panel.
           </p>
@@ -531,10 +589,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             <ShieldAlert className="w-6 h-6" />
           </div>
           <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
-            {demoData.coupleNames}’s Wedding Website Is Currently Unpublished
+            {demoData.coupleNames}’s Celebration Website Is Currently Unpublished
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
-            The couple has temporarily unpublished <code>/w/{demoData.slug}</code>. In Demonstration Mode, you can republish it immediately below or manage it from the Couple Dashboard.
+            The host has temporarily unpublished <code>/{routePrefix}/{demoData.slug}</code>. In Demonstration Mode, you can republish it immediately below or manage it from the Host Dashboard.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {demoData.id && (
@@ -543,7 +601,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 onClick={() => setPublicationStatus(demoData.id!, 'published')}
                 className="px-5 py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold hover:bg-[#5E2331] cursor-pointer"
               >
-                Republish /w/{demoData.slug} Now
+                Republish /{routePrefix}/{demoData.slug} Now
               </button>
             )}
             {onOpenDashboard && (
@@ -552,7 +610,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 onClick={onOpenDashboard}
                 className="px-5 py-2.5 rounded-lg bg-[#262626] text-white text-xs font-semibold cursor-pointer"
               >
-                Return to Couple Dashboard
+                Return to Host Dashboard
               </button>
             )}
           </div>
@@ -569,13 +627,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             <Lock className="w-6 h-6" />
           </div>
           <div className="text-xs font-semibold text-[#782F40] uppercase tracking-wider">
-            Private Wedding Website · /w/{demoData.slug}
+            Private Celebration Website · /{routePrefix}/{demoData.slug}
           </div>
           <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
             {demoData.coupleNames}’s Celebration Page Is Private
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto leading-relaxed">
-            This couple has configured their wedding website visibility to <strong>Private</strong>. Once backend authentication is connected in Step 3, only verified wedding owners and invited co-owners can load this tenant document.
+            This host has configured their celebration website visibility to <strong>Private</strong>. Only verified celebration owners and invited co-owners can load this page.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
@@ -611,30 +669,34 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Sparkles className="w-4 h-4 text-[#B89A5E] shrink-0" />
             <span>
-              <strong>Multi-Tenant Demo:</strong>{' '}
-              <code className="text-[#E4D5C3] font-mono">/w/{demoData.slug}</code>
+              <strong>{activeProfile.shortTag}:</strong>{' '}
+              <code className="text-[#E4D5C3] font-mono">/{routePrefix}/{demoData.slug}</code>
             </span>
             {privacy.visibility === 'unlisted' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[11px]">
                 <EyeOff className="w-3 h-3" /> Unlisted (noindex)
               </span>
             )}
-            <span className="text-[#FAF7F2]/60 hidden sm:inline">| Switch Couple Website:</span>
+            <span className="text-[#FAF7F2]/60 hidden sm:inline">| Switch Celebration:</span>
             <div className="flex flex-wrap items-center gap-1">
-              {weddings.map((w) => (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => onSwitchCoupleSlug && onSwitchCoupleSlug(w.slug)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
-                    w.slug === demoData.slug
-                      ? 'bg-[#782F40] text-white font-semibold border border-[#B89A5E]/50'
-                      : 'bg-white/10 text-[#FAF7F2]/80 hover:bg-white/20'
-                  }`}
-                >
-                  {w.coupleNames} (/w/{w.slug})
-                </button>
-              ))}
+              {weddings.map((w) => {
+                const p = getCelebrationProfile(w.celebrationCategory);
+                const wPrefix = p.slug === 'wedding' ? 'w' : 'c';
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => onSwitchCoupleSlug && onSwitchCoupleSlug(w.slug)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                      w.slug === demoData.slug
+                        ? 'bg-[#782F40] text-white font-semibold border border-[#B89A5E]/50'
+                        : 'bg-white/10 text-[#FAF7F2]/80 hover:bg-white/20'
+                    }`}
+                  >
+                    {w.coupleNames} (/{wPrefix}/{w.slug})
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -721,12 +783,14 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
               }}
             >
-              {demoData.partnerOne[0]}&amp;{demoData.partnerTwo[0]}
+              {hasSecondPartner
+                ? `${demoData.partnerOne[0]}&${demoData.partnerTwo[0]}`
+                : demoData.partnerOne.slice(0, 2).toUpperCase()}
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-bold tracking-widest uppercase" style={{ color: primaryColor }}>
-                {demoData.hashtag} · {demoData.weddingDate}
+                {activeProfile.shortTag} · {demoData.hashtag} · {demoData.weddingDate}
                 {!privacy.hideVenue && ` · ${demoData.venue}`}
               </div>
               <h1 className={`${headingFontClass} text-4xl sm:text-6xl font-bold tracking-tight`}>
@@ -746,7 +810,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             <div className="max-w-4xl mx-auto rounded-2xl overflow-hidden border aspect-16/9" style={{ borderColor: accentColor }}>
               <OptimizedPicture
                 src={demoData.heroImage || demoData.coupleImage}
-                alt={`${demoData.coupleNames} wedding celebration`}
+                alt={`${demoData.coupleNames} ${activeProfile.shortTag.toLowerCase()} celebration`}
                 className="w-full h-full object-cover"
                 loading="eager"
               />
@@ -777,11 +841,17 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               />
 
               <h1 className={`${headingFontClass} text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight`}>
-                {demoData.partnerOne} <br />
-                <span className="font-normal italic" style={{ color: primaryColor }}>
-                  &amp;
-                </span>{' '}
-                {demoData.partnerTwo}
+                {hasSecondPartner ? (
+                  <>
+                    {demoData.partnerOne} <br />
+                    <span className="font-normal italic" style={{ color: primaryColor }}>
+                      &amp;
+                    </span>{' '}
+                    {demoData.partnerTwo}
+                  </>
+                ) : (
+                  demoData.coupleNames
+                )}
               </h1>
 
               <div className="flex flex-wrap items-center gap-3 text-xs font-semibold" style={{ color: primaryColor }}>
@@ -940,7 +1010,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       </section>
 
-      {/* SECTION 2: OUR STORY & RELATIONSHIP MILESTONES */}
+      {/* SECTION 2: OCCASION STORY & MILESTONES */}
       {sectionVisibility.story && (
         <section
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b"
@@ -949,10 +1019,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
             <div className="lg:col-span-7 space-y-4">
               <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
-                Our Love Story
+                {activeProfile.storyKicker}
               </div>
               <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
-                How Our Journey Together Began
+                {activeProfile.storyHeading}
               </h2>
               <p className="font-serif-luxury italic text-xl sm:text-2xl" style={{ color: primaryColor }}>
                 “{demoData.storyExcerpt}”
@@ -971,16 +1041,16 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 }}
               >
                 <h3 className={`${headingFontClass} text-2xl font-bold`}>
-                  Relationship Milestones
+                  {activeProfile.milestonesHeading}
                 </h3>
                 <div className="space-y-4">
                   {demoData.milestones.map((ms) => (
                     <div
                       key={ms.id}
-                      className="pl-4 border-l-2 space-y-1"
-                      style={{ borderColor: accentColor }}
+                      className="pb-3.5 border-b last:border-b-0 last:pb-0 space-y-1"
+                      style={{ borderColor: `${activeTheme.borderColor}` }}
                     >
-                      <div className="text-xs font-bold" style={{ color: primaryColor }}>
+                      <div className="text-xs font-bold tabular-nums" style={{ color: primaryColor }}>
                         {ms.year}
                       </div>
                       <div className="text-sm font-semibold">{ms.title}</div>
@@ -1016,20 +1086,28 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             </p>
           </div>
 
-          {/* Direct UPI Shagun Banner (Section 13) */}
-          {isGiftingFrozen ? (
+          {/* Direct UPI Shagun Banner (Section 13 — Strict Fail-Closed Check) */}
+          {isPaymentBlocked ? (
             <div className="mb-10 p-6 rounded-2xl border-2 border-red-300 bg-red-50 flex flex-col md:flex-row md:items-center justify-between gap-4 text-red-950">
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-800">
                   <Lock className="w-4 h-4" />
-                  <span>Direct UPI Gifting &amp; Wishlist Contributions Frozen (Secure QR Lock)</span>
+                  <span>
+                    {secureQrStatus === 'error'
+                      ? 'Payment Security Verification Unavailable (Fail-Closed)'
+                      : isGiftingFrozen
+                      ? 'Direct UPI Gifting & Wishlist Contributions Frozen (Secure QR Lock)'
+                      : 'Direct UPI Gifting Verification Required'}
+                  </span>
                 </div>
                 <h3 className="font-serif-luxury text-2xl font-bold text-red-950">
                   Digital Shagun &amp; Wishlist Payments Temporarily Paused
                 </h3>
                 <p className="text-xs sm:text-sm text-red-900/90 max-w-2xl">
-                  {secureQrState?.freezeReason ||
-                    'For guest and host protection, the recipient UPI QR code is hidden and monetary contributions are paused during an active security freeze or 24-hour cooling period.'}
+                  {secureQrStatus === 'error'
+                    ? 'Unable to verify the latest payment security status with the server. For guest safety, cached UPI QR codes are never served when live verification is unavailable.'
+                    : secureQrState?.freezeReason ||
+                      'For guest and host protection, the recipient UPI QR code is hidden and monetary contributions are paused during an active security freeze or 24-hour cooling period.'}
                 </p>
               </div>
               <div className="px-4 py-2.5 rounded-xl bg-white border border-red-300 text-xs font-bold text-red-800 inline-flex items-center gap-2 shrink-0">
@@ -1208,14 +1286,18 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                       </div>
                     )}
 
-                    {isGiftingFrozen ? (
+                    {isPaymentBlocked ? (
                       <button
                         type="button"
                         disabled
                         className="w-full py-3 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-red-100 text-red-900 border border-red-300 flex items-center justify-center gap-2 cursor-not-allowed"
                       >
                         <Lock className="w-4 h-4 text-red-700" />
-                        <span>Wishlist Contributions Paused (Gifting Frozen)</span>
+                        <span>
+                          {secureQrStatus === 'error'
+                            ? 'Wishlist Contributions Paused (Verification Unavailable)'
+                            : 'Wishlist Contributions Paused (Gifting Frozen)'}
+                        </span>
                       </button>
                     ) : (
                       <>
@@ -1330,7 +1412,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       {/* SECTION 5: CELEBRATION ITINERARY & DIGITAL GUESTBOOK */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-          {/* Left 5 Cols: Wedding Events Schedule */}
+          {/* Left 5 Cols: Celebration Events Schedule */}
           {sectionVisibility.events && (
             <div className="lg:col-span-5 space-y-6">
               <div>
@@ -1338,7 +1420,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   Celebration Schedule
                 </p>
                 <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
-                  Wedding Festivities
+                  {activeProfile.slug === 'wedding' ? 'Wedding Festivities' : `${activeProfile.shortTag} Events`}
                 </h2>
               </div>
 
@@ -1388,7 +1470,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     Digital Guestbook &amp; Aashirwad
                   </p>
                   <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
-                    Wedding Wishes &amp; Blessings
+                    Celebration Wishes &amp; Blessings
                   </h2>
                 </div>
                 <button
@@ -1806,18 +1888,29 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   Return to {demoData.coupleNames}’s Celebration Page
                 </button>
               </div>
-            ) : isGiftingFrozen ? (
+            ) : isVerifyingModalSecurity ? (
+              <div className="py-10 text-center space-y-3">
+                <ShieldCheck className="w-8 h-8 text-[#782F40] mx-auto animate-pulse" />
+                <div className="text-sm font-bold text-[#262626]">
+                  Verifying Live Secure QR Lock Status...
+                </div>
+                <p className="text-xs text-[#262626]/70 max-w-sm mx-auto">
+                  Fetching the latest server payment security state before displaying recipient UPI details.
+                </p>
+              </div>
+            ) : isPaymentBlocked || modalSecurityError ? (
               <div className="py-6 space-y-4">
                 <div className="p-5 rounded-2xl bg-red-50 border-2 border-red-300 text-red-950 space-y-2.5">
                   <div className="flex items-center gap-2 text-sm font-bold text-red-900">
                     <Lock className="w-5 h-5 text-red-700 shrink-0" />
                     <span>
-                      Direct UPI Gifting Temporarily Paused by ShagunShri Secure QR Lock
+                      Direct UPI Gifting Unavailable or Paused by ShagunShri Secure QR Lock
                     </span>
                   </div>
                   <p className="text-xs text-red-900 leading-relaxed">
-                    {secureQrState?.freezeReason ||
-                      'For guest and host payment security, Direct UPI QR display and monetary wishlist contributions are temporarily paused while a security verification or 24-hour cooling period is active.'}
+                    {modalSecurityError ||
+                      secureQrState?.freezeReason ||
+                      'For guest and host payment security, Direct UPI QR display and monetary wishlist contributions are paused when gifting is frozen or security status cannot be verified.'}
                   </p>
                   <div className="text-[11px] text-red-800 pt-1 border-t border-red-200">
                     You can still leave a heartfelt blessing for {demoData.coupleNames} in their Digital Guestbook.

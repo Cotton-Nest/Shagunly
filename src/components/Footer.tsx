@@ -58,12 +58,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               </li>
               <li>
                 <a href="/themes" onClick={(e) => handleNav(e, 'themes')} className="hover:text-[#E4D5C3] transition-colors">
-                  Wedding Themes
+                  Celebration Themes
                 </a>
               </li>
               <li>
                 <a href="/demo" onClick={(e) => handleNav(e, 'demo')} className="hover:text-[#E4D5C3] transition-colors">
-                  View Demo (Aarav &amp; Ananya)
+                  View Live Demos
                 </a>
               </li>
               <li>
@@ -74,13 +74,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             </ul>
           </div>
 
-          {/* Couple Studio & Business Model Transparency */}
+          {/* Host Studio & Business Model Transparency */}
           <div className="md:col-span-4 space-y-3">
             <div className="text-xs font-semibold text-[#B89A5E]">
-              Transparent Gifting Promise
+              0% Gift Commission Promise
             </div>
             <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
-              Free wedding website creation for every couple on {BRAND_CONFIG.brandName}. A transparent 3% platform service fee on gift contributions is displayed separately to wedding guests, with full intended gift allocation to the couple (subject to payment processing arrangements).
+              Free Shubh celebration website creation on {BRAND_CONFIG.brandName}. Guests send 100% of Shagun and gift wishlist blessings directly via your own UPI QR code at 0% platform commission, supported by transparent one-time membership plans.
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <a
@@ -88,14 +88,14 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 onClick={(e) => handleNav(e, 'create')}
                 className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-xs font-semibold text-[#FAF7F2] border border-[#B89A5E]/40 transition-colors"
               >
-                Create Your Wedding Page
+                Create Celebration Page
               </a>
               <a
                 href="/login"
                 onClick={(e) => handleNav(e, 'login')}
                 className="px-4 py-2 rounded-lg border border-white/20 hover:border-[#E4D5C3] text-xs font-semibold text-[#FAF7F2] transition-colors"
               >
-                Couple Login
+                Host Login
               </a>
               <a
                 href="/super-admin"
@@ -110,10 +110,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#FAF7F2]/60">
           <div>
-            © {new Date().getFullYear()} {BRAND_CONFIG.brandName} — <span className="font-serif-luxury italic text-[#B89A5E]">{BRAND_CONFIG.officialTagline}</span> · Crafted for modern Indian wedding celebrations.
+            © {new Date().getFullYear()} {BRAND_CONFIG.brandName} — <span className="font-serif-luxury italic text-[#B89A5E]">{BRAND_CONFIG.officialTagline}</span> · Crafted for modern Indian celebrations.
           </div>
           <div>
-            Independent Firebase Spark &amp; Multi-Tenant Governance · Real Payments Inactive
+            Starter Tier Sandbox · Secure QR Lock &amp; 0% Commission · Real Payments Inactive
           </div>
         </div>
       </div>

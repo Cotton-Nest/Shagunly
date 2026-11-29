@@ -1371,6 +1371,15 @@ export interface MembershipUpgradePolicyConfig {
   applicableTaxBps: number;
   taxLabel: string;
   expiryGraceDays: number;
+  /** Phase 3: Super Admin configurable quota & feature governance */
+  draftCelebrationsLimit: number;
+  scheduleEntriesPerCelebrationLimit: number;
+  usageNotificationThresholds: number[];
+  guestCrudMinTier: number;
+  customGuestGroupsMinTier: number;
+  csvImportMinTier: number;
+  rsvpPortalMinTier: number;
+  personalisedCardInviteMinTier: number;
   updatedByEmail?: string;
   updatedAtIso: string;
 }
@@ -1385,6 +1394,14 @@ export const DEFAULT_UPGRADE_POLICY: MembershipUpgradePolicyConfig = {
   applicableTaxBps: 0,
   taxLabel: 'GST (0% Configured)',
   expiryGraceDays: 7,
+  draftCelebrationsLimit: 3,
+  scheduleEntriesPerCelebrationLimit: 20,
+  usageNotificationThresholds: [80, 90, 100],
+  guestCrudMinTier: 0,
+  customGuestGroupsMinTier: 0,
+  csvImportMinTier: 1,
+  rsvpPortalMinTier: 0,
+  personalisedCardInviteMinTier: 1,
   updatedByEmail: 'founder@shagunly.in',
   updatedAtIso: '2026-11-28T00:00:00.000Z',
 };
@@ -1496,18 +1513,428 @@ export interface MembershipOrderRecord {
   displayDate: string;
 }
 
+export const DEFAULT_GUEST_GROUPS = [
+  'Family',
+  'Friends',
+  'Relatives',
+  'Colleagues',
+  'Neighbours',
+  'Business associates',
+  'Other',
+] as const;
+
+export type GuestInvitationStatusType =
+  | 'draft_uninvited'
+  | 'link_generated'
+  | 'shared_manual';
+
+export type GuestRsvpStatusType =
+  | 'awaiting_response'
+  | 'attending'
+  | 'not_attending'
+  | 'maybe'
+  | 'invited'
+  | 'declined';
+
+export interface GuestGroupSpec {
+  id: string;
+  ownerUserId: string;
+  weddingId?: string;
+  name: string;
+  isDefault: boolean;
+  createdAtIso: string;
+}
+
 export interface ManagedCelebrationGuest {
   id: string;
   weddingId: string;
+  ownerUserId?: string;
   name?: string;
   fullName?: string;
+  mobileNumber?: string;
+  email?: string;
   phoneOrEmail: string;
+  groupName?: string;
   sideOrGroup: string;
-  rsvpStatus: 'invited' | 'attending' | 'declined' | 'maybe';
+  invitationStatus?: GuestInvitationStatusType;
+  rsvpStatus: GuestRsvpStatusType;
   guestCount?: number;
+  invitedAttendees?: number;
+  confirmedAttendees?: number;
   assignedEvents?: string[];
   invitedEvents?: string[];
+  privateNotes?: string;
+  rsvpToken?: string;
+  lastSharedAtIso?: string;
+  rsvpRespondedAtIso?: string;
+  /** Once invited/shared, deleting this guest does NOT restore consumed guest allowance */
+  consumedQuotaLocked?: boolean;
+  isSeededDemo?: boolean;
   addedAtIso: string;
+  updatedAtIso?: string;
+}
+
+export interface PublicGuestRsvpViewPayload {
+  token: string;
+  weddingId: string;
+  celebrationSlug: string;
+  celebrationTitle: string;
+  celebrationCategoryLabel: string;
+  celebrationDate: string;
+  celebrationCity: string;
+  celebrationVenue: string;
+  guestDisplayName: string;
+  assignedCeremonies: string[];
+  maxAllowedAttendees: number;
+  currentRsvpStatus: 'awaiting_response' | 'attending' | 'not_attending' | 'maybe';
+  currentConfirmedAttendees: number;
+  respondedAtIso?: string;
+  isArchivedOrUnavailable?: boolean;
+}
+
+export interface AccountUsageSummary {
+  ownerUserId: string;
+  activeMembershipName: string;
+  planId: MembershipPlanId;
+  tierOrder: number;
+  planVersion: number;
+  status: UserMembershipSnapshot['status'];
+  totalGuestAllowance: number;
+  guestsUsed: number;
+  guestsRemaining: number;
+  guestUtilizationPct: number;
+  guestAlertThreshold: 80 | 90 | 100 | null;
+  totalCelebrationAllowance: number;
+  celebrationsUsed: number;
+  celebrationsRemaining: number;
+  celebrationUtilizationPct: number;
+  celebrationAlertThreshold: 80 | 90 | 100 | null;
+  activePublishedCelebrationsCount: number;
+  archivedCelebrationsCount: number;
+  draftCelebrationsCount: number;
+  draftCelebrationsLimit: number;
+  scheduleEntriesLimit: number;
+  purchasedAddOnsCount: number;
+  purchasedAddOnGuests: number;
+  purchasedAddOnCelebrations: number;
+  purchasedAddOnValidityDays: number;
+  activationDateIso: string;
+  expiryDateIso: string;
+  remainingValidityDays: number;
+  isExpired: boolean;
+  isApproachingExpiry: boolean;
+  consumedDeletedInvitedAttendees: number;
+  updatedAtIso: string;
+}
+
+export function generateUnguessableRsvpToken(prefix = 'rsvp'): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  let randomPart = '';
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(20);
+    globalThis.crypto.getRandomValues(bytes);
+    for (let i = 0; i < bytes.length; i += 1) {
+      randomPart += alphabet[bytes[i] % alphabet.length];
+    }
+  } else {
+    for (let i = 0; i < 20; i += 1) {
+      randomPart += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+  }
+  return `${prefix}_${randomPart}`;
+}
+
+export function getGuestInvitedAttendees(guest: Pick<ManagedCelebrationGuest, 'invitedAttendees' | 'guestCount'>): number {
+  const raw = guest.invitedAttendees ?? guest.guestCount ?? 1;
+  return Math.max(1, Math.floor(Number(raw) || 1));
+}
+
+export function normalizeGuestRsvpForDisplay(
+  status?: GuestRsvpStatusType
+): 'awaiting_response' | 'attending' | 'not_attending' | 'maybe' {
+  if (status === 'attending') return 'attending';
+  if (status === 'not_attending' || status === 'declined') return 'not_attending';
+  if (status === 'maybe') return 'maybe';
+  return 'awaiting_response';
+}
+
+export function normalizeGuestRecord(guest: ManagedCelebrationGuest, ownerUserId?: string): ManagedCelebrationGuest {
+  const count = getGuestInvitedAttendees(guest);
+  const rawContact = (guest.phoneOrEmail || '').trim();
+  const mobileNumber =
+    guest.mobileNumber ??
+    (rawContact && !rawContact.includes('@') ? rawContact : '');
+  const email =
+    guest.email ?? (rawContact && rawContact.includes('@') ? rawContact : '');
+  const group = guest.groupName || guest.sideOrGroup || 'Family';
+  const normalizedRsvp = normalizeGuestRsvpForDisplay(guest.rsvpStatus);
+  const invitationStatus: GuestInvitationStatusType =
+    guest.invitationStatus ||
+    (normalizedRsvp === 'attending' || normalizedRsvp === 'not_attending' || normalizedRsvp === 'maybe' || guest.rsvpStatus === 'invited'
+      ? 'link_generated'
+      : 'draft_uninvited');
+  const confirmed =
+    guest.confirmedAttendees !== undefined
+      ? Math.min(count, Math.max(0, Math.floor(guest.confirmedAttendees)))
+      : normalizedRsvp === 'attending'
+      ? count
+      : 0;
+
+  return {
+    ...guest,
+    ownerUserId: guest.ownerUserId || ownerUserId,
+    name: guest.name || guest.fullName || 'Guest',
+    fullName: guest.fullName || guest.name || 'Guest',
+    mobileNumber,
+    email,
+    phoneOrEmail: rawContact || mobileNumber || email || '',
+    groupName: group,
+    sideOrGroup: guest.sideOrGroup || group,
+    invitationStatus,
+    rsvpStatus: normalizedRsvp,
+    guestCount: count,
+    invitedAttendees: count,
+    confirmedAttendees: confirmed,
+    assignedEvents:
+      guest.assignedEvents && guest.assignedEvents.length > 0
+        ? guest.assignedEvents
+        : guest.invitedEvents && guest.invitedEvents.length > 0
+        ? guest.invitedEvents
+        : ['Main Celebration'],
+    invitedEvents:
+      guest.invitedEvents && guest.invitedEvents.length > 0
+        ? guest.invitedEvents
+        : guest.assignedEvents && guest.assignedEvents.length > 0
+        ? guest.assignedEvents
+        : ['Main Celebration'],
+    rsvpToken: guest.rsvpToken || generateUnguessableRsvpToken(),
+    consumedQuotaLocked:
+      guest.consumedQuotaLocked !== undefined
+        ? guest.consumedQuotaLocked
+        : invitationStatus !== 'draft_uninvited' || normalizedRsvp !== 'awaiting_response',
+  };
+}
+
+export function resolveThresholdAlert(
+  used: number,
+  total: number,
+  thresholds: number[] = [80, 90, 100]
+): 80 | 90 | 100 | null {
+  if (total <= 0) return null;
+  const pct = (used / total) * 100;
+  const sorted = [...thresholds].sort((a, b) => b - a);
+  for (const t of sorted) {
+    if (pct >= t) {
+      if (t >= 100) return 100;
+      if (t >= 90) return 90;
+      if (t >= 80) return 80;
+    }
+  }
+  return null;
+}
+
+export interface UpgradeVsAddOnAdvisorResult {
+  canStayOnCurrentPlan: boolean;
+  requiresPaidUpgradeFirst: boolean;
+  recommendedAction: 'upgrade' | 'addons' | 'covered' | 'switch_paid_first';
+  currentPlanTotalCostPaise: number;
+  recommendedAddOnSummary: string[];
+  upgradeCandidate?: {
+    plan: MembershipPlanSpec;
+    netUpgradeCostPaise: number;
+    resultingGuestAllowance: number;
+    resultingCelebrationAllowance: number;
+    resultingValidityDays: number;
+    savingsPaise: number;
+  };
+  headline: string;
+  explanation: string;
+}
+
+export function evaluateSmartCapacityUpgradeAdvisor(params: {
+  currentMembership: UserMembershipSnapshot;
+  currentGuestsUsed: number;
+  currentCelebrationsUsed: number;
+  neededExtraGuests?: number;
+  neededExtraCelebrations?: number;
+  requiredFeatures?: FeatureEntitlementKey[];
+  plans?: MembershipPlanSpec[];
+  addOns?: AddOnPackageSpec[];
+  upgradePolicy?: MembershipUpgradePolicyConfig;
+}): UpgradeVsAddOnAdvisorResult {
+  const plans = (params.plans || DEFAULT_MEMBERSHIP_PLANS).filter((p) => p.isEnabled);
+  const addOns = (params.addOns || DEFAULT_ADDON_PACKAGES).filter((a) => a.isEnabled);
+  const policy = params.upgradePolicy || DEFAULT_UPGRADE_POLICY;
+  const mem = params.currentMembership;
+
+  const targetGuestsNeeded = Math.max(
+    mem.totalGuestAllowance,
+    params.currentGuestsUsed + Math.max(0, params.neededExtraGuests || 0)
+  );
+  const targetCelebrationsNeeded = Math.max(
+    mem.totalEventAllowance,
+    params.currentCelebrationsUsed + Math.max(0, params.neededExtraCelebrations || 0)
+  );
+
+  const guestDeficit = Math.max(0, targetGuestsNeeded - mem.totalGuestAllowance);
+  const celebrationDeficit = Math.max(0, targetCelebrationsNeeded - mem.totalEventAllowance);
+
+  const preservedAddOnGuests = policy.preserveExistingAddOnsOnUpgrade ? mem.addOnGuestsAllowance || 0 : 0;
+  const preservedAddOnEvents = policy.preserveExistingAddOnsOnUpgrade ? mem.addOnEventsAllowance || 0 : 0;
+  const preservedAddOnValidity = policy.preserveExistingAddOnsOnUpgrade ? mem.addOnValidityDays || 0 : 0;
+
+  // Estimate cheapest add-on combination on current paid plan
+  let addOnCostPaise = 0;
+  const addOnLabels: string[] = [];
+  if (guestDeficit > 0) {
+    const guestPacks = addOns
+      .filter((a) => a.category === 'guest_pack' && (a.guestsAdded ?? a.additionalGuests ?? 0) > 0)
+      .sort((a, b) => a.feePaise - b.feePaise);
+    const matchingSingle = guestPacks.find(
+      (a) => (a.guestsAdded ?? a.additionalGuests ?? 0) >= guestDeficit
+    );
+    if (matchingSingle) {
+      addOnCostPaise += matchingSingle.feePaise;
+      addOnLabels.push(matchingSingle.name);
+    } else if (guestPacks.length > 0) {
+      const largest = guestPacks[guestPacks.length - 1];
+      const qty = Math.ceil(guestDeficit / Math.max(1, largest.guestsAdded ?? largest.additionalGuests ?? 25));
+      addOnCostPaise += largest.feePaise * qty;
+      addOnLabels.push(`${largest.name} × ${qty}`);
+    }
+  }
+  if (celebrationDeficit > 0) {
+    const eventPacks = addOns
+      .filter((a) => a.category === 'event_pack' && (a.eventsAdded ?? a.additionalEvents ?? 0) > 0)
+      .sort((a, b) => a.feePaise - b.feePaise);
+    const matchingSingle = eventPacks.find(
+      (a) => (a.eventsAdded ?? a.additionalEvents ?? 0) >= celebrationDeficit
+    );
+    if (matchingSingle) {
+      addOnCostPaise += matchingSingle.feePaise;
+      addOnLabels.push(matchingSingle.name);
+    } else if (eventPacks.length > 0) {
+      const largest = eventPacks[eventPacks.length - 1];
+      const qty = Math.ceil(celebrationDeficit / Math.max(1, largest.eventsAdded ?? largest.additionalEvents ?? 1));
+      addOnCostPaise += largest.feePaise * qty;
+      addOnLabels.push(`${largest.name} × ${qty}`);
+    }
+  }
+
+  const candidateHigherPlans = plans
+    .filter((p) => p.tierOrder > mem.tierOrder)
+    .sort((a, b) => a.tierOrder - b.tierOrder);
+
+  let bestUpgrade: UpgradeVsAddOnAdvisorResult['upgradeCandidate'];
+  for (const candidate of candidateHigherPlans) {
+    const resultingGuests = candidate.guestLimit + preservedAddOnGuests;
+    const resultingCelebrations = candidate.eventLimit + preservedAddOnEvents;
+    const resultingValidity = candidate.validityDays + preservedAddOnValidity;
+    const meetsGuests = resultingGuests >= targetGuestsNeeded;
+    const meetsCelebrations = resultingCelebrations >= targetCelebrationsNeeded;
+    const meetsValidity = resultingValidity >= mem.totalValidityDays;
+    const meetsFeatures =
+      !params.requiredFeatures ||
+      params.requiredFeatures.every((fk) => candidate.includedFeatureKeys.includes(fk));
+
+    if (meetsGuests && meetsCelebrations && meetsValidity && meetsFeatures) {
+      const credit =
+        !mem.isComplimentary &&
+        mem.baseJoiningFeePaise > 0 &&
+        (policy.creditExistingBaseFeeOnUpgrade || policy.allowPayPriceDifference)
+          ? Math.min(candidate.joiningFeePaise, mem.baseJoiningFeePaise)
+          : 0;
+      const netUpgradeCostPaise = Math.max(0, candidate.joiningFeePaise - credit);
+      const savingsPaise =
+        mem.baseJoiningFeePaise > 0 && addOnCostPaise > 0
+          ? Math.max(0, addOnCostPaise - netUpgradeCostPaise)
+          : 0;
+      bestUpgrade = {
+        plan: candidate,
+        netUpgradeCostPaise,
+        resultingGuestAllowance: resultingGuests,
+        resultingCelebrationAllowance: resultingCelebrations,
+        resultingValidityDays: resultingValidity,
+        savingsPaise,
+      };
+      break;
+    }
+  }
+
+  if (guestDeficit === 0 && celebrationDeficit === 0 && (!params.requiredFeatures || params.requiredFeatures.length === 0)) {
+    return {
+      canStayOnCurrentPlan: true,
+      requiresPaidUpgradeFirst: false,
+      recommendedAction: 'covered',
+      currentPlanTotalCostPaise: 0,
+      recommendedAddOnSummary: [],
+      upgradeCandidate: bestUpgrade,
+      headline: `Your ${mem.planName} membership covers your current usage.`,
+      explanation: `${mem.totalGuestAllowance - params.currentGuestsUsed} guest slots and ${mem.totalEventAllowance - params.currentCelebrationsUsed} celebration slots remain.`,
+    };
+  }
+
+  if (mem.planId === 'shubh' || mem.baseJoiningFeePaise === 0) {
+    return {
+      canStayOnCurrentPlan: false,
+      requiresPaidUpgradeFirst: true,
+      recommendedAction: 'switch_paid_first',
+      currentPlanTotalCostPaise: 0,
+      recommendedAddOnSummary: [],
+      upgradeCandidate: bestUpgrade,
+      headline: bestUpgrade
+        ? `Upgrade to ${bestUpgrade.plan.name} (${formatPaiseToInrDisplay(bestUpgrade.netUpgradeCostPaise)})`
+        : 'Upgrade to a Paid Membership (Samriddhi ₹399+)',
+      explanation:
+        'Free Shubh accounts cannot stack guest or celebration add-ons directly. Upgrading unlocks shared guest capacity, longer validity, and add-on eligibility.',
+    };
+  }
+
+  const upgradeCheaperOrEqual = Boolean(
+    bestUpgrade && addOnCostPaise > 0 && bestUpgrade.netUpgradeCostPaise <= addOnCostPaise
+  );
+
+  if (upgradeCheaperOrEqual && bestUpgrade) {
+    return {
+      canStayOnCurrentPlan: true,
+      requiresPaidUpgradeFirst: false,
+      recommendedAction: 'upgrade',
+      currentPlanTotalCostPaise: addOnCostPaise,
+      recommendedAddOnSummary: addOnLabels,
+      upgradeCandidate: bestUpgrade,
+      headline: `Recommended: Upgrade to ${bestUpgrade.plan.name} for ${formatPaiseToInrDisplay(
+        bestUpgrade.netUpgradeCostPaise
+      )}`,
+      explanation: `Instead of spending ${formatPaiseToInrDisplay(
+        addOnCostPaise
+      )} on add-ons (${addOnLabels.join(' + ')}), upgrading to ${
+        bestUpgrade.plan.name
+      } gives ${bestUpgrade.resultingGuestAllowance} guests, ${
+        bestUpgrade.resultingCelebrationAllowance
+      } celebrations, ${bestUpgrade.resultingValidityDays} days validity, and preserves existing add-ons while saving ${formatPaiseToInrDisplay(
+        bestUpgrade.savingsPaise
+      )}.`,
+    };
+  }
+
+  return {
+    canStayOnCurrentPlan: true,
+    requiresPaidUpgradeFirst: false,
+    recommendedAction: 'addons',
+    currentPlanTotalCostPaise: addOnCostPaise,
+    recommendedAddOnSummary: addOnLabels,
+    upgradeCandidate: bestUpgrade,
+    headline: `Recommended: Add ${addOnLabels.join(' + ')} (${formatPaiseToInrDisplay(
+      addOnCostPaise
+    )})`,
+    explanation: bestUpgrade
+      ? `Adding ${addOnLabels.join(' + ')} costs ${formatPaiseToInrDisplay(
+          addOnCostPaise
+        )} on your current ${mem.planName} plan, compared to ${formatPaiseToInrDisplay(
+          bestUpgrade.netUpgradeCostPaise
+        )} to upgrade to ${bestUpgrade.plan.name}.`
+      : `Add ${addOnLabels.join(' + ')} to expand your ${mem.planName} capacity immediately.`,
+  };
 }
 
 export interface PackageBuilderLineItem {
@@ -1763,9 +2190,13 @@ export function calculatePackageBuilderSummary(params: {
   const totalEvents = baseEvents + existingAddOnEvents + addedEvents;
   const totalValidityDays = baseValidityDays + existingAddOnValidity + addedValidityDays;
 
-  // Smart Higher-Plan Value Recommendation (Section 12)
+  // Smart Higher-Plan Value Recommendation (Section 12 & Phase 3 Feature + Validity Comparison)
   let recommendedHigherPlan: PackageBuilderCalculationResult['recommendedHigherPlan'];
   if (lineItems.length > 0 && upgradePolicy.autoRecommendHigherPlanWhenCheaper) {
+    const requiredFeatureKeys = lineItems
+      .map((li) => li.entitlementGranted)
+      .filter((k): k is FeatureEntitlementKey => Boolean(k));
+
     const candidateHigherPlans = enabledPlans
       .filter((p) => p.tierOrder > selectedPlan.tierOrder)
       .sort((a, b) => a.joiningFeePaise - b.joiningFeePaise);
@@ -1773,21 +2204,28 @@ export function calculatePackageBuilderSummary(params: {
     for (const candidate of candidateHigherPlans) {
       const candidateCredit =
         currentMembership &&
+        !currentMembership.isComplimentary &&
         currentMembership.baseJoiningFeePaise > 0 &&
         candidate.tierOrder > currentMembership.tierOrder &&
-        upgradePolicy.creditExistingBaseFeeOnUpgrade
-          ? currentMembership.baseJoiningFeePaise
+        (upgradePolicy.creditExistingBaseFeeOnUpgrade || upgradePolicy.allowPayPriceDifference)
+          ? Math.min(candidate.joiningFeePaise, currentMembership.baseJoiningFeePaise)
           : 0;
       const candidateNetCostPaise = Math.max(0, candidate.joiningFeePaise - candidateCredit);
 
       const meetsGuests = candidate.guestLimit + existingAddOnGuests >= totalGuests;
       const meetsEvents = candidate.eventLimit + existingAddOnEvents >= totalEvents;
       const meetsValidity = candidate.validityDays + existingAddOnValidity >= totalValidityDays;
+      const meetsFeatures = requiredFeatureKeys.every(
+        (fk) =>
+          candidate.includedFeatureKeys.includes(fk) ||
+          Boolean(currentMembership?.featureEntitlements?.includes(fk))
+      );
 
       if (
         meetsGuests &&
         meetsEvents &&
         meetsValidity &&
+        meetsFeatures &&
         candidateNetCostPaise <= netAfterUpgradeCreditPaise
       ) {
         const savingsPaise = Math.max(0, netAfterUpgradeCreditPaise - candidateNetCostPaise);
@@ -1799,12 +2237,16 @@ export function calculatePackageBuilderSummary(params: {
             savingsPaise > 0
               ? `Upgrading directly to ${candidate.name} gives you ${candidate.guestLimit.toLocaleString(
                   'en-IN'
-                )} guests, ${candidate.eventLimit} events, and ${
+                )} guests, ${candidate.eventLimit} celebrations, ${
                   candidate.validityDays
-                } days validity while saving ${formatPaiseToInrDisplay(savingsPaise)}!`
+                } days validity, and matching features while saving ${formatPaiseToInrDisplay(
+                  savingsPaise
+                )}!`
               : `Upgrading directly to ${candidate.name} includes ${candidate.guestLimit.toLocaleString(
                   'en-IN'
-                )} guests, ${candidate.eventLimit} events, and all higher-tier features at the same price!`,
+                )} guests, ${candidate.eventLimit} celebrations, ${
+                  candidate.validityDays
+                } days validity, and all higher-tier features at the same price!`,
         };
         break;
       }
@@ -1933,40 +2375,70 @@ export const INITIAL_SEEDED_GUESTS: Record<string, ManagedCelebrationGuest[]> = 
     {
       id: 'gst_aa_1',
       weddingId: 'wedding_aarav_ananya',
+      ownerUserId: 'user_aarav_ananya',
       name: 'Rajesh & Sunita Singhania',
       fullName: 'Rajesh & Sunita Singhania',
+      mobileNumber: '+91 98201 44110',
+      email: '',
       phoneOrEmail: '+91 98201 44110',
-      sideOrGroup: 'Groom Family',
+      groupName: 'Family',
+      sideOrGroup: 'Family',
+      invitationStatus: 'shared_manual',
       rsvpStatus: 'attending',
       guestCount: 4,
+      invitedAttendees: 4,
+      confirmedAttendees: 4,
       assignedEvents: ['Royal Welcome Dinner', 'Pheras & Grand Reception'],
       invitedEvents: ['Royal Welcome Dinner', 'Pheras & Grand Reception'],
+      rsvpToken: 'rsvp_aa_singhania_demo_01',
+      consumedQuotaLocked: true,
+      isSeededDemo: true,
       addedAtIso: '2026-11-10T10:00:00.000Z',
     },
     {
       id: 'gst_aa_2',
       weddingId: 'wedding_aarav_ananya',
+      ownerUserId: 'user_aarav_ananya',
       name: 'Vikramaditya & Nandini Sharma',
       fullName: 'Vikramaditya & Nandini Sharma',
+      mobileNumber: '+91 98112 77890',
+      email: '',
       phoneOrEmail: '+91 98112 77890',
-      sideOrGroup: 'Bride Family',
+      groupName: 'Relatives',
+      sideOrGroup: 'Relatives',
+      invitationStatus: 'shared_manual',
       rsvpStatus: 'attending',
       guestCount: 3,
+      invitedAttendees: 3,
+      confirmedAttendees: 3,
       assignedEvents: ['Haldi & Mehendi Carnival', 'Pheras & Grand Reception'],
       invitedEvents: ['Haldi & Mehendi Carnival', 'Pheras & Grand Reception'],
+      rsvpToken: 'rsvp_aa_sharma_demo_02',
+      consumedQuotaLocked: true,
+      isSeededDemo: true,
       addedAtIso: '2026-11-12T10:00:00.000Z',
     },
     {
       id: 'gst_aa_3',
       weddingId: 'wedding_aarav_ananya',
+      ownerUserId: 'user_aarav_ananya',
       name: 'Rohan Malhotra & Family',
       fullName: 'Rohan Malhotra & Family',
+      mobileNumber: '',
+      email: 'rohan.malhotra@example.com',
       phoneOrEmail: 'rohan.malhotra@example.com',
-      sideOrGroup: 'Friends & Colleagues',
-      rsvpStatus: 'invited',
+      groupName: 'Friends',
+      sideOrGroup: 'Friends',
+      invitationStatus: 'link_generated',
+      rsvpStatus: 'awaiting_response',
       guestCount: 2,
+      invitedAttendees: 2,
+      confirmedAttendees: 0,
       assignedEvents: ['Pheras & Grand Reception'],
       invitedEvents: ['Pheras & Grand Reception'],
+      rsvpToken: 'rsvp_aa_malhotra_demo_03',
+      consumedQuotaLocked: true,
+      isSeededDemo: true,
       addedAtIso: '2026-11-15T10:00:00.000Z',
     },
   ],
@@ -1974,14 +2446,24 @@ export const INITIAL_SEEDED_GUESTS: Record<string, ManagedCelebrationGuest[]> = 
     {
       id: 'gst_rp_1',
       weddingId: 'wedding_rahul_priya',
+      ownerUserId: 'user_rahul_priya',
       name: 'Anil & Kavita Verma',
       fullName: 'Anil & Kavita Verma',
+      mobileNumber: '+91 98450 12345',
+      email: '',
       phoneOrEmail: '+91 98450 12345',
-      sideOrGroup: 'Host Family',
+      groupName: 'Family',
+      sideOrGroup: 'Family',
+      invitationStatus: 'shared_manual',
       rsvpStatus: 'attending',
       guestCount: 3,
-      assignedEvents: ['Sunset Sangeet', 'Wedding Muhurtham'],
-      invitedEvents: ['Sunset Sangeet', 'Wedding Muhurtham'],
+      invitedAttendees: 3,
+      confirmedAttendees: 3,
+      assignedEvents: ['Mehendi & Family High Tea', 'Roka & Ring Ceremony Soirée'],
+      invitedEvents: ['Mehendi & Family High Tea', 'Roka & Ring Ceremony Soirée'],
+      rsvpToken: 'rsvp_rp_verma_demo_01',
+      consumedQuotaLocked: true,
+      isSeededDemo: true,
       addedAtIso: '2026-11-14T10:00:00.000Z',
     },
   ],
@@ -1989,15 +2471,50 @@ export const INITIAL_SEEDED_GUESTS: Record<string, ManagedCelebrationGuest[]> = 
     {
       id: 'gst_ar_1',
       weddingId: 'wedding_aman_riya',
+      ownerUserId: 'user_aman_riya',
       name: 'Siddharth & Neha Khanna',
       fullName: 'Siddharth & Neha Khanna',
+      mobileNumber: '+91 98209 55112',
+      email: '',
       phoneOrEmail: '+91 98209 55112',
-      sideOrGroup: 'Host Family',
+      groupName: 'Neighbours',
+      sideOrGroup: 'Neighbours',
+      invitationStatus: 'shared_manual',
       rsvpStatus: 'attending',
       guestCount: 2,
-      assignedEvents: ['Main Celebration'],
-      invitedEvents: ['Main Celebration'],
+      invitedAttendees: 2,
+      confirmedAttendees: 2,
+      assignedEvents: ['Vastu Shanti & Ganesh Puja', 'Griha Pravesh Open-House Feast'],
+      invitedEvents: ['Vastu Shanti & Ganesh Puja', 'Griha Pravesh Open-House Feast'],
+      rsvpToken: 'rsvp_ar_khanna_demo_01',
+      consumedQuotaLocked: true,
+      isSeededDemo: true,
       addedAtIso: '2026-11-18T10:00:00.000Z',
+    },
+  ],
+  wedding_kavya_50th: [
+    {
+      id: 'gst_kd_1',
+      weddingId: 'wedding_kavya_50th',
+      ownerUserId: 'user_kavya_50th',
+      name: 'Rohan & Aditi Kulkarni',
+      fullName: 'Rohan & Aditi Kulkarni',
+      mobileNumber: '+91 98220 33445',
+      email: '',
+      phoneOrEmail: '+91 98220 33445',
+      groupName: 'Friends',
+      sideOrGroup: 'Friends',
+      invitationStatus: 'shared_manual',
+      rsvpStatus: 'attending',
+      guestCount: 2,
+      invitedAttendees: 2,
+      confirmedAttendees: 2,
+      assignedEvents: ['Sunset Jazz, Toast & Birthday Dinner'],
+      invitedEvents: ['Sunset Jazz, Toast & Birthday Dinner'],
+      rsvpToken: 'rsvp_kd_kulkarni_demo_01',
+      consumedQuotaLocked: true,
+      isSeededDemo: true,
+      addedAtIso: '2026-11-22T10:00:00.000Z',
     },
   ],
 };
@@ -2159,6 +2676,51 @@ export const INITIAL_USER_MEMBERSHIPS: Record<string, UserMembershipSnapshot> = 
       status: 'active',
       purchasedAtIso: '2026-11-27T10:00:00.000Z',
       expiresAtIso: in14Days,
+      updatedAtIso: '2026-11-28T00:00:00.000Z',
+    },
+    wedding_kavya_50th: {
+      id: 'um_wedding_kavya_50th',
+      weddingId: 'wedding_kavya_50th',
+      ownerUserId: 'user_kavya_50th',
+      ownerEmail: 'kavya.deshmukh@demo.shagunly.in',
+      coupleNames: 'Kavya Deshmukh',
+      planId: 'saubhagya',
+      planSlug: 'saubhagya',
+      planName: saubhagya.name,
+      planVersion: 1,
+      tierOrder: saubhagya.tierOrder,
+      baseJoiningFeePaise: saubhagya.joiningFeePaise,
+      baseGuestLimit: saubhagya.guestLimit,
+      baseEventLimit: saubhagya.eventLimit,
+      baseValidityDays: saubhagya.validityDays,
+      baseAllowedGuests: saubhagya.guestLimit,
+      addOnGuests: 0,
+      totalAllowedGuests: saubhagya.guestLimit,
+      baseAllowedEvents: saubhagya.eventLimit,
+      addOnEvents: 0,
+      totalAllowedEvents: saubhagya.eventLimit,
+      addOnGuestsAllowance: 0,
+      addOnEventsAllowance: 0,
+      addOnValidityDays: 0,
+      totalGuestAllowance: saubhagya.guestLimit,
+      totalEventAllowance: saubhagya.eventLimit,
+      totalValidityDays: saubhagya.validityDays,
+      guestsUsedCount: 2,
+      lifetimeCelebrationsCreatedCount: 1,
+      activeCelebrationsCount: 1,
+      wishlistItemsLimit: saubhagya.wishlistItemsLimit,
+      wishlistFairUseCap: saubhagya.wishlistFairUseCap,
+      removeBrandingEntitled: false,
+      memoriesBookEntitled: false,
+      customDomainEntitled: false,
+      purchasedAddOns: [],
+      featureEntitlements: saubhagya.includedFeatureKeys,
+      totalPaidPaise: saubhagya.joiningFeePaise,
+      isComplimentary: false,
+      isTestMode: true,
+      status: 'active',
+      purchasedAtIso: '2026-11-24T10:00:00.000Z',
+      expiresAtIso: in310Days,
       updatedAtIso: '2026-11-28T00:00:00.000Z',
     },
   };

@@ -53,6 +53,7 @@ import {
   evaluateMembershipExpiry,
   formatPaiseToInr,
 } from '../data/membershipArchitecture';
+import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -66,6 +67,7 @@ import {
 import { OptimizedPicture } from './OptimizedPicture';
 import { WeddingCardStudio } from './WeddingCardStudio';
 import { SecureQrLockStudio } from './SecureQrLockStudio';
+import { GuestEventManagerPanel } from './GuestEventManagerPanel';
 
 export type DashboardSectionId =
   | 'overview'
@@ -118,6 +120,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     activeWedding,
     activeDraft,
     activeMembership,
+    activeAccountUsageSummary,
     setActiveWeddingById,
     checkSlugAvailability,
     saveDraftChanges,
@@ -138,9 +141,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     deleteGuestbookEntry,
     reconcileBahiKhataContribution,
     bulkConfirmPendingContributions,
-    addManagedGuest,
-    updateManagedGuestRsvp,
-    removeManagedGuest,
     resetAllDemoTenants,
     activeSecureQrState,
     triggerEmergencyFreezeGifting,
@@ -192,13 +192,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     activeDraft.recipientAccountHolder || activeDraft.coupleNames
   );
 
-  // V2.0 Guest List & RSVP manager form state
-  const [guestNameInput, setGuestNameInput] = useState<string>('');
-  const [guestPhoneInput, setGuestPhoneInput] = useState<string>('');
-  const [guestSideInput, setGuestSideInput] = useState<'Host Family' | 'Bride Family' | 'Groom Family' | 'Friends & Colleagues'>('Host Family');
-  const [guestCountInput, setGuestCountInput] = useState<number>(1);
-  const [guestEventTagInput, setGuestEventTagInput] = useState<string>('Main Celebration');
-
   // Theme preview state
   const [previewingThemeId, setPreviewingThemeId] = useState<string>(activeWedding.themeId);
 
@@ -213,7 +206,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const [contribStatusFilter, setContribStatusFilter] = useState<string>('all');
   const [contribMinAmount, setContribMinAmount] = useState<number>(0);
   const [contribPage, setContribPage] = useState<number>(1);
-  const [guestPage, setGuestPage] = useState<number>(1);
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
   const [hostBulkAckChecked, setHostBulkAckChecked] = useState<boolean>(false);
   const ITEMS_PER_PAGE = 10;
@@ -238,7 +230,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     setPreviewingThemeId(activeWedding.themeId);
     setSlugChangeConfirmed(false);
     setContribPage(1);
-    setGuestPage(1);
     setSelectedPendingIds([]);
     setHostBulkAckChecked(false);
   }, [activeWedding.id, activeDraft.id]);
@@ -282,11 +273,12 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const totalWishes = (activeWedding.guestbook || []).length + activeWedding.recentBlessings.length;
   const visitsCount = activeWedding.visitsCount || 150;
 
-  // V2.0 Membership Entitlements & Expiry calculation
+  // V2.0 / Phase 3 Shared Host-Level Membership Entitlements & Expiry calculation
   const expiryInfo = evaluateMembershipExpiry(activeMembership);
-  const managedGuestsList = activeWedding.managedGuests || [];
-  const guestsUsedCount = managedGuestsList.reduce((sum, g) => sum + (g.guestCount || 1), 0);
-  const eventsUsedCount = (activeWedding.events || []).length;
+  const guestsUsedCount = activeAccountUsageSummary.guestsUsed;
+  const totalGuestAllowanceCount = activeAccountUsageSummary.totalGuestAllowance;
+  const eventsUsedCount = activeAccountUsageSummary.celebrationsUsed;
+  const totalCelebrationAllowanceCount = activeAccountUsageSummary.totalCelebrationAllowance;
   const wishlistUsedCount = activeWedding.wishlist.length;
   const hasBulkConfirmAccess = (activeMembership.featureEntitlements || []).includes('bahi_khata_bulk_confirm') || activeMembership.tierOrder >= 2;
   const activeCategoryMeta =
@@ -474,13 +466,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     safeContribPage * ITEMS_PER_PAGE
   );
 
-  const totalGuestPages = Math.max(1, Math.ceil(managedGuestsList.length / ITEMS_PER_PAGE));
-  const safeGuestPage = Math.min(guestPage, totalGuestPages);
-  const paginatedGuests = managedGuestsList.slice(
-    (safeGuestPage - 1) * ITEMS_PER_PAGE,
-    safeGuestPage * ITEMS_PER_PAGE
-  );
-
   const pendingContributionsList = contributionsList.filter(
     (c) => c.bahiKhataStatus === 'pending_verification' || c.paymentStatus === 'pending'
   );
@@ -496,7 +481,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
       'Anonymous',
       'Wishlist Goal',
       'Gift Amount (INR)',
-      'ShagunShri Fee 3% (INR)',
+      'Platform Commission 0% (INR)',
       'Total Paid (INR)',
       'Payment Status',
       'Settlement Status',
@@ -528,12 +513,14 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     showToast('Exported ShagunShri contributions report (.csv)');
   };
 
+  const activeCelebrationProfile = getCelebrationProfile(activeWedding.celebrationCategory);
+
   const handleDownloadInvitationCard = () => {
     const qrSvg = buildQrSvgMarkup(fullWeddingUrl, activeTheme.primaryColor, '#FFFFFF', activeTheme.accentColor);
     const invitationSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 820" width="600" height="820">
       <rect width="600" height="820" rx="24" fill="${activeTheme.canvasBg}" stroke="${activeTheme.accentColor}" stroke-width="4" />
       <rect x="20" y="20" width="560" height="780" rx="18" fill="none" stroke="${activeTheme.primaryColor}" stroke-width="1.5" />
-      <text x="300" y="85" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="14" fill="${activeTheme.primaryColor}" letter-spacing="3">SHAGUNSHRI · SHUBH VIVAH INVITATION</text>
+      <text x="300" y="85" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="14" fill="${activeTheme.primaryColor}" letter-spacing="3">SHAGUNSHRI · ${activeCelebrationProfile.title.toUpperCase()} INVITATION</text>
       <text x="300" y="150" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="42" font-weight="600" fill="#262626">${activeWedding.coupleNames}</text>
       <text x="300" y="190" text-anchor="middle" font-family="sans-serif" font-size="15" fill="${activeTheme.primaryColor}">${activeWedding.weddingDate} · ${activeWedding.city}</text>
       <text x="300" y="220" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#555555">${activeWedding.venue}</text>
@@ -541,14 +528,14 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
         ${qrSvg}
       </g>
       <text x="300" y="560" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="22" font-weight="500" font-style="italic" fill="${activeTheme.primaryColor}">“Shagun se sapno tak...”</text>
-      <text x="300" y="595" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#333333">Scan the QR code or visit our personalised wedding website &amp; dream wishlist:</text>
+      <text x="300" y="595" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#333333">Scan the QR code or visit our personalised celebration website &amp; gift wishlist:</text>
       <rect x="90" y="618" width="420" height="44" rx="10" fill="#FFFFFF" stroke="${activeTheme.borderColor}" />
       <text x="300" y="645" text-anchor="middle" font-family="monospace" font-size="14" font-weight="bold" fill="${activeTheme.primaryColor}">${fullWeddingUrl}</text>
       <text x="300" y="740" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="18" font-weight="600" fill="${activeTheme.primaryColor}">ShagunShri · ${activeTheme.name} Theme</text>
       <text x="300" y="764" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="14.5" font-weight="600" font-style="italic" fill="#9C6A2C">Shagun se sapno tak...</text>
     </svg>`;
     downloadSvgFile(invitationSvg, `shagunshri-invitation-${activeWedding.slug}.svg`);
-    showToast('Downloaded personalised ShagunShri digital wedding invitation card (.svg)!');
+    showToast('Downloaded personalised ShagunShri digital invitation card (.svg)!');
   };
 
   return (
@@ -558,19 +545,23 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <span className="px-2.5 py-1 rounded bg-[#782F40] text-[#FAF7F2] font-semibold border border-[#B89A5E]/40">
-              Couple SaaS Dashboard · Demo Mode
+              Host SaaS Dashboard · Demo Mode
             </span>
-            <span className="text-[#E4D5C3]">Active Couple Tenant:</span>
+            <span className="text-[#E4D5C3]">Active Celebration:</span>
             <select
               value={activeWedding.id}
               onChange={(e) => handleSwitchTenant(e.target.value)}
               className="px-3 py-1.5 rounded-lg bg-white/10 border border-[#B89A5E]/50 text-white text-xs font-semibold cursor-pointer"
             >
-              {weddings.map((w) => (
-                <option key={w.id} value={w.id} className="text-[#262626]">
-                  {w.coupleNames} — /w/{w.slug} ({resolveWeddingTheme(w.themeId).name})
-                </option>
-              ))}
+              {weddings.map((w) => {
+                const p = getCelebrationProfile(w.celebrationCategory);
+                const prefix = p.slug === 'wedding' ? 'w' : 'c';
+                return (
+                  <option key={w.id} value={w.id} className="text-[#262626]">
+                    {w.coupleNames} ({p.shortTag}) — /{prefix}/{w.slug}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -616,14 +607,14 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF7F2] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5 text-[#B89A5E]" />
-              <span>Onboard Another Couple</span>
+              <span>Onboard New Celebration</span>
             </button>
             <button
               type="button"
               onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
               className="px-3.5 py-1.5 rounded-lg bg-[#B89A5E] hover:bg-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
             >
-              <span>View Live /w/{activeWedding.slug}</span>
+              <span>View Live /{activeCelebrationProfile.slug === 'wedding' ? 'w' : 'c'}/{activeWedding.slug}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -728,7 +719,9 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                   {activeCategoryMeta.title}
                 </span>
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
-                  0% Platform Commission · Direct UPI ({activeWedding.recipientUpiId || `${activeWedding.slug}@okaxis`})
+                  {activeSecureQrState?.activeConfig && !activeSecureQrState?.giftingFrozen
+                    ? `0% Platform Commission · Direct UPI (${activeSecureQrState.activeConfig.upiId})`
+                    : '0% Platform Commission · Direct UPI (Secure QR Lock Paused)'}
                 </span>
               </div>
 
@@ -767,31 +760,26 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
               </div>
             )}
 
-            {/* 4 Entitlement Progress Bars */}
+            {/* 4 Entitlement Progress Bars (Shared Host-Level Usage) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
               <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#262626]/70 font-medium">Guests Used</span>
+                  <span className="text-[#262626]/70 font-medium">Shared Guests Used</span>
                   <span className="font-bold text-[#782F40] tabular-nums">
-                    {guestsUsedCount} / {activeMembership.totalAllowedGuests ?? activeMembership.totalGuestAllowance}
+                    {guestsUsedCount} / {totalGuestAllowanceCount}
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-[#E4D5C3] rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-[#782F40] rounded-full"
+                    className={`h-full rounded-full ${
+                      activeAccountUsageSummary.guestUtilizationPct >= 100
+                        ? 'bg-rose-700'
+                        : activeAccountUsageSummary.guestUtilizationPct >= 80
+                        ? 'bg-amber-600'
+                        : 'bg-[#782F40]'
+                    }`}
                     style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          (guestsUsedCount /
-                            Math.max(
-                              1,
-                              activeMembership.totalAllowedGuests ??
-                                activeMembership.totalGuestAllowance
-                            )) *
-                            100
-                        )
-                      )}%`,
+                      width: `${activeAccountUsageSummary.guestUtilizationPct}%`,
                     }}
                   />
                 </div>
@@ -799,27 +787,22 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
               <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#262626]/70 font-medium">Celebrations / Events</span>
+                  <span className="text-[#262626]/70 font-medium">Celebrations Used</span>
                   <span className="font-bold text-[#782F40] tabular-nums">
-                    {eventsUsedCount} / {activeMembership.totalAllowedEvents ?? activeMembership.totalEventAllowance}
+                    {eventsUsedCount} / {totalCelebrationAllowanceCount}
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-[#E4D5C3] rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-[#782F40] rounded-full"
+                    className={`h-full rounded-full ${
+                      activeAccountUsageSummary.celebrationUtilizationPct >= 100
+                        ? 'bg-rose-700'
+                        : activeAccountUsageSummary.celebrationUtilizationPct >= 80
+                        ? 'bg-amber-600'
+                        : 'bg-[#782F40]'
+                    }`}
                     style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          (eventsUsedCount /
-                            Math.max(
-                              1,
-                              activeMembership.totalAllowedEvents ??
-                                activeMembership.totalEventAllowance
-                            )) *
-                            100
-                        )
-                      )}%`,
+                      width: `${activeAccountUsageSummary.celebrationUtilizationPct}%`,
                     }}
                   />
                 </div>
@@ -924,16 +907,16 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                 </div>
 
                 <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
-                  <div className="text-xs text-[#262626]/65">Guest List &amp; RSVP Capacity</div>
+                  <div className="text-xs text-[#262626]/65">Shared Guest Capacity</div>
                   <div className="font-serif-luxury text-3xl font-bold text-[#262626] tabular-nums">
-                    {guestsUsedCount} / {activeMembership.totalAllowedGuests} Guests
+                    {guestsUsedCount} / {totalGuestAllowanceCount} Guests
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveSection('guests')}
                     className="text-xs font-semibold text-[#782F40] hover:underline cursor-pointer"
                   >
-                    Manage Guest List &amp; RSVPs →
+                    Manage Celebrations, Guests &amp; RSVPs →
                   </button>
                 </div>
 
@@ -1118,7 +1101,9 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Partner One Full Name</label>
+                    <label className="block text-xs font-semibold mb-1">
+                      {activeCelebrationProfile.honoreeOneLabel}
+                    </label>
                     <input
                       type="text"
                       value={editorPartnerOne}
@@ -1127,7 +1112,9 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Partner Two Full Name</label>
+                    <label className="block text-xs font-semibold mb-1">
+                      {activeCelebrationProfile.honoreeTwoLabel}
+                    </label>
                     <input
                       type="text"
                       value={editorPartnerTwo}
@@ -1161,16 +1148,20 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                         </span>
                       </div>
                       <div className="text-xs text-[#262626]/80">
-                        Locked Recipient:{' '}
-                        <strong>
-                          {activeSecureQrState?.activeConfig?.recipientName ||
-                            activeWedding.recipientAccountHolder}
-                        </strong>{' '}
-                        (
-                        <code className="font-mono font-bold text-[#782F40]">
-                          {activeSecureQrState?.activeConfig?.upiId || activeWedding.recipientUpiId}
-                        </code>
-                        ) · Normal website editing can never modify recipient UPI details.
+                        {activeSecureQrState?.giftingFrozen || !activeSecureQrState?.activeConfig ? (
+                          <span>
+                            Public UPI QR display is currently <strong>paused / locked</strong>. Open Secure QR Lock to inspect or verify status.
+                          </span>
+                        ) : (
+                          <>
+                            Locked Recipient:{' '}
+                            <strong>{activeSecureQrState.activeConfig.recipientName}</strong> (
+                            <code className="font-mono font-bold text-[#782F40]">
+                              {activeSecureQrState.activeConfig.upiId}
+                            </code>
+                            ) · Normal website editing can never modify recipient UPI details.
+                          </>
+                        )}
                       </div>
                     </div>
                     <button
@@ -1186,7 +1177,9 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Celebration Date</label>
+                    <label className="block text-xs font-semibold mb-1">
+                      {activeCelebrationProfile.dateLabel}
+                    </label>
                     <input
                       type="text"
                       value={editorDate}
@@ -1204,7 +1197,9 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Optional Celebration Venue</label>
+                    <label className="block text-xs font-semibold mb-1">
+                      {activeCelebrationProfile.venueLabel} (Optional)
+                    </label>
                     <input
                       type="text"
                       value={editorVenue}
@@ -2172,205 +2167,13 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
             </div>
           )}
 
-          {/* 5B. GUEST LIST & RSVP MANAGEMENT (ENFORCING MEMBERSHIP GUEST LIMIT) */}
+          {/* 5B. GUEST LIST, CELEBRATION SWITCHER & RSVP MANAGEMENT */}
           {activeSection === 'guests' && (
-            <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-semibold text-[#782F40]">
-                    Celebration Guest List &amp; RSVP Tracker · {activeMembership.planName} Plan
-                  </span>
-                  <h2 className="font-serif-luxury text-3xl font-bold text-[#262626]">
-                    Manage Guests ({guestsUsedCount} / {activeMembership.totalAllowedGuests} Allowed)
-                  </h2>
-                  <p className="text-xs text-[#262626]/70 mt-0.5">
-                    Includes {activeMembership.baseAllowedGuests} base plan guests + {activeMembership.addOnGuests} add-on guests.
-                  </p>
-                </div>
-
-                {onNavigatePricing && (
-                  <button
-                    type="button"
-                    onClick={onNavigatePricing}
-                    className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                    <span>Add More Guest Capacity</span>
-                  </button>
-                )}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!activeWedding.id || !guestNameInput.trim()) return;
-                  const res = addManagedGuest(activeWedding.id, {
-                    fullName: guestNameInput.trim(),
-                    phoneOrEmail: guestPhoneInput.trim() || '+91 98XXXXXXXX',
-                    sideOrGroup: guestSideInput,
-                    rsvpStatus: 'invited',
-                    guestCount: Math.max(1, Number(guestCountInput) || 1),
-                    invitedEvents: [guestEventTagInput.trim() || 'Main Celebration'],
-                  });
-                  if (!res.success) {
-                    showToast(res.error || 'Guest limit reached.');
-                    return;
-                  }
-                  setGuestNameInput('');
-                  setGuestPhoneInput('');
-                  setGuestCountInput(1);
-                  showToast('Added guest to celebration guest list.');
-                }}
-                className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end"
-              >
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold mb-1">Guest / Family Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={guestNameInput}
-                    onChange={(e) => setGuestNameInput(e.target.value)}
-                    placeholder="e.g. Rajesh & Sunita Kapoor"
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Phone / Email</label>
-                  <input
-                    type="text"
-                    value={guestPhoneInput}
-                    onChange={(e) => setGuestPhoneInput(e.target.value)}
-                    placeholder="+91 98201XXXXX"
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Group</label>
-                  <select
-                    value={guestSideInput}
-                    onChange={(e) =>
-                      setGuestSideInput(
-                        e.target.value as
-                          | 'Host Family'
-                          | 'Bride Family'
-                          | 'Groom Family'
-                          | 'Friends & Colleagues'
-                      )
-                    }
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
-                  >
-                    <option value="Host Family">Host Family</option>
-                    <option value="Bride Family">Bride Family</option>
-                    <option value="Groom Family">Groom Family</option>
-                    <option value="Friends & Colleagues">Friends &amp; Colleagues</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Headcount</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={guestCountInput}
-                    onChange={(e) => setGuestCountInput(Number(e.target.value) || 1)}
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs tabular-nums"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="py-2 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
-                >
-                  + Add Guest
-                </button>
-              </form>
-
-              <div className="space-y-2.5">
-                {managedGuestsList.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/65">
-                    No guests added yet. Use the form above to add guests within your {activeMembership.planName} limit ({activeMembership.totalAllowedGuests} guests).
-                  </div>
-                ) : (
-                  paginatedGuests.map((g) => (
-                    <div
-                      key={g.id}
-                      className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-[#262626]">{g.fullName}</span>
-                          <span className="px-2 py-0.5 rounded bg-white border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40]">
-                            {g.guestCount} {g.guestCount === 1 ? 'Guest' : 'Guests'}
-                          </span>
-                          <span className="text-xs text-[#262626]/60">{g.sideOrGroup}</span>
-                        </div>
-                        <div className="text-xs text-[#262626]/65">
-                          {g.phoneOrEmail} · Invited: {(g.invitedEvents || []).join(', ')}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={g.rsvpStatus}
-                          onChange={(e) =>
-                            activeWedding.id &&
-                            updateManagedGuestRsvp(
-                              activeWedding.id,
-                              g.id,
-                              e.target.value as 'invited' | 'attending' | 'declined' | 'maybe'
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold"
-                        >
-                          <option value="invited">Invited</option>
-                          <option value="attending">Attending ✓</option>
-                          <option value="maybe">Maybe</option>
-                          <option value="declined">Declined</option>
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => activeWedding.id && removeManagedGuest(activeWedding.id, g.id)}
-                          className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
-                          title="Remove guest"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-
-                {managedGuestsList.length > ITEMS_PER_PAGE && (
-                  <div className="pt-3 flex items-center justify-between text-xs">
-                    <span className="text-[#262626]/65">
-                      Showing {(safeGuestPage - 1) * ITEMS_PER_PAGE + 1}–
-                      {Math.min(safeGuestPage * ITEMS_PER_PAGE, managedGuestsList.length)} of{' '}
-                      {managedGuestsList.length} guest entries
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={safeGuestPage <= 1}
-                        onClick={() => setGuestPage((p) => Math.max(1, p - 1))}
-                        className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] font-semibold disabled:opacity-40 cursor-pointer"
-                      >
-                        Previous
-                      </button>
-                      <span className="font-semibold">
-                        Page {safeGuestPage} of {totalGuestPages}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={safeGuestPage >= totalGuestPages}
-                        onClick={() => setGuestPage((p) => Math.min(totalGuestPages, p + 1))}
-                        className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] font-semibold disabled:opacity-40 cursor-pointer"
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            <GuestEventManagerPanel
+              onNotify={showToast}
+              onNavigatePricing={onNavigatePricing}
+              onOpenPublicCelebration={onOpenPublicWeddingPage}
+            />
           )}
 
           {/* 6. DIGITAL BAHI-KHATA & DIRECT UPI RECONCILIATION */}

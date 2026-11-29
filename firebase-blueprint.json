@@ -31,6 +31,8 @@
         "coupleNames": { "type": "string", "maxLength": 140 },
         "partnerOne": { "type": "string", "maxLength": 80 },
         "partnerTwo": { "type": "string", "maxLength": 80 },
+        "celebrationCategory": { "type": "string", "maxLength": 64 },
+        "honoreeRoleLabel": { "type": "string", "maxLength": 80 },
         "weddingDate": { "type": "string", "maxLength": 60 },
         "city": { "type": "string", "maxLength": 100 },
         "venue": { "type": "string", "maxLength": 160 },
@@ -91,6 +93,8 @@
         "coupleNames": { "type": "string", "maxLength": 140 },
         "partnerOne": { "type": "string", "maxLength": 80 },
         "partnerTwo": { "type": "string", "maxLength": 80 },
+        "celebrationCategory": { "type": "string", "maxLength": 64 },
+        "honoreeRoleLabel": { "type": "string", "maxLength": 80 },
         "weddingDate": { "type": "string", "maxLength": 60 },
         "city": { "type": "string", "maxLength": 100 },
         "venue": { "type": "string", "maxLength": 160 },
@@ -336,6 +340,7 @@
         },
         "cardMode": { "type": "string", "enum": ["single-page", "multi-page"] },
         "status": { "type": "string", "enum": ["draft", "published"] },
+        "celebrationCategory": { "type": "string", "maxLength": 64 },
         "coupleNamesDisplay": { "type": "string", "maxLength": 140 },
         "weddingDate": { "type": "string", "maxLength": 60 },
         "weddingVenue": { "type": "string", "maxLength": 160 },
@@ -378,6 +383,7 @@
         "formatId": { "type": "string", "maxLength": 64 },
         "cardMode": { "type": "string", "enum": ["single-page", "multi-page"] },
         "status": { "type": "string", "enum": ["published", "unpublished"] },
+        "celebrationCategory": { "type": "string", "maxLength": 64 },
         "websiteVisibility": { "type": "string", "enum": ["public", "unlisted", "private"] },
         "coupleNamesDisplay": { "type": "string", "maxLength": 140 },
         "weddingDate": { "type": "string", "maxLength": 60 },
@@ -698,6 +704,179 @@
         "summary",
         "createdAt"
       ]
+    },
+    "OtpChallenge": {
+      "title": "OtpChallenge",
+      "description": "Backend-only keyed HMAC-SHA256 Email OTP challenge record (never client readable/writable).",
+      "type": "object",
+      "properties": {
+        "challengeId": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "hmacDigestHex": { "type": "string", "maxLength": 128 },
+        "expiresAtMs": { "type": "number" },
+        "failedAttempts": { "type": "number" },
+        "consumed": { "type": "boolean" }
+      },
+      "required": ["challengeId", "weddingId", "ownerEmail", "hmacDigestHex", "expiresAtMs", "consumed"]
+    },
+    "OtpRateLimit": {
+      "title": "OtpRateLimit",
+      "description": "Backend-only OTP cooldown and hourly/daily rate-limit tracker (never client readable/writable).",
+      "type": "object",
+      "properties": {
+        "rateKey": { "type": "string", "maxLength": 160 },
+        "recentAttemptTimestampsMs": { "type": "array" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["rateKey", "updatedAtMs"]
+    },
+    "SecuritySecret": {
+      "title": "SecuritySecret",
+      "description": "Backend-only server secret metadata (never client readable/writable).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["id", "updatedAtMs"]
+    },
+    "EmailQuotaMetrics": {
+      "title": "EmailQuotaMetrics",
+      "description": "Backend-only transactional email quota counters (read-only to verified admins).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "dailySent": { "type": "number" },
+        "monthlySent": { "type": "number" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["id", "dailySent", "monthlySent", "updatedAtMs"]
+    },
+    "ManagedGuest": {
+      "title": "ManagedGuest",
+      "description": "Host-private celebration guest entry with group, invited headcount, RSVP tracking, and private host notes. Never publicly readable.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 80 },
+        "mobileNumber": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 50 },
+        "invitationStatus": {
+          "type": "string",
+          "enum": ["draft_uninvited", "link_generated", "shared_manual"]
+        },
+        "rsvpStatus": {
+          "type": "string",
+          "enum": ["awaiting_response", "attending", "not_attending", "maybe"]
+        },
+        "invitedAttendees": { "type": "number" },
+        "confirmedAttendees": { "type": "number" },
+        "assignedEvents": { "type": "array" },
+        "privateNotes": { "type": "string", "maxLength": 240 },
+        "rsvpToken": { "type": "string", "maxLength": 64 },
+        "consumedQuotaLocked": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "weddingId",
+        "ownerUserId",
+        "name",
+        "groupName",
+        "invitationStatus",
+        "rsvpStatus",
+        "invitedAttendees",
+        "confirmedAttendees",
+        "rsvpToken",
+        "consumedQuotaLocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GuestGroup": {
+      "title": "GuestGroup",
+      "description": "Host-private custom guest group definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 50 },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "ownerUserId", "name", "isDefault", "createdAt"]
+    },
+    "AccountUsageSummary": {
+      "title": "AccountUsageSummary",
+      "description": "Lightweight cached host-level guest & celebration allowance summary to avoid scanning all guest docs.",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "activeMembershipName": { "type": "string", "maxLength": 64 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "totalGuestAllowance": { "type": "number" },
+        "guestsUsed": { "type": "number" },
+        "totalCelebrationAllowance": { "type": "number" },
+        "celebrationsUsed": { "type": "number" },
+        "consumedDeletedInvitedAttendees": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "ownerUserId",
+        "planId",
+        "totalGuestAllowance",
+        "guestsUsed",
+        "totalCelebrationAllowance",
+        "celebrationsUsed",
+        "consumedDeletedInvitedAttendees",
+        "updatedAt"
+      ]
+    },
+    "PublicRsvpInvite": {
+      "title": "PublicRsvpInvite",
+      "description": "Sanitized tokenized RSVP projection exposing ONLY event info, display name, and headcount cap. Zero phone/email/notes.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "maxLength": 64 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "celebrationSlug": { "type": "string", "maxLength": 64 },
+        "celebrationTitle": { "type": "string", "maxLength": 140 },
+        "celebrationCategoryLabel": { "type": "string", "maxLength": 80 },
+        "celebrationDate": { "type": "string", "maxLength": 64 },
+        "celebrationCity": { "type": "string", "maxLength": 80 },
+        "celebrationVenue": { "type": "string", "maxLength": 160 },
+        "guestId": { "type": "string", "maxLength": 128 },
+        "guestDisplayName": { "type": "string", "maxLength": 80 },
+        "assignedCeremonies": { "type": "array" },
+        "maxAllowedAttendees": { "type": "number" },
+        "rsvpStatus": {
+          "type": "string",
+          "enum": ["awaiting_response", "attending", "not_attending", "maybe"]
+        },
+        "confirmedAttendees": { "type": "number" },
+        "isArchivedOrUnavailable": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "token",
+        "weddingId",
+        "ownerUserId",
+        "celebrationSlug",
+        "celebrationTitle",
+        "guestId",
+        "guestDisplayName",
+        "maxAllowedAttendees",
+        "rsvpStatus",
+        "confirmedAttendees",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -807,11 +986,43 @@
     },
     "/secureQrConfigs/{weddingId}": {
       "schema": { "$ref": "#/entities/SecureQrConfig" },
-      "description": "Protected authoritative Secure QR Lock configuration."
+      "description": "Protected authoritative Secure QR Lock configuration (backend-only mutations)."
     },
     "/securityAuditLogs/{logId}": {
       "schema": { "$ref": "#/entities/SecurityAuditLog" },
-      "description": "Append-only security audit trail for Secure QR Lock and payment protection."
+      "description": "Backend-only append-only security audit trail for Secure QR Lock and payment protection."
+    },
+    "/otpChallenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/OtpChallenge" },
+      "description": "Backend-only OTP challenges (client access completely denied)."
+    },
+    "/otpRateLimits/{rateKey}": {
+      "schema": { "$ref": "#/entities/OtpRateLimit" },
+      "description": "Backend-only OTP rate limits (client access completely denied)."
+    },
+    "/securitySecrets/{secretId}": {
+      "schema": { "$ref": "#/entities/SecuritySecret" },
+      "description": "Backend-only server secret storage (client access completely denied)."
+    },
+    "/emailQuotaMetrics/{quotaId}": {
+      "schema": { "$ref": "#/entities/EmailQuotaMetrics" },
+      "description": "Backend-only email quota counters (admin read-only)."
+    },
+    "/managedGuests/{guestId}": {
+      "schema": { "$ref": "#/entities/ManagedGuest" },
+      "description": "Host-private guest list records scoped strictly to ownerUserId."
+    },
+    "/guestGroups/{groupId}": {
+      "schema": { "$ref": "#/entities/GuestGroup" },
+      "description": "Host-private custom guest groups scoped strictly to ownerUserId."
+    },
+    "/accountUsageSummaries/{ownerUserId}": {
+      "schema": { "$ref": "#/entities/AccountUsageSummary" },
+      "description": "Lightweight host-level cached usage summary (single read for dashboard counters)."
+    },
+    "/publicRsvpInvites/{token}": {
+      "schema": { "$ref": "#/entities/PublicRsvpInvite" },
+      "description": "Sanitized tokenized RSVP projection with strict PII exclusion and headcount enforcement."
     }
   }
 }

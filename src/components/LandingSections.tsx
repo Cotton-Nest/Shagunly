@@ -4,9 +4,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Gift,
-  Heart,
-  Sparkles,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -15,6 +12,11 @@ import {
   calculateShagunBreakdown,
   formatInr,
 } from '../data/shagunlyData';
+import {
+  CELEBRATION_CATEGORIES,
+  CelebrationCategorySlug,
+} from '../data/membershipArchitecture';
+import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { OptimizedPicture } from './OptimizedPicture';
 
 export const HowItWorksSection: React.FC<{
@@ -90,7 +92,7 @@ export const HowItWorksSection: React.FC<{
             onClick={onCreatePage}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <span>Start Your Free Wedding Page</span>
+            <span>Start Your Free Celebration Page</span>
             <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
           </button>
           <button
@@ -98,8 +100,93 @@ export const HowItWorksSection: React.FC<{
             onClick={onExploreDemo}
             className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-white hover:bg-[#E4D5C3]/25 text-[#262626] border border-[#E4D5C3] text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <span>See Aarav &amp; Ananya’s Demo</span>
+            <span>See Live Celebration Demo</span>
           </button>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export const CelebrationCategoriesShowcaseSection: React.FC<{
+  seededDemos: DemoWeddingData[];
+  onSelectCategoryToCreate: (categorySlug: CelebrationCategorySlug) => void;
+  onPreviewCelebration: (slug: string, isWedding: boolean) => void;
+}> = ({ seededDemos, onSelectCategoryToCreate, onPreviewCelebration }) => {
+  return (
+    <section id="celebrations" className="bg-white border-b border-[#E4D5C3] py-16 sm:py-22">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl space-y-2.5">
+            <div className="text-xs font-semibold text-[#782F40]">
+              Every Occasion · Every Celebration · 13 Supported Categories
+            </div>
+            <h2
+              className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]"
+              style={{ textWrap: 'balance' }}
+            >
+              Built for Every Milestone in Indian Family Life
+            </h2>
+            <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
+              Pick any celebration category below to launch a tailored website, digital invitation card, gift wishlist, and 0% commission Direct UPI ledger.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {seededDemos.slice(0, 4).map((demo) => {
+              const profile = getCelebrationProfile(demo.celebrationCategory);
+              const isWedding = profile.slug === 'wedding';
+              return (
+                <button
+                  key={demo.id}
+                  type="button"
+                  onClick={() => onPreviewCelebration(demo.slug, isWedding)}
+                  className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {demo.coupleNames} · {profile.shortTag} →
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+          {CELEBRATION_CATEGORIES.map((cat, idx) => {
+            const profile = getCelebrationProfile(cat.slug);
+            return (
+              <div
+                key={cat.id}
+                className="rounded-2xl border border-[#E4D5C3] bg-[#FAF7F2] p-5 flex flex-col justify-between space-y-4 hover:border-[#B89A5E] transition-colors"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#9C6A2C] font-semibold">
+                    <span className="tabular-nums">
+                      {String(idx + 1).padStart(2, '0')}. {profile.hindiSubtitle}
+                    </span>
+                  </div>
+                  <h3 className="font-serif-luxury text-2xl font-bold text-[#262626] leading-snug">
+                    {cat.title}
+                  </h3>
+                  <p className="text-xs text-[#262626]/75 leading-relaxed">
+                    {cat.description}
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-[#E4D5C3] flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#262626]/60 truncate">
+                    Direct UPI · Wishlist
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectCategoryToCreate(cat.slug)}
+                    className="font-semibold text-[#782F40] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Create Page →
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>
@@ -108,20 +195,20 @@ export const HowItWorksSection: React.FC<{
 
 export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
   return (
-    <section className="bg-white border-b border-[#E4D5C3] py-16 sm:py-22">
+    <section className="bg-[#FAF7F2] border-b border-[#E4D5C3] py-16 sm:py-22">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-          {/* Benefits for Couples (7 columns) */}
-          <div className="lg:col-span-7 bg-[#FAF7F2] rounded-2xl border border-[#E4D5C3] p-7 sm:p-9 space-y-6">
+          {/* Benefits for Celebration Hosts (7 columns) */}
+          <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E4D5C3] p-7 sm:p-9 space-y-6">
             <div className="space-y-2">
               <div className="text-xs font-semibold text-[#782F40]">
-                Benefits for Wedding Couples
+                Benefits for Celebration Hosts
               </div>
               <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
-                Begin Married Life With What You Actually Dream Of
+                Celebrate Milestones With Gifts You Truly Treasure
               </h2>
               <p className="text-sm text-[#262626]/75 leading-relaxed">
-                No more storing twenty identical dinner sets or losing track of physical shagun lifafas during busy reception nights.
+                No more storing twenty identical dinner sets or losing track of physical shagun lifafas during busy family gatherings.
               </p>
             </div>
 
@@ -131,15 +218,15 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                   01. Zero Duplicate Physical Gifts
                 </h3>
                 <p className="text-xs text-[#262626]/75 leading-relaxed">
-                  Direct family generosity toward your first apartment down payment, honeymoon experiences, or bespoke furniture.
+                  Direct family generosity toward your first home setup, milestone celebration trips, baby nursery essentials, or bespoke furniture.
                 </p>
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-sm font-semibold text-[#262626]">
-                  02. Permanent Digital Blessings Archive
+                  02. Permanent Digital Bahi-Khata Archive
                 </h3>
                 <p className="text-xs text-[#262626]/75 leading-relaxed">
-                  Every contribution saves the guest’s name, relationship, milestone blessed, and personal note in one organized ledger.
+                  Every blessing saves the guest’s name, relationship, milestone blessed, and personal note in one verified Digital Bahi-Khata ledger.
                 </p>
               </div>
               <div className="space-y-1.5">
@@ -155,20 +242,20 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                   04. One Link for Invitations &amp; WhatsApp
                 </h3>
                 <p className="text-xs text-[#262626]/75 leading-relaxed">
-                  Include your personalised ShagunShri link on your digital wedding card so guests near and far can send their blessings.
+                  Include your personalised ShagunShri link and scannable QR code on your digital invitation card so guests near and far can bless you.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Benefits for Wedding Guests (5 columns) */}
+          {/* Benefits for Celebration Guests (5 columns) */}
           <div className="lg:col-span-5 bg-[#262626] text-[#FAF7F2] rounded-2xl border border-[#B89A5E]/40 p-7 sm:p-9 flex flex-col justify-between space-y-6">
             <div className="space-y-3">
               <div className="text-xs font-semibold text-[#B89A5E]">
-                Benefits for Wedding Guests
+                Benefits for Celebration Guests
               </div>
               <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-white">
-                Give a Gift the Couple Will Truly Remember
+                Give a Blessing Your Loved Ones Truly Remember
               </h2>
               <p className="text-sm text-[#FAF7F2]/80 leading-relaxed">
                 Whether attending in person or sending blessings from abroad, guests enjoy complete clarity and emotional connection.
@@ -181,7 +268,7 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                   Meaningful Milestone Selection
                 </div>
                 <p className="text-[#FAF7F2]/75 mt-0.5 leading-relaxed">
-                  Know the exact memory you helped create—from a sunset dinner in Santorini to the couple’s first morning espresso bar.
+                  Know the exact memory you helped create—from setting up a new Griha Pravesh dining table to blessing a child’s milestone fund.
                 </p>
               </div>
               <div>
@@ -189,15 +276,15 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                   Auspicious Shagun Denominations
                 </div>
                 <p className="text-[#FAF7F2]/75 mt-0.5 leading-relaxed">
-                  One-tap traditional shagun amounts (₹1,100, ₹2,100, ₹5,100, ₹11,000, ₹21,000) or any custom amount.
+                  One-tap traditional shagun amounts (₹501, ₹1,001, ₹2,101, ₹5,001) or any custom contribution directly via UPI.
                 </p>
               </div>
               <div>
                 <div className="font-semibold text-[#E4D5C3]">
-                  Upfront 3% Service Fee Transparency
+                  100% Direct UPI · 0% Commission Transparency
                 </div>
                 <p className="text-[#FAF7F2]/75 mt-0.5 leading-relaxed">
-                  No hidden deductions. The 3% platform service fee is shown separately so guests know their full intended shagun reaches the couple.
+                  No hidden deductions or compulsory guest fees. 100% of your intended Shagun goes directly to the celebration host via UPI.
                 </p>
               </div>
             </div>
@@ -216,18 +303,20 @@ export const InteractiveHomepagePreviewSection: React.FC<{
   const [activeGoalIdx, setActiveGoalIdx] = useState(0);
   const activeGoal = demoData.wishlist[activeGoalIdx] || demoData.wishlist[0];
   const activeTheme = WEDDING_THEMES.find((t) => t.id === demoData.themeId) || WEDDING_THEMES[0];
+  const activeProfile = getCelebrationProfile(demoData.celebrationCategory);
+  const previewPrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
   const percent =
     activeGoal && activeGoal.targetAmount > 0
       ? Math.min(100, Math.round((activeGoal.raisedAmount / activeGoal.targetAmount) * 100))
       : 0;
 
   return (
-    <section className="bg-[#FAF7F2] border-b border-[#E4D5C3] py-16 sm:py-22">
+    <section className="bg-white border-b border-[#E4D5C3] py-16 sm:py-22">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div className="space-y-2 max-w-2xl">
             <div className="text-xs font-semibold text-[#782F40]">
-              Interactive Wedding Website Preview
+              Interactive Celebration Website Preview · {activeProfile.shortTag}
             </div>
             <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
               Experience {demoData.coupleNames}’s Celebration Page
@@ -289,7 +378,7 @@ export const InteractiveHomepagePreviewSection: React.FC<{
             <div className="flex items-center gap-2">
               <span className="text-[#B89A5E] font-semibold">ShagunShri Preview</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-[#E4D5C3]">/w/{demoData.slug}</span>
+              <span className="font-mono text-[#E4D5C3]">/{previewPrefix}/{demoData.slug}</span>
             </div>
             <div className="flex items-center gap-3">
               <span className="text-[#FAF7F2]/70">Active Theme: {activeTheme.name}</span>
@@ -445,7 +534,7 @@ export const WeddingThemeShowcaseSection: React.FC<{
                 >
                   <OptimizedPicture
                     src={theme.previewImage}
-                    alt={`${theme.name} Indian wedding website theme`}
+                    alt={`${theme.name} Indian celebration website theme`}
                     className="w-full h-full object-cover"
                   />
                   {/* Colour Mood Overlay Strip */}
@@ -690,7 +779,7 @@ export const FaqSection: React.FC = () => {
             Frequently Asked Questions
           </div>
           <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
-            Everything Couples &amp; Guests Ask About ShagunShri
+            Everything Hosts &amp; Guests Ask About ShagunShri
           </h2>
         </div>
 

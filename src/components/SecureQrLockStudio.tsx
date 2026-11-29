@@ -31,6 +31,8 @@ import {
   parseAndValidateUpiQrPayload,
   computeRecipientConfigHashClient,
 } from '../data/secureQrLock';
+import { reauthenticateWithPopup } from 'firebase/auth';
+import { auth, googleProvider } from '../firebase';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import { buildQrSvgMarkup } from '../utils/qrCodeGenerator';
@@ -50,10 +52,14 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     triggerEmergencyFreezeGifting,
   } = useTenant();
 
-  const { signInWithGoogle } = useAuth();
+  const { user, signInWithGoogle } = useAuth();
 
   const weddingId = activeWedding.id || 'wedding_aarav_ananya';
-  const ownerEmail = (activeWedding.ownerEmail || 'aarav.ananya@demo.shagunly.in').toLowerCase();
+  const ownerEmail = (
+    user && !user.isDemoSession && user.email
+      ? user.email
+      : activeWedding.ownerEmail || 'aarav.ananya@demo.shagunly.in'
+  ).toLowerCase();
 
   const [securityState, setSecurityState] = useState<SecureQrConfigState | null>(
     activeSecureQrState
@@ -62,8 +68,9 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
   const [simulatedOutbox, setSimulatedOutbox] = useState<SimulatedTransactionalEmailMessage[]>([]);
   const [showOutboxDrawer, setShowOutboxDrawer] = useState<boolean>(false);
   const [showRecoveryProcedureModal, setShowRecoveryProcedureModal] = useState<boolean>(false);
+  const [devTokensByPersonaKey, setDevTokensByPersonaKey] = useState<Record<string, string>>({});
 
-  // Role Permission Simulator (Section 9 verification)
+  // Role Permission Simulator (Dev Sandbox Only)
   const [simulatedActorRole, setSimulatedActorRole] = useState<SecurityActorRole>('wedding_owner');
 
   // Step 1 — Upload / Decode UPI QR State
@@ -118,26 +125,79 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     return () => clearInterval(timer);
   }, []);
 
-  const fetchOutboxAndState = async () => {
-    const st = await refreshSecureQrState(weddingId, ownerEmail);
-    if (st) {
-      setSecurityState(st);
+  const getSecurityAuthToken = async (options?: {
+    forceFreshAuth?: boolean;
+  }): Promise<string | null> => {
+    if (!user?.isDemoSession && auth.currentUser) {
+      if (options?.forceFreshAuth) {
+        await reauthenticateWithPopup(auth.currentUser, googleProvider);
+        return await auth.currentUser.getIdToken(true);
+      }
+      return await auth.currentUser.getIdToken();
     }
+
+    if (!import.meta.env.DEV) {
+      return null;
+    }
+
+    const persona =
+      simulatedActorRole === 'platform_admin' || simulatedActorRole === 'platform_owner'
+        ? 'platform_admin_demo'
+        : simulatedActorRole;
+    const cacheKey = `${weddingId}:${persona}`;
+    if (!options?.forceFreshAuth && devTokensByPersonaKey[cacheKey]) {
+      return devTokensByPersonaKey[cacheKey];
+    }
+
     try {
-      const res = await fetch(
-        `/api/security/simulated-outbox/${encodeURIComponent(weddingId)}?actorEmail=${encodeURIComponent(
-          ownerEmail
-        )}`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        setSimulatedOutbox(data.messages || []);
-        if (data.emailQuota) {
-          setQuotaState(data.emailQuota);
-        }
+      const res = await fetch('/api/demo/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          persona,
+          weddingId,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const token = String(data.token || '');
+      if (token) {
+        setDevTokensByPersonaKey((prev) => ({ ...prev, [cacheKey]: token }));
+        return token;
       }
     } catch {
       // ignore
+    }
+    return null;
+  };
+
+  const fetchOutboxAndState = async () => {
+    const token = await getSecurityAuthToken();
+    const st = await refreshSecureQrState(weddingId, token || undefined);
+    if (st) {
+      setSecurityState(st);
+    }
+    if (import.meta.env.DEV && token) {
+      try {
+        const res = await fetch(
+          `/api/security/simulated-outbox/${encodeURIComponent(weddingId)}`,
+          {
+            cache: 'no-store',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setSimulatedOutbox(data.messages || []);
+          if (data.emailQuota) {
+            setQuotaState(data.emailQuota);
+          }
+        }
+      } catch {
+        // ignore
+      }
     }
   };
 
@@ -149,7 +209,7 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setFinalHostApprovalChecked(false);
     setRecipientAuthAcknowledged(false);
     setStatusError(null);
-  }, [weddingId]);
+  }, [weddingId, simulatedActorRole, user?.id]);
 
   useEffect(() => {
     if (activeSecureQrState) {
@@ -190,7 +250,7 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
       : simulatedActorRole === 'other_host'
       ? 'other.couple.host@demo.shagunly.in'
       : simulatedActorRole === 'platform_admin'
-      ? 'superadmin@shagunly.in'
+      ? 'sandbox.reviewer@demo.shagunly.in'
       : 'guest.visitor@example.com';
 
   // Step 1 File Upload handler (parses sample QR image or extracts QR payload)
@@ -226,22 +286,28 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     reader.readAsText(file);
   };
 
-  // Step 3 — Fresh Google Reauthentication
-  const handleFreshGoogleReauthentication = async (triggerPopup = false) => {
+  // Step 3 — Fresh Google / Dev Sandbox Reauthentication
+  const handleFreshGoogleReauthentication = async (triggerPopup = true) => {
     setStatusError(null);
     setIsSubmitting(true);
     try {
-      if (triggerPopup) {
+      if (!user?.isDemoSession && !auth.currentUser && triggerPopup) {
         await signInWithGoogle();
+      }
+      const token = await getSecurityAuthToken({ forceFreshAuth: true });
+      if (!token) {
+        setStatusError(
+          'Authentication required: Sign in with your verified Google account before proceeding.'
+        );
+        return;
       }
       const res = await fetch('/api/security/reauth', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          weddingId,
-          actorEmail: effectiveActorEmail,
-          actorRole: simulatedActorRole,
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ weddingId }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -255,7 +321,7 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
         applyAuthoritativeSecureQrState(data.state);
       }
       onNotify(
-        `Fresh Google Reauthentication verified for ${effectiveActorEmail} (valid for 5 minutes).`
+        `Fresh reauthentication verified for ${effectiveActorEmail} (valid for 5 minutes).`
       );
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Reauthentication error.');
@@ -272,10 +338,13 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required to request an OTP.');
+        return;
+      }
       const payload: Record<string, unknown> = {
         weddingId,
-        actorEmail: effectiveActorEmail,
-        actorRole: simulatedActorRole,
         actionType,
       };
 
@@ -296,7 +365,10 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
 
       const res = await fetch('/api/security/otp/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -319,9 +391,11 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
       setOtpInputCode('');
       setVerifiedGrant(null);
       await fetchOutboxAndState();
-      setShowOutboxDrawer(true);
+      if (import.meta.env.DEV) {
+        setShowOutboxDrawer(true);
+      }
       onNotify(
-        `6-digit Email OTP sent to Registered Security Email (${data.maskedTargetEmail}). Open the Simulated Security Email Inbox to view the email.`
+        `6-digit Email OTP sent to Registered Security Email (${data.maskedTargetEmail}).`
       );
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Failed to send Email OTP.');
@@ -335,12 +409,19 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required to verify OTP.');
+        return;
+      }
       const res = await fetch('/api/security/otp/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           weddingId,
-          actorEmail: effectiveActorEmail,
           actionType,
           configHash: expectedConfigHash || activeOtpChallenge?.configHash || '',
           otpCode: otpInputCode.trim(),
@@ -384,13 +465,19 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required.');
+        return;
+      }
       const res = await fetch('/api/security/qr/register-initial', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           weddingId,
-          actorEmail: effectiveActorEmail,
-          actorRole: simulatedActorRole,
           grantToken: verifiedGrant.grantToken,
           proposedUpiId: qrValidation.upiId,
           proposedRecipientName: qrValidation.recipientName,
@@ -433,13 +520,19 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required.');
+        return;
+      }
       const res = await fetch('/api/security/qr/request-replacement', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           weddingId,
-          actorEmail: effectiveActorEmail,
-          actorRole: simulatedActorRole,
           grantToken: verifiedGrant.grantToken,
           proposedUpiId: qrValidation.upiId,
           proposedRecipientName: qrValidation.recipientName,
@@ -480,13 +573,19 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required.');
+        return;
+      }
       const res = await fetch('/api/security/qr/finalize-replacement', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           weddingId,
-          actorEmail: effectiveActorEmail,
-          actorRole: simulatedActorRole,
           grantToken: verifiedGrant.grantToken,
           confirmConfigHash: securityState.pendingReplacement.proposedConfigHash,
         }),
@@ -517,14 +616,18 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required.');
+        return;
+      }
       const res = await fetch('/api/security/qr/cancel-replacement', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          weddingId,
-          actorEmail: effectiveActorEmail,
-          actorRole: simulatedActorRole,
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ weddingId }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -550,6 +653,7 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
   // Section 10 — Immediate Emergency Freeze Gifting (No OTP wait!)
   const handleImmediateEmergencyFreeze = async () => {
     setStatusError(null);
+    const token = await getSecurityAuthToken();
     const res = await triggerEmergencyFreezeGifting({
       weddingId,
       actorEmail: effectiveActorEmail,
@@ -559,6 +663,7 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
           : 'wedding_owner',
       reason:
         'Emergency Freeze Gifting triggered by host from Payment Security dashboard. Public UPI QR hidden and monetary wishlist contributions paused immediately.',
+      bearerToken: token || undefined,
     });
     if (!res.success) {
       setStatusError(res.error || 'Emergency Freeze failed.');
@@ -583,13 +688,19 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required.');
+        return;
+      }
       const res = await fetch('/api/security/qr/unfreeze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           weddingId,
-          actorEmail: effectiveActorEmail,
-          actorRole: simulatedActorRole,
           grantToken: verifiedGrant.grantToken,
         }),
       });
@@ -618,13 +729,19 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     setStatusError(null);
     setIsSubmitting(true);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) {
+        setStatusError('Verified authentication session required.');
+        return;
+      }
       const res = await fetch('/api/security/security-email/confirm', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           weddingId,
-          actorEmail: effectiveActorEmail,
-          actorRole: simulatedActorRole,
           grantToken: verifiedGrant.grantToken,
           proposedSecurityEmail: proposedSecurityEmail.trim(),
         }),
@@ -648,16 +765,22 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
     }
   };
 
-  // Test-Mode Helper: Advance 24-Hour Server Cooling Clock
+  // Dev Sandbox Helper: Advance 24-Hour Server Cooling Clock
   const handleAdvance24hServerCoolingClock = async (
     target: 'qr_replacement' | 'security_email'
   ) => {
+    if (!import.meta.env.DEV) return;
     setStatusError(null);
     try {
+      const token = await getSecurityAuthToken();
+      if (!token) return;
       const res = await fetch('/api/security/test-mode/advance-cooling-clock', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weddingId, actorEmail: effectiveActorEmail, target }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ weddingId, target }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -744,20 +867,26 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                void fetchOutboxAndState();
-                setShowOutboxDrawer((prev) => !prev);
-              }}
-              className="px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/50 border border-[#B89A5E] text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
-            >
-              <Inbox className="w-3.5 h-3.5" />
-              <span>
-                {showOutboxDrawer ? 'Hide' : 'Open'} Simulated Security Email Inbox ({simulatedOutbox.length})
-              </span>
-            </button>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                onClick={() => {
+                  void fetchOutboxAndState();
+                  setShowOutboxDrawer((prev) => !prev);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/50 border border-[#B89A5E] text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
+              >
+                <Inbox className="w-3.5 h-3.5" />
+                <span>
+                  {showOutboxDrawer ? 'Hide' : 'Open'} Simulated Security Email Inbox ({simulatedOutbox.length})
+                </span>
+              </button>
+            )}
           </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 leading-relaxed">
+          <strong>Important External QR Scope Note:</strong> Emergency Freeze immediately hides the UPI QR and blocks contributions on your ShagunShri website and digital cards, but QR images already downloaded, printed, or shared on WhatsApp outside ShagunShri cannot be remotely invalidated.
         </div>
 
         {/* Active Freeze Alert Banner (Emergency Freeze / 24h Cooling / Cancelled Replacement / Admin Freeze) */}
@@ -1137,8 +1266,8 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
                     </div>
                   </div>
 
-                  {/* Test-Mode Fast-Forward Button for Evaluators */}
-                  {coolingRemainingMs > 0 && (
+                  {/* Test-Mode Fast-Forward Button for Evaluators (Non-Prod Dev Sandbox Only) */}
+                  {import.meta.env.DEV && coolingRemainingMs > 0 && (
                     <div className="p-3 rounded-xl bg-white/90 border border-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-amber-950">
                         <strong>Server Timestamp Enforcement:</strong> Backend blocks finalization until{' '}
@@ -1871,7 +2000,8 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
                     </div>
                   )}
 
-                  {securityState.pendingSecurityEmailChange.status === 'cooling_24h' && (
+                  {import.meta.env.DEV &&
+                    securityState.pendingSecurityEmailChange.status === 'cooling_24h' && (
                     <div className="space-y-2.5">
                       <p>
                         Dual notifications sent to both addresses. Mandatory 24-hour cooling period ends at{' '}
@@ -1896,16 +2026,20 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
                     <button
                       type="button"
                       onClick={async () => {
+                        const token = await getSecurityAuthToken();
+                        if (!token) {
+                          setStatusError('Verified authentication session required.');
+                          return;
+                        }
                         const res = await fetch(
                           '/api/security/security-email/finalize-after-cooling',
                           {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              weddingId,
-                              actorEmail: effectiveActorEmail,
-                              actorRole: simulatedActorRole,
-                            }),
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify({ weddingId }),
                           }
                         );
                         const data = await res.json();
@@ -1913,6 +2047,8 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
                           setSecurityState(data.state);
                           applyAuthoritativeSecureQrState(data.state);
                           onNotify('Activated new Registered Security Email after 24-hour cooling!');
+                        } else if (!res.ok) {
+                          setStatusError(data.error || 'Unable to finalise Security Email change.');
                         }
                       }}
                       className="px-4 py-2 rounded-lg bg-emerald-700 text-white font-bold cursor-pointer"
@@ -2016,20 +2152,22 @@ export const SecureQrLockStudio: React.FC<SecureQrLockStudioProps> = ({ onNotify
                 </h3>
               </div>
 
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-semibold text-[#262626]/70">Test Active Actor Role:</span>
-                <select
-                  value={simulatedActorRole}
-                  onChange={(e) => setSimulatedActorRole(e.target.value as SecurityActorRole)}
-                  className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#B89A5E] font-bold text-[#782F40]"
-                >
-                  <option value="wedding_owner">Authorised Host (wedding_owner)</option>
-                  <option value="wedding_co_owner">Family Administrator (wedding_co_owner)</option>
-                  <option value="other_host">Other Registered Host</option>
-                  <option value="public_guest">Public Visitor / Guest</option>
-                  <option value="platform_admin">Ordinary Super Admin Operation</option>
-                </select>
-              </div>
+              {import.meta.env.DEV && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-[#262626]/70">Test Active Actor Role (Dev Sandbox):</span>
+                  <select
+                    value={simulatedActorRole}
+                    onChange={(e) => setSimulatedActorRole(e.target.value as SecurityActorRole)}
+                    className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#B89A5E] font-bold text-[#782F40]"
+                  >
+                    <option value="wedding_owner">Authorised Host (wedding_owner)</option>
+                    <option value="wedding_co_owner">Family Administrator (wedding_co_owner)</option>
+                    <option value="other_host">Other Registered Host</option>
+                    <option value="public_guest">Public Visitor / Guest</option>
+                    <option value="platform_admin">Ordinary Super Admin Operation</option>
+                  </select>
+                </div>
+              )}
             </div>
 
             <div className="overflow-x-auto">

@@ -6,6 +6,7 @@
  * Official Tagline: Shagun se sapno tak...
  */
 import { DemoWeddingData, SHAGUNLY_IMAGES } from './shagunlyData';
+import { getCelebrationProfile, normalizeCelebrationCategorySlug } from './celebrationProfiles';
 import { getDynamicWeddingUrl, sanitizeUserText } from '../utils/slugEngine';
 
 export type WeddingCardTemplateId =
@@ -505,6 +506,7 @@ export interface SavedWeddingCard {
   weddingId: string;
   ownerUserId: string;
   weddingSlug: string;
+  celebrationCategory?: string;
   cardTitle: string;
   templateId: WeddingCardTemplateId;
   templateVersion: number;
@@ -513,7 +515,7 @@ export interface SavedWeddingCard {
   layoutMode?: WeddingCardLayoutMode;
   status: 'draft' | 'published';
   languageMode: 'en' | 'hi' | 'bilingual';
-  // Card-specific editable wedding info (never overwrites original website data)
+  // Card-specific editable info (never overwrites original website data)
   auspiciousInvocation: string;
   showAuspiciousInvocation?: boolean;
   partnerOneName: string;
@@ -569,13 +571,15 @@ export interface SavedWeddingCard {
 
 export function buildDefaultWhatsAppShareMessage(
   coupleNames: string,
-  personalisedWebsiteUrl: string
+  personalisedWebsiteUrl: string,
+  celebrationCategory?: string
 ): string {
-  return `With immense joy, we invite you to celebrate our wedding and be a part of our beautiful new beginning.
+  const profile = getCelebrationProfile(celebrationCategory);
+  return `${profile.defaultWhatsAppIntro}
 
 Your presence and blessings mean everything to us.
 
-Should you wish to give us a shagun, you may explore our wedding wishlist here:
+Should you wish to send a Shagun or blessing with 0% commission, you may explore our ${profile.celebrationNoun} wishlist here:
 
 ${personalisedWebsiteUrl}
 
@@ -758,21 +762,29 @@ export function mapWeddingEventToCardCeremony(
 export function buildDefaultCardFromWedding(
   wedding: DemoWeddingData,
   templateId: WeddingCardTemplateId = 'royal-heritage',
-  cardTitle = 'Main Wedding Invitation',
+  cardTitle?: string,
   customId?: string
 ): SavedWeddingCard {
+  const profile = getCelebrationProfile(wedding.celebrationCategory);
+  const resolvedTitle = cardTitle || profile.defaultCardTitle;
   const template = resolveCardTemplate(templateId);
   const websiteUrl = getDynamicWeddingUrl(wedding.slug);
   const hideVenue = Boolean(wedding.privacy?.hideVenue);
   const primaryEvent =
-    wedding.events?.find((e) => e.title.toLowerCase().includes('wedding') || e.title.toLowerCase().includes('phera')) ||
-    wedding.events?.[0];
+    wedding.events?.find(
+      (e) =>
+        e.title.toLowerCase().includes('wedding') ||
+        e.title.toLowerCase().includes('phera') ||
+        e.title.toLowerCase().includes('roka') ||
+        e.title.toLowerCase().includes('puja') ||
+        e.title.toLowerCase().includes('dinner')
+    ) || wedding.events?.[0];
 
   const defaultOption2 =
     POLITE_SHAGUN_MESSAGES.find((m) => m.id === 'option-2') || POLITE_SHAGUN_MESSAGES[1];
 
   const cardId = customId || `card-${wedding.slug}-${Date.now().toString(36)}`;
-  const normalizedTitleSlug = sanitizeUserText(cardTitle, 40)
+  const normalizedTitleSlug = sanitizeUserText(resolvedTitle, 40)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '') || 'invitation';
@@ -780,6 +792,9 @@ export function buildDefaultCardFromWedding(
 
   const nowIso = new Date().toISOString();
   const safeCouplePhoto = sanitizeDesignatedCouplePhoto(wedding.coupleImage, wedding);
+  const p1 = wedding.partnerOne || wedding.coupleNames.split('&')[0]?.trim() || 'Host One';
+  const p2 = wedding.partnerTwo ?? (wedding.coupleNames.includes('&') ? wedding.coupleNames.split('&')[1]?.trim() || '' : '');
+  const hasSecondHonoree = Boolean(p2 && p2.trim());
 
   return {
     id: cardId,
@@ -787,7 +802,8 @@ export function buildDefaultCardFromWedding(
     weddingId: wedding.id || `wedding-${wedding.slug}`,
     ownerUserId: wedding.ownerUserId || `uid-${wedding.slug}`,
     weddingSlug: wedding.slug,
-    cardTitle,
+    celebrationCategory: normalizeCelebrationCategorySlug(wedding.celebrationCategory),
+    cardTitle: resolvedTitle,
     templateId: template.id,
     templateVersion: 1,
     formatId: 'portrait', // Default 9:16 (1080 × 1920) mobile & WhatsApp format
@@ -795,19 +811,19 @@ export function buildDefaultCardFromWedding(
     layoutMode: 'detailed',
     status: wedding.publicationStatus === 'published' ? 'published' : 'draft',
     languageMode: 'en',
-    auspiciousInvocation: '|| श्री गणेशाय नमः ||',
+    auspiciousInvocation: profile.defaultInvocation,
     showAuspiciousInvocation: true,
-    partnerOneName: wedding.partnerOne || wedding.coupleNames.split('&')[0]?.trim() || 'Partner One',
-    partnerTwoName: wedding.partnerTwo || wedding.coupleNames.split('&')[1]?.trim() || 'Partner Two',
+    partnerOneName: p1,
+    partnerTwoName: p2,
     coupleNamesDisplay: wedding.coupleNames,
-    partnerOneParents: `Smt. & Shri ${wedding.partnerOne.split(' ')[1] || 'Sharma'} Family`,
-    partnerTwoParents: `Smt. & Shri ${wedding.partnerTwo.split(' ')[1] || 'Verma'} Family`,
-    familyHostLine: 'Together with our families, we joyfully invite you to celebrate our wedding.',
-    invitationWording:
-      wedding.welcomeNote ||
-      'With immense joy and the blessings of our parents, we invite you to celebrate the beginning of our forever.',
+    partnerOneParents: `Smt. & Shri ${p1.split(' ')[1] || 'Sharma'} Family`,
+    partnerTwoParents: hasSecondHonoree
+      ? `Smt. & Shri ${p2.split(' ')[1] || 'Verma'} Family`
+      : '',
+    familyHostLine: profile.defaultCardHostLine,
+    invitationWording: wedding.welcomeNote || profile.defaultWelcomeNote,
     weddingDate: wedding.weddingDate || '14 February 2027',
-    weddingTime: primaryEvent?.time || '7:00 PM Muhurat Onwards',
+    weddingTime: primaryEvent?.time || '7:00 PM Onwards',
     weddingVenue: hideVenue ? '' : wedding.venue || primaryEvent?.venue || '',
     city: wedding.city || '',
     couplePhotoUrl: safeCouplePhoto,
@@ -836,8 +852,12 @@ export function buildDefaultCardFromWedding(
     showQrCode: true,
     qrCodeSize: 'medium',
     qrCodePosition: 'center',
-    qrCodeCaption: 'Scan or visit our wedding website',
-    whatsAppMessage: buildDefaultWhatsAppShareMessage(wedding.coupleNames, websiteUrl),
+    qrCodeCaption: profile.defaultQrCaption,
+    whatsAppMessage: buildDefaultWhatsAppShareMessage(
+      wedding.coupleNames,
+      websiteUrl,
+      wedding.celebrationCategory
+    ),
     downloadsCount: 4,
     invitationVisitsCount: 28,
     createdAtIso: nowIso,
@@ -846,8 +866,8 @@ export function buildDefaultCardFromWedding(
 }
 
 /**
- * Generates pre-seeded saved wedding cards for all 3 fictional couples
- * so tenant isolation, QR codes, and multiple saved cards can be tested immediately.
+ * Generates pre-seeded saved digital invitation cards across all active celebration demos
+ * so Weddings, Engagements, Housewarmings, and Birthdays can be previewed immediately.
  */
 export function buildInitialSeededWeddingCards(weddings: DemoWeddingData[]): SavedWeddingCard[] {
   const seeded: SavedWeddingCard[] = [];
@@ -895,55 +915,52 @@ export function buildInitialSeededWeddingCards(weddings: DemoWeddingData[]): Sav
       hindiCard.invitationVisitsCount = 96;
 
       seeded.push(mainCard, sangeetCard, hindiCard);
-    } else if (w.slug === 'rohan-meera') {
+    } else if (w.slug === 'rahul-priya') {
       const mainCard = buildDefaultCardFromWedding(
         w,
         'floral-romance',
-        'Main Beachside Wedding Invitation',
-        'card-rohan-meera-main'
+        'Roka & Engagement Invitation',
+        'card-rahul-priya-main'
       );
-      mainCard.cardSlug = 'rohan-meera-main-wedding';
-      mainCard.partnerOneParents = 'Smt. Sunita & Shri Arvind Kapoor';
-      mainCard.partnerTwoParents = 'Smt. Lakshmi & Shri Sundararajan Iyer';
+      mainCard.cardSlug = 'rahul-priya-engagement';
+      mainCard.partnerOneParents = 'Smt. Anjali & Shri Devendra Malhotra';
+      mainCard.partnerTwoParents = 'Smt. Seema & Shri Harshvardhan Sharma';
       mainCard.downloadsCount = 12;
       mainCard.invitationVisitsCount = 78;
-
-      const receptionCard = buildDefaultCardFromWedding(
-        w,
-        'champagne-luxury',
-        'Sunset Reception Invitation',
-        'card-rohan-meera-reception'
-      );
-      receptionCard.cardSlug = 'rohan-meera-reception';
-      receptionCard.selectedShagunOptionId = 'option-4';
-      receptionCard.shagunRequestMessage = POLITE_SHAGUN_MESSAGES[3].message;
-      receptionCard.downloadsCount = 7;
-      receptionCard.invitationVisitsCount = 45;
-
-      seeded.push(mainCard, receptionCard);
-    } else if (w.slug === 'kabir-zara') {
+      seeded.push(mainCard);
+    } else if (w.slug === 'aman-riya') {
       const mainCard = buildDefaultCardFromWedding(
         w,
         'elegant-sage',
-        'Main Nikah & Reception Card',
-        'card-kabir-zara-main'
+        'Griha Pravesh Invitation',
+        'card-aman-riya-main'
       );
-      mainCard.cardSlug = 'kabir-zara-main-wedding';
-      mainCard.auspiciousInvocation = 'In the Name of the Most Merciful · Royal Celebration';
-      mainCard.partnerOneParents = 'Begum Farida & Janab Sikandar Mirza';
-      mainCard.partnerTwoParents = 'Begum Nadira & Janab ZulfikarMerchant';
-      mainCard.selectedShagunOptionId = 'option-5';
-      mainCard.shagunRequestMessage = POLITE_SHAGUN_MESSAGES[4].message;
+      mainCard.cardSlug = 'aman-riya-griha-pravesh';
+      mainCard.partnerOneParents = 'Smt. & Shri Gill Family';
+      mainCard.partnerTwoParents = 'Smt. & Shri Sen Family';
       mainCard.downloadsCount = 9;
       mainCard.invitationVisitsCount = 63;
-
+      seeded.push(mainCard);
+    } else if (w.slug === 'kavya-50th') {
+      const mainCard = buildDefaultCardFromWedding(
+        w,
+        'champagne-luxury',
+        '50th Birthday Celebration Invite',
+        'card-kavya-50th-main'
+      );
+      mainCard.cardSlug = 'kavya-50th-birthday-invite';
+      mainCard.partnerOneParents = 'Hosted with love by the Deshmukh Family';
+      mainCard.partnerTwoParents = '';
+      mainCard.downloadsCount = 8;
+      mainCard.invitationVisitsCount = 54;
       seeded.push(mainCard);
     } else {
+      const profile = getCelebrationProfile(w.celebrationCategory);
       seeded.push(
         buildDefaultCardFromWedding(
           w,
-          (w.themeId as WeddingCardTemplateId) || 'royal-heritage',
-          'Main Wedding Invitation'
+          (w.themeId as WeddingCardTemplateId) || profile.recommendedThemeId || 'royal-heritage',
+          profile.defaultCardTitle
         )
       );
     }
