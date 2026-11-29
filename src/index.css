@@ -49,9 +49,40 @@ body {
 }
 
 .font-serif-luxury {
-  font-family: "Cormorant Garamond", Georgia, serif;
+  font-family: "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif;
 }
 
+/* Phase 4 Curated Font Pairings */
+.font-heading-cormorant {
+  font-family: "Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif;
+}
+.font-heading-playfair {
+  font-family: "Playfair Display", "Noto Serif Devanagari", Georgia, serif;
+}
+.font-heading-fraunces {
+  font-family: "Fraunces", "Noto Serif Devanagari", Georgia, serif;
+}
+.font-heading-bodoni {
+  font-family: "Bodoni Moda", "Noto Serif Devanagari", Georgia, serif;
+}
+.font-heading-lora {
+  font-family: "Lora", "Noto Serif Devanagari", Georgia, serif;
+}
+
+.font-body-jakarta {
+  font-family: "Plus Jakarta Sans", "Noto Serif Devanagari", system-ui, sans-serif;
+}
+.font-body-dm {
+  font-family: "DM Sans", "Noto Serif Devanagari", system-ui, sans-serif;
+}
+.font-body-manrope {
+  font-family: "Manrope", "Noto Serif Devanagari", system-ui, sans-serif;
+}
+.font-body-poppins {
+  font-family: "Poppins", "Noto Serif Devanagari", system-ui, sans-serif;
+}
+
+/* Keyframes strictly composited (opacity & transform only) */
 @keyframes shagunshriTaglineFadeIn {
   0% {
     opacity: 0;
@@ -63,18 +94,138 @@ body {
   }
 }
 
+@keyframes shagunGentleSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shagunSoftReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shagunFloralFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes shagunRoyalCurtainLeft {
+  0% {
+    transform: translateX(0%);
+    opacity: 0.96;
+  }
+  100% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+
+@keyframes shagunRoyalCurtainRight {
+  0% {
+    transform: translateX(0%);
+    opacity: 0.96;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes shagunPalaceArchRise {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes shagunGoldenPulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.03);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .shagunshri-tagline-fade {
     animation: shagunshriTaglineFadeIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
+  .shagun-anim-fade-in {
+    animation: shagunshriTaglineFadeIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .shagun-anim-gentle-slide {
+    animation: shagunGentleSlide 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .shagun-anim-soft-reveal {
+    animation: shagunSoftReveal 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .shagun-anim-floral-entrance {
+    animation: shagunPalaceArchRise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .shagun-anim-floating-elements {
+    animation: shagunFloralFloat 4.2s ease-in-out infinite;
+  }
+  .shagun-anim-palace-arch {
+    animation: shagunPalaceArchRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .shagun-anim-golden-particles {
+    animation: shagunGoldenPulse 3.6s ease-in-out infinite;
+  }
+  .shagun-anim-layered-entrance {
+    animation: shagunGentleSlide 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .shagun-anim-royal-curtain-left {
+    animation: shagunRoyalCurtainLeft 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .shagun-anim-royal-curtain-right {
+    animation: shagunRoyalCurtainRight 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shagunshri-tagline-fade {
-    animation: none;
-    opacity: 1;
-    transform: none;
+  .shagunshri-tagline-fade,
+  .shagun-anim-fade-in,
+  .shagun-anim-gentle-slide,
+  .shagun-anim-soft-reveal,
+  .shagun-anim-floral-entrance,
+  .shagun-anim-floating-elements,
+  .shagun-anim-palace-arch,
+  .shagun-anim-golden-particles,
+  .shagun-anim-layered-entrance {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
+}
+
+[data-disable-animations="true"] *,
+[data-disable-animations="true"] *::before,
+[data-disable-animations="true"] *::after {
+  animation: none !important;
+  transition-duration: 0ms !important;
 }
 
 .tabular-nums {

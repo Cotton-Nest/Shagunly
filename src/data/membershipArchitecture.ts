@@ -393,30 +393,30 @@ export const FEATURE_ENTITLEMENTS_CATALOG: FeatureEntitlementDefinition[] = [
   {
     key: 'thank_you_card_studio',
     label: 'Thank-you Card Studio',
-    description: 'Generate personalised digital thank-you cards for guests who sent shagun.',
+    description: 'Generate personalised digital thank-you notes and website gratitude blocks for guests.',
     introducedInPlanId: 'saubhagya',
     tierOrder: 2,
-    implementationStatus: 'coming_soon',
+    implementationStatus: 'active',
   },
 
   // Tier 3: Utsav (₹1,099)
   {
     key: 'animated_website_entrance',
     label: 'Animated website entrance',
-    description: 'Ceremonial curtain-reveal entrance animation when guests open your link.',
+    description: 'Ceremonial curtain-reveal and soft entrance animations when guests open your celebration link.',
     introducedInPlanId: 'utsav',
     tierOrder: 3,
-    implementationStatus: 'coming_soon',
+    implementationStatus: 'active',
     canBePurchasedAsAddOn: true,
     linkedAddOnId: 'addon_premium_animated_invite',
   },
   {
     key: 'optional_background_music',
     label: 'Optional background music',
-    description: 'Subtle ambient instrumental shehnai or sitar audio toggle on celebration pages.',
+    description: 'Consent-based serene instrumental shehnai, sitar, or santoor audio toggle on celebration pages.',
     introducedInPlanId: 'utsav',
     tierOrder: 3,
-    implementationStatus: 'coming_soon',
+    implementationStatus: 'active',
   },
   {
     key: 'custom_section_arrangements',
@@ -471,10 +471,10 @@ export const FEATURE_ENTITLEMENTS_CATALOG: FeatureEntitlementDefinition[] = [
   {
     key: 'celebration_memories_book',
     label: 'Celebration memories book',
-    description: 'Compile guest blessings, photos, and Bahi-Khata into a keepsake digital album.',
+    description: 'Compile guest blessings, photo keepsakes, and stories into an interactive Celebration Memories Book.',
     introducedInPlanId: 'maharaja',
     tierOrder: 4,
-    implementationStatus: 'coming_soon',
+    implementationStatus: 'active',
     canBePurchasedAsAddOn: true,
     linkedAddOnId: 'addon_memories_book',
   },
@@ -1204,7 +1204,7 @@ export const DEFAULT_ADDON_PACKAGES: AddOnPackageSpec[] = [
     id: 'addon_premium_animated_invite',
     name: 'Premium Animated Invitation',
     category: 'premium_feature',
-    description: 'Ceremonial animated invitation entrance (Planned Phase 2 capability).',
+    description: 'Ceremonial curtain-reveal entrance & animated celebration presentation across website and cards.',
     feePaise: 19900,
     feeInr: 199,
     additionalGuests: 0,
@@ -1216,7 +1216,7 @@ export const DEFAULT_ADDON_PACKAGES: AddOnPackageSpec[] = [
     grantedFeatureKey: 'animated_website_entrance',
     entitlementGranted: 'animated_website_entrance',
     includedFromTierOrder: 3,
-    implementationStatus: 'coming_soon',
+    implementationStatus: 'active',
     isEnabled: true,
     orderIndex: 16,
     updatedAtIso: '2026-11-28T00:00:00.000Z',
@@ -1246,7 +1246,7 @@ export const DEFAULT_ADDON_PACKAGES: AddOnPackageSpec[] = [
     id: 'addon_memories_book',
     name: 'Celebration Memories Book',
     category: 'premium_feature',
-    description: 'Keepsake compilation of guest blessings and Bahi-Khata (Planned Phase 2 capability).',
+    description: 'Interactive Celebration Memories Book showcasing family keepsakes, photo notes, and guest blessings.',
     feePaise: 29900,
     feeInr: 299,
     additionalGuests: 0,
@@ -1258,7 +1258,7 @@ export const DEFAULT_ADDON_PACKAGES: AddOnPackageSpec[] = [
     grantedFeatureKey: 'celebration_memories_book',
     entitlementGranted: 'celebration_memories_book',
     includedFromTierOrder: 4,
-    implementationStatus: 'coming_soon',
+    implementationStatus: 'active',
     isEnabled: true,
     orderIndex: 18,
     updatedAtIso: '2026-11-28T00:00:00.000Z',
@@ -1585,6 +1585,18 @@ export interface PublicGuestRsvpViewPayload {
   celebrationVenue: string;
   guestDisplayName: string;
   assignedCeremonies: string[];
+  assignedCeremonyDetails?: Array<{
+    title: string;
+    date: string;
+    time: string;
+    venue: string;
+    dressCode: string;
+  }>;
+  personalizedInvitationMessage?: string;
+  defaultLanguage?: 'en' | 'hi';
+  allowGuestLanguageSwitch?: boolean;
+  countdownTimezone?: string;
+  isPostCelebrationRsvpClosed?: boolean;
   maxAllowedAttendees: number;
   currentRsvpStatus: 'awaiting_response' | 'attending' | 'not_attending' | 'maybe';
   currentConfirmedAttendees: number;
@@ -2787,3 +2799,235 @@ export const INITIAL_MEMBERSHIP_ORDERS: MembershipOrderRecord[] = [
     displayDate: '28 Oct 2026',
   },
 ];
+
+// ============================================================================
+// Phase 4: Central Website Customisation Studio Entitlement & Upgrade Resolver
+// ============================================================================
+
+export interface WebsiteStudioEntitlementSnapshot {
+  tierOrder: number;
+  planId: MembershipPlanId;
+  planName: string;
+  isReadOnlyExpired: boolean;
+  unlockedThemesLimit: number;
+  canCustomiseColours: boolean;
+  canEditPhotoGallery: boolean;
+  canCustomiseFonts: boolean;
+  canEditStoryTimeline: boolean;
+  canReorderSections: boolean;
+  canEditSectionCopy: boolean;
+  canUseStandardAnimations: boolean;
+  canUsePremiumAnimations: boolean;
+  canUseExclusiveAnimations: boolean;
+  canUseBackgroundMusic: boolean;
+  canUseCustomBackgrounds: boolean;
+  canUseCustomBackgroundUpload: boolean;
+  canUseCustomLayouts: boolean;
+  canUseMemoriesBook: boolean;
+  canRemoveBranding: boolean;
+  canUsePasswordDemo: boolean;
+  canUseExclusiveShahiThemes: boolean;
+  canPreviewCustomDomainSetup: boolean;
+  purchasedAddOnIds: string[];
+  grantedFeatures: Set<FeatureEntitlementKey>;
+}
+
+const TIER_THEME_ALLOWANCE_MAP: Record<number, number> = {
+  0: 2,
+  1: 5,
+  2: 10,
+  3: 15,
+  4: 20,
+  5: 20,
+  6: 23,
+};
+
+export function evaluateWebsiteStudioEntitlements(
+  membership: UserMembershipSnapshot,
+  plans: MembershipPlanSpec[] = DEFAULT_MEMBERSHIP_PLANS
+): WebsiteStudioEntitlementSnapshot {
+  const plan = plans.find((p) => p.id === membership.planId);
+  const tierOrder = plan?.tierOrder ?? membership.tierOrder ?? 0;
+  const expiry = evaluateMembershipExpiry(membership);
+
+  const purchasedAddOnIds = (membership.purchasedAddOns || []).map((a) => a.addOnId);
+  const granted = new Set<FeatureEntitlementKey>(membership.featureEntitlements || []);
+  for (const fk of getInheritedFeatureKeysForTier(tierOrder)) {
+    granted.add(fk);
+  }
+  if (membership.removeBrandingEntitled || plan?.removeBrandingIncluded) {
+    granted.add('remove_shagunshri_branding');
+  }
+  if (membership.memoriesBookEntitled) {
+    granted.add('celebration_memories_book');
+  }
+  if (membership.customDomainEntitled) {
+    granted.add('custom_domain_support');
+    granted.add('custom_domain_integration');
+  }
+  if (purchasedAddOnIds.includes('addon_exclusive_invite_template')) {
+    granted.add('exclusive_luxury_website_themes');
+  }
+  if (purchasedAddOnIds.includes('addon_premium_animated_invite')) {
+    granted.add('animated_website_entrance');
+  }
+  if (purchasedAddOnIds.includes('addon_remove_branding')) {
+    granted.add('remove_shagunshri_branding');
+  }
+  if (purchasedAddOnIds.includes('addon_memories_book')) {
+    granted.add('celebration_memories_book');
+  }
+  if (purchasedAddOnIds.includes('addon_custom_domain')) {
+    granted.add('custom_domain_support');
+    granted.add('custom_domain_integration');
+  }
+
+  const baseLimit = TIER_THEME_ALLOWANCE_MAP[tierOrder] ?? plan?.themesAllowance ?? 2;
+  const hasExclusiveUnlock =
+    tierOrder >= 6 || granted.has('exclusive_luxury_website_themes');
+
+  return {
+    tierOrder,
+    planId: membership.planId,
+    planName: plan?.name || membership.planName || 'Shubh',
+    isReadOnlyExpired: expiry.isExpired,
+    unlockedThemesLimit: hasExclusiveUnlock ? 23 : baseLimit,
+    canCustomiseColours: tierOrder >= 1 || granted.has('custom_website_colours'),
+    canEditPhotoGallery: tierOrder >= 1 || granted.has('photo_gallery'),
+    canCustomiseFonts: tierOrder >= 2 || granted.has('custom_fonts'),
+    canEditStoryTimeline: tierOrder >= 2 || granted.has('story_timeline'),
+    canReorderSections: tierOrder >= 3 || granted.has('custom_section_arrangements'),
+    canEditSectionCopy: tierOrder >= 2,
+    canUseStandardAnimations:
+      tierOrder >= 3 || granted.has('animated_website_entrance'),
+    canUsePremiumAnimations:
+      tierOrder >= 4 || granted.has('premium_animations'),
+    canUseExclusiveAnimations:
+      tierOrder >= 6 || granted.has('exclusive_luxury_website_themes'),
+    canUseBackgroundMusic: tierOrder >= 3 || granted.has('optional_background_music'),
+    canUseCustomBackgrounds: tierOrder >= 4 || granted.has('custom_website_backgrounds'),
+    canUseCustomBackgroundUpload: tierOrder >= 4 || granted.has('custom_website_backgrounds'),
+    canUseCustomLayouts: tierOrder >= 5 || granted.has('custom_website_layouts'),
+    canUseMemoriesBook: tierOrder >= 4 || granted.has('celebration_memories_book'),
+    canRemoveBranding: tierOrder >= 5 || granted.has('remove_shagunshri_branding'),
+    canUsePasswordDemo:
+      tierOrder >= 5 || granted.has('password_protected_celebration_websites'),
+    canUseExclusiveShahiThemes: hasExclusiveUnlock,
+    canPreviewCustomDomainSetup:
+      tierOrder >= 5 ||
+      granted.has('custom_domain_support') ||
+      granted.has('custom_domain_integration'),
+    purchasedAddOnIds,
+    grantedFeatures: granted,
+  };
+}
+
+export interface WebsiteUpgradeRecommendation {
+  featureLabel: string;
+  requiredTierName: string;
+  requiredTierOrder: number;
+  upgradePlan: MembershipPlanSpec;
+  upgradeNetCostPaise: number;
+  linkedAddOn?: AddOnPackageSpec;
+  addOnCostPaise?: number;
+  recommendedAction: 'buy_addon' | 'upgrade_plan';
+  savingsWithUpgradePaise: number;
+  explanation: string;
+}
+
+export function evaluateWebsiteFeatureUpgradeRecommendation(params: {
+  featureLabel: string;
+  requiredTierOrder: number;
+  linkedAddOnId?: string;
+  currentMembership: UserMembershipSnapshot;
+  plans?: MembershipPlanSpec[];
+  addOns?: AddOnPackageSpec[];
+  upgradePolicy?: MembershipUpgradePolicyConfig;
+}): WebsiteUpgradeRecommendation | null {
+  const plans = (params.plans || DEFAULT_MEMBERSHIP_PLANS)
+    .filter((p) => p.isEnabled)
+    .sort((a, b) => a.tierOrder - b.tierOrder);
+  const addOns = params.addOns || DEFAULT_ADDON_PACKAGES;
+  const policy = params.upgradePolicy || DEFAULT_UPGRADE_POLICY;
+
+  const targetPlan =
+    plans.find((p) => p.tierOrder >= params.requiredTierOrder) || plans[plans.length - 1];
+  if (!targetPlan) return null;
+
+  const creditPaise =
+    !params.currentMembership.isComplimentary &&
+    params.currentMembership.baseJoiningFeePaise > 0 &&
+    targetPlan.tierOrder > params.currentMembership.tierOrder &&
+    (policy.creditExistingBaseFeeOnUpgrade || policy.allowPayPriceDifference)
+      ? Math.min(targetPlan.joiningFeePaise, params.currentMembership.baseJoiningFeePaise)
+      : 0;
+
+  const upgradeNetCostPaise = Math.max(0, targetPlan.joiningFeePaise - creditPaise);
+  const linkedAddOn = params.linkedAddOnId
+    ? addOns.find((a) => a.id === params.linkedAddOnId && a.isEnabled)
+    : undefined;
+  const addOnCostPaise = linkedAddOn ? linkedAddOn.feePaise : undefined;
+
+  const canBuyStandaloneAddOn =
+    Boolean(linkedAddOn) && params.currentMembership.baseJoiningFeePaise > 0;
+
+  if (
+    canBuyStandaloneAddOn &&
+    linkedAddOn &&
+    addOnCostPaise !== undefined &&
+    addOnCostPaise < upgradeNetCostPaise
+  ) {
+    return {
+      featureLabel: params.featureLabel,
+      requiredTierName: targetPlan.name,
+      requiredTierOrder: targetPlan.tierOrder,
+      upgradePlan: targetPlan,
+      upgradeNetCostPaise,
+      linkedAddOn,
+      addOnCostPaise,
+      recommendedAction: 'buy_addon',
+      savingsWithUpgradePaise: 0,
+      explanation: `Unlock ${params.featureLabel} directly for ${formatPaiseToInrDisplay(
+        addOnCostPaise
+      )} with the "${linkedAddOn.name}" add-on, or upgrade to ${
+        targetPlan.name
+      } (${formatPaiseToInrDisplay(upgradeNetCostPaise)} net difference) to unlock all ${
+        targetPlan.name
+      } features, themes, and higher guest allowance.`,
+    };
+  }
+
+  const savingsWithUpgradePaise =
+    addOnCostPaise !== undefined && addOnCostPaise >= upgradeNetCostPaise
+      ? addOnCostPaise - upgradeNetCostPaise
+      : 0;
+
+  return {
+    featureLabel: params.featureLabel,
+    requiredTierName: targetPlan.name,
+    requiredTierOrder: targetPlan.tierOrder,
+    upgradePlan: targetPlan,
+    upgradeNetCostPaise,
+    linkedAddOn,
+    addOnCostPaise,
+    recommendedAction: 'upgrade_plan',
+    savingsWithUpgradePaise,
+    explanation:
+      params.currentMembership.baseJoiningFeePaise === 0
+        ? `${params.featureLabel} is included in the ${
+            targetPlan.name
+          } membership (${formatPaiseToInrDisplay(
+            upgradeNetCostPaise
+          )} one-time), which also expands your guest limit to ${targetPlan.guestLimit.toLocaleString(
+            'en-IN'
+          )} and theme library.`
+        : `Upgrading directly to ${targetPlan.name} costs only ${formatPaiseToInrDisplay(
+            upgradeNetCostPaise
+          )} after crediting your current plan fee, unlocking ${
+            params.featureLabel
+          } along with ${targetPlan.guestLimit.toLocaleString(
+            'en-IN'
+          )} guests and ${targetPlan.validityDays} days validity.`,
+  };
+}
+

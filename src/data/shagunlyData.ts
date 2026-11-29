@@ -5,7 +5,16 @@
  * Official Tagline: Shagun se sapno tak...
  */
 import { BRAND_CONFIG } from '../config/brandConfig';
-import type { CelebrationCategoryType, ManagedCelebrationGuest } from './membershipArchitecture';
+import type { CelebrationCategorySlug, CelebrationCategoryType, ManagedCelebrationGuest } from './membershipArchitecture';
+import {
+  ALL_WEBSITE_THEMES,
+  resolveWebsiteThemeSpec,
+  type WebsiteAnimationId,
+  type WebsiteBackgroundPresetId,
+  type WebsiteCoverLayoutId,
+  type WebsiteFontPairingId,
+  type WebsiteThemeTierCategory,
+} from './websiteThemes';
 
 export const SHAGUNLY_BRAND = {
   name: BRAND_CONFIG.brandName,
@@ -46,21 +55,121 @@ export const PRESET_SHAGUN_AMOUNTS = [501, 1001, 2101, 5001] as const;
 
 export type WeddingThemeId =
   | 'royal-heritage'
+  | 'ivory-elegance'
+  | 'shubh-aarambh'
+  | 'pastel-celebration'
   | 'modern-minimal'
+  | 'haldi-marigold'
   | 'floral-romance'
   | 'elegant-sage'
-  | 'champagne-luxury'
-  | 'haldi-marigold'
+  | 'golden-memories'
+  | 'minimal-white'
   | 'sangeet-sapphire'
-  | 'mehendi-emerald';
+  | 'floral-bliss'
+  | 'mehendi-emerald'
+  | 'champagne-luxury'
+  | 'festive-india'
+  | 'celestial-dreams'
+  | 'elegant-monochrome'
+  | 'contemporary-celebration'
+  | 'heritage-art'
+  | 'timeless-luxury'
+  | 'maharani-palace'
+  | 'imperial-gold'
+  | 'eternal-elegance'
+  | (string & {});
 
-export type CoverLayoutStyle = 'arch-frame' | 'editorial-split' | 'cinematic-monogram';
+export type CoverLayoutStyle =
+  | 'arch-frame'
+  | 'editorial-split'
+  | 'cinematic-monogram'
+  | 'palace-courtyard'
+  | 'asymmetric-gallery'
+  | 'royal-scroll';
 
 export type FontPairingStyle =
   | 'cormorant-jakarta'
   | 'editorial-clean'
   | 'classic-serif'
-  | 'botanical-modern';
+  | 'botanical-modern'
+  | 'playfair-dm'
+  | 'fraunces-manrope'
+  | 'bodoni-jakarta'
+  | 'lora-poppins';
+
+export type WebsiteSectionId =
+  | 'welcome'
+  | 'honoree'
+  | 'countdown'
+  | 'schedule'
+  | 'story'
+  | 'gallery'
+  | 'venue'
+  | 'rsvp'
+  | 'direct_shagun'
+  | 'wishlist'
+  | 'guestbook'
+  | 'memories'
+  | 'thank_you'
+  | 'footer';
+
+export interface WebsiteSectionSetting {
+  id: WebsiteSectionId;
+  enabled: boolean;
+  orderIndex: number;
+  customHeading?: string;
+  customSubtitle?: string;
+  layoutVariant?: 'card-grid' | 'editorial-list' | 'compact-strip';
+}
+
+export interface CoverImageTransform {
+  aspectRatio: '16:9' | '4:3' | '1:1' | '3:4';
+  focalPoint: 'center' | 'top' | 'bottom' | 'left' | 'right';
+  zoomPct: number;
+  overlayOpacityPct: number;
+}
+
+export interface WebsiteBackgroundConfig {
+  styleType: 'solid' | 'gradient' | 'pattern' | 'custom_image';
+  presetId: WebsiteBackgroundPresetId;
+  customImageUrl?: string;
+  customImageBrightnessPct?: number;
+  overlayColor?: string;
+}
+
+export type WebsiteMusicTrackId =
+  | 'shehnai-morning'
+  | 'sitar-serenade'
+  | 'santoor-bliss'
+  | 'flute-garden'
+  | 'royal-sarangi';
+
+export interface WebsiteMusicConfig {
+  enabled: boolean;
+  trackId: WebsiteMusicTrackId;
+  defaultPlaying: boolean;
+  volumePct: number;
+}
+
+export interface WebsiteMemoryItem {
+  id: string;
+  title: string;
+  authorName: string;
+  authorRelation: string;
+  message: string;
+  photoUrl?: string;
+  createdAtDisplay: string;
+  createdAtIso?: string;
+  status?: 'approved' | 'pending' | 'hidden';
+  submittedByRole?: 'host' | 'guest';
+  eventTag?: string;
+}
+
+export interface WebsitePasswordDemoConfig {
+  enabled: boolean;
+  passcode?: string;
+  hint?: string;
+}
 
 export type VerificationStatusType =
   | 'not_started'
@@ -148,6 +257,34 @@ export interface ContributionRecord {
   verifiedAtIso?: string;
   isDuplicateUtr?: boolean;
   suspiciousReason?: string;
+  /** Phase 6: Provider-Independent Digital Gifting & Common Smart Bahi-Khata fields */
+  paymentRequestId?: string;
+  giftingMode?: 'direct_upi_mode' | 'third_party_verified_mode';
+  giftCategory?: 'direct_shagun' | 'gift_wishlist' | 'cash_gift' | 'physical_gift';
+  paymentMethod?:
+    | 'direct_upi_qr_demo'
+    | 'provider_dynamic_qr_demo'
+    | 'offline_cash'
+    | 'physical_gift_handover';
+  verificationSource?:
+    | 'host_manual_bahi_khata'
+    | 'simulated_provider_webhook'
+    | 'host_offline_record'
+    | 'unverified_guest_report';
+  lifecycleState?:
+    | 'created'
+    | 'awaiting_payment'
+    | 'pending_verification'
+    | 'verified'
+    | 'failed'
+    | 'expired'
+    | 'cancelled'
+    | 'duplicate_notification'
+    | 'reconciliation_required';
+  providerAdapterId?: string;
+  dynamicQrRef?: string;
+  confirmedAtIso?: string;
+  isSimulatedSandboxRecord?: boolean;
 }
 
 export interface GuestbookEntry {
@@ -160,6 +297,8 @@ export interface GuestbookEntry {
   displayDate: string;
   status: 'approved' | 'pending' | 'hidden';
 }
+
+export type GuestbookItem = GuestbookEntry;
 
 export interface GalleryPhoto {
   id: string;
@@ -186,14 +325,65 @@ export interface WeddingEventItem {
   description: string;
 }
 
+export interface PostCelebrationModeConfig {
+  enabled: boolean;
+  headline?: string;
+  thankYouHeadline?: string;
+  thankYouNote?: string;
+  thankYouMessage?: string;
+  closeRsvp?: boolean;
+  closeGifting?: boolean;
+  highlightMemories?: boolean;
+  showcaseMemoriesBook?: boolean;
+  highlightGuestbook?: boolean;
+  showcaseGuestbookHighlights?: boolean;
+}
+
 export interface TenantThemeConfig {
   themeId: WeddingThemeId;
+  themeVersionLocked?: number;
   primaryColor: string;
   accentColor: string;
+  secondaryAccentColor?: string;
   canvasBg: string;
+  textColor?: string;
+  borderColor?: string;
   fontPairing: FontPairingStyle;
+  fontScale?: 'compact' | 'balanced' | 'editorial';
   coverLayout: CoverLayoutStyle;
+  buttonStyle?: 'rounded' | 'sharp' | 'soft-pill';
+  cardStyle?: 'elevated' | 'bordered' | 'soft-tinted';
+  sectionSpacing?: 'cozy' | 'balanced' | 'airy';
   animationsEnabled: boolean;
+  animationId?: WebsiteAnimationId;
+  reduceMotionOverride?: boolean;
+  heroImageTransform?: CoverImageTransform;
+  coupleImageTransform?: CoverImageTransform;
+  backgroundConfig?: WebsiteBackgroundConfig;
+  musicConfig?: WebsiteMusicConfig;
+  sections?: WebsiteSectionSetting[];
+  rsvpSectionTitle?: string;
+  rsvpButtonLabel?: string;
+  venueDirectionsNote?: string;
+  venueMapQuery?: string;
+  hideShagunShriBranding?: boolean;
+  customDomainDisplay?: string;
+  passwordDemo?: WebsitePasswordDemoConfig;
+  childPrivacySafeDefaults?: boolean;
+  /** Phase 5: Multilingual, Timezone Countdown, Memories Book Moderation & Post-Celebration Mode */
+  defaultLanguage?: 'en' | 'hi';
+  allowGuestLanguageSwitch?: boolean;
+  countdownTimezone?: string;
+  celebrationDayMessage?: string;
+  postCelebrationMessage?: string;
+  memoriesGalleryLayout?: 'grid' | 'chronological' | 'editorial';
+  allowGuestMemoryUploads?: boolean;
+  memoriesItems?: WebsiteMemoryItem[];
+  postCelebrationMode?: PostCelebrationModeConfig;
+  analyticsCounters?: {
+    websiteViewsCount?: number;
+    rsvpLinkOpensCount?: number;
+  };
   sectionVisibility: {
     story: boolean;
     milestones: boolean;
@@ -202,6 +392,10 @@ export interface TenantThemeConfig {
     gallery: boolean;
     guestbook: boolean;
     thankYou: boolean;
+    memories?: boolean;
+    venue?: boolean;
+    rsvp?: boolean;
+    countdown?: boolean;
   };
 }
 
@@ -259,6 +453,7 @@ export interface DemoWeddingData {
   wishlist: WishlistGoal[];
   gallery?: GalleryPhoto[];
   guestbook?: GuestbookEntry[];
+  memories?: WebsiteMemoryItem[];
   contributions?: ContributionRecord[];
   recentBlessings: GuestBlessing[];
   themeConfig?: TenantThemeConfig;
@@ -283,6 +478,11 @@ export interface WeddingThemeSpec {
   id: WeddingThemeId;
   name: string;
   tier: 'Included Free' | 'Future Premium Preview';
+  tierCategory?: WebsiteThemeTierCategory;
+  minTierOrder?: number;
+  requiredAddOnId?: string;
+  version?: number;
+  orderIndex?: number;
   isEnabled?: boolean;
   tagline: string;
   description: string;
@@ -299,8 +499,12 @@ export interface WeddingThemeSpec {
   borderColor: string;
   previewImage: string;
   typographyNote: string;
-  defaultCoverLayout: CoverLayoutStyle;
-  defaultFontPairing: FontPairingStyle;
+  defaultCoverLayout: WebsiteCoverLayoutId;
+  defaultFontPairing: WebsiteFontPairingId;
+  defaultAnimationId?: WebsiteAnimationId;
+  defaultBackgroundPreset?: WebsiteBackgroundPresetId;
+  allowedCategories?: CelebrationCategorySlug[];
+  updatedAtIso?: string;
   ornamentStyle:
     | 'heritage-jharokha'
     | 'minimal-hairline'
@@ -313,210 +517,18 @@ export interface WeddingThemeSpec {
 }
 
 /**
- * Eight Vibrant, Jewel-Toned Indian Celebration Website Themes
+ * 23 Curated Indian & Contemporary Celebration Website Themes (20 Standard/Premium + 3 Exclusive Shahi)
  */
-export const WEDDING_THEMES: WeddingThemeSpec[] = [
-  {
-    id: 'royal-heritage',
-    name: 'Royal Heritage Sindoor',
-    tier: 'Included Free',
-    tagline: 'Vibrant Banarasi sindoor crimson, 24K kundan gold & royal Udaipur palace jharokha motifs.',
-    description:
-      'Inspired by lakeside sandstone palaces, Banarasi zari brocade, and royal wedding processions. Features luminous crimson-and-kundan gold accents, warm saffron-ivory surfaces, and regal arch-framed portraits.',
-    canvasBg: '#FFF6EB',
-    surfaceBg: '#FFFDF9',
-    primaryColor: '#9E1B32',
-    accentColor: '#D99B26',
-    secondaryAccentColor: '#E85D04',
-    heroBannerGradient: 'linear-gradient(135deg, #FFF3E0 0%, #FFE4CC 50%, #FDE8E8 100%)',
-    badgeBg: '#FCE7EB',
-    festiveMoodTag: 'Regal Crimson & 24K Zari Gold',
-    textColor: '#2A1216',
-    borderColor: '#E8C59B',
-    previewImage: SHAGUNLY_IMAGES.themePalace,
-    typographyNote: 'Cormorant Garamond Display · Plus Jakarta Sans Body',
-    defaultCoverLayout: 'arch-frame',
-    defaultFontPairing: 'cormorant-jakarta',
-    ornamentStyle: 'heritage-jharokha',
-  },
-  {
-    id: 'floral-romance',
-    name: 'Jaipur Gulabi & Bougainvillea',
-    tier: 'Included Free',
-    tagline: 'Radiant Jaipur rani pink, sunset coral peach, blooming lotus garlands & rose-petal canvas.',
-    description:
-      'A vibrant celebration of Pink City courtyard pheras and spring floral carnivals, pairing saturated rani magenta, warm marigold-coral highlights, and delicate lotus line art.',
-    canvasBg: '#FFF0F5',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#C2185B',
-    accentColor: '#E67E22',
-    secondaryAccentColor: '#FF5E7E',
-    heroBannerGradient: 'linear-gradient(135deg, #FFE4EE 0%, #FFD6E4 50%, #FFE8D6 100%)',
-    badgeBg: '#FCE4EC',
-    festiveMoodTag: 'Vibrant Rani Pink & Sunset Coral',
-    textColor: '#2E111D',
-    borderColor: '#F4B8CE',
-    previewImage: SHAGUNLY_IMAGES.heroWedding,
-    typographyNote: 'Cormorant Garamond Italic · Jaipur Floral Motifs',
-    defaultCoverLayout: 'arch-frame',
-    defaultFontPairing: 'classic-serif',
-    ornamentStyle: 'floral-lotus',
-  },
-  {
-    id: 'haldi-marigold',
-    name: 'Haldi Sunshine & Marigold',
-    tier: 'Included Free',
-    tagline: 'Joyful turmeric gold, festive genda-phool tangerine & bright kumkum vermilion accents.',
-    description:
-      'Radiates the infectious energy of an Indian daytime Haldi and dhol carnival. Combines sunlit marigold yellow, vivid tangerine orange, and auspicious kumkum red details.',
-    canvasBg: '#FFFBEB',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#C2410C',
-    accentColor: '#EAB308',
-    secondaryAccentColor: '#E11D48',
-    heroBannerGradient: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 48%, #FFEDD5 100%)',
-    badgeBg: '#FEF3C7',
-    festiveMoodTag: 'Festive Marigold & Turmeric Glow',
-    textColor: '#2E1909',
-    borderColor: '#F5C469',
-    previewImage: SHAGUNLY_IMAGES.heroWedding,
-    typographyNote: 'Festive Toran Header · Sunlit Haldi Palette',
-    defaultCoverLayout: 'arch-frame',
-    defaultFontPairing: 'cormorant-jakarta',
-    ornamentStyle: 'marigold-toran',
-  },
-  {
-    id: 'elegant-sage',
-    name: 'Mehendi Forest & Peacock Emerald',
-    tier: 'Included Free',
-    tagline: 'Lush jewel emerald green, festive henna gold, peacock teal & vibrant botanical artistry.',
-    description:
-      'Crafted for joyful Mehendi afternoons and lush destination estates. Pairs rich jewel emerald green and peacock teal with shimmering brass-gold accents and mint-pistachio surfaces.',
-    canvasBg: '#ECFDF5',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#047857',
-    accentColor: '#D97706',
-    secondaryAccentColor: '#0D9488',
-    heroBannerGradient: 'linear-gradient(135deg, #D1FAE5 0%, #E6F9F0 50%, #FEF3C7 100%)',
-    badgeBg: '#D1FAE5',
-    festiveMoodTag: 'Jewel Emerald & Henna Gold',
-    textColor: '#0F291E',
-    borderColor: '#94D8B9',
-    previewImage: SHAGUNLY_IMAGES.goalHome,
-    typographyNote: 'Botanical Serif Display · Lush Mehendi Palette',
-    defaultCoverLayout: 'editorial-split',
-    defaultFontPairing: 'botanical-modern',
-    ornamentStyle: 'botanical-sage',
-  },
-  {
-    id: 'modern-minimal',
-    name: 'Jodhpur Indigo & Terracotta',
-    tier: 'Included Free',
-    tagline: 'Vibrant Jodhpur royal cobalt blue, warm sandstone terracotta & crisp editorial geometry.',
-    description:
-      'An architectural, colour-forward contemporary layout inspired by Jodhpur’s iconic blue heritage houses and desert sunset terracotta, offering striking contrast and clean typography.',
-    canvasBg: '#F0F5FF',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#1E3A8A',
-    accentColor: '#EA580C',
-    secondaryAccentColor: '#0284C7',
-    heroBannerGradient: 'linear-gradient(135deg, #E0ECFF 0%, #EEF2FF 50%, #FFEDD5 100%)',
-    badgeBg: '#DBEAFE',
-    festiveMoodTag: 'Royal Cobalt & Desert Terracotta',
-    textColor: '#111C38',
-    borderColor: '#B6CCF5',
-    previewImage: SHAGUNLY_IMAGES.demoCouple,
-    typographyNote: 'Editorial Sans & High-Contrast Serif · Asymmetric Split',
-    defaultCoverLayout: 'editorial-split',
-    defaultFontPairing: 'editorial-clean',
-    ornamentStyle: 'minimal-hairline',
-  },
-  {
-    id: 'sangeet-sapphire',
-    name: 'Starlit Sangeet Sapphire',
-    tier: 'Included Free',
-    tagline: 'Dramatic midnight sapphire blue, shimmering champagne gold & electric orchid highlights.',
-    description:
-      'Designed for dazzling evening Sangeets and cocktail receptions under the stars. Features a rich royal midnight sapphire canvas with high-contrast ivory typography and luminous gold borders.',
-    canvasBg: '#0F1A36',
-    surfaceBg: '#17254A',
-    primaryColor: '#F59E0B',
-    accentColor: '#FBBF24',
-    secondaryAccentColor: '#EC4899',
-    heroBannerGradient: 'linear-gradient(135deg, #162447 0%, #1F305E 50%, #2B1E4A 100%)',
-    badgeBg: '#233563',
-    festiveMoodTag: 'Midnight Sapphire & Starlit Gold',
-    isDarkTheme: true,
-    textColor: '#FAF7F2',
-    borderColor: '#3A4F82',
-    previewImage: SHAGUNLY_IMAGES.themePalace,
-    typographyNote: 'Celestial Mandala Crest · Starlit Evening Glamour',
-    defaultCoverLayout: 'cinematic-monogram',
-    defaultFontPairing: 'cormorant-jakarta',
-    ornamentStyle: 'celestial-sangeet',
-  },
-  {
-    id: 'champagne-luxury',
-    name: 'Kesar Champagne & Royal Plum',
-    tier: 'Included Free',
-    tagline: 'Saffron-infused champagne silk, regal Paithani plum-magenta & antique gold monogram frames.',
-    description:
-      'Gilded kesar-champagne surfaces, double-hairline couture frames, and vibrant Paithani plum-wine accents tailored for grand receptions and multi-day palace celebrations.',
-    canvasBg: '#FFF7ED',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#7E1F52',
-    accentColor: '#D97706',
-    secondaryAccentColor: '#B45309',
-    heroBannerGradient: 'linear-gradient(135deg, #FFEDD5 0%, #FDE8F0 50%, #FEF3C7 100%)',
-    badgeBg: '#FCE7F3',
-    festiveMoodTag: 'Kesar Gold & Paithani Plum',
-    textColor: '#28131E',
-    borderColor: '#E9C29C',
-    previewImage: SHAGUNLY_IMAGES.goalCulinary,
-    typographyNote: 'Couture Monogram Crest · Gilded Editorial Frames',
-    defaultCoverLayout: 'cinematic-monogram',
-    defaultFontPairing: 'cormorant-jakarta',
-    ornamentStyle: 'champagne-monogram',
-  },
-  {
-    id: 'mehendi-emerald',
-    name: 'Banarasi Peacock & Magenta Silk',
-    tier: 'Included Free',
-    tagline: 'Vibrant peacock jewel turquoise, rich Banarasi magenta-rose & radiant zari gold borders.',
-    description:
-      'Celebrates the iconic dual-tone shimmer of handwoven Banarasi pattu silk—pairing jewel peacock teal with festive magenta-rose and ornate golden arches.',
-    canvasBg: '#F0FDFA',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#0F766E',
-    accentColor: '#C2185B',
-    secondaryAccentColor: '#D97706',
-    heroBannerGradient: 'linear-gradient(135deg, #CCFBF1 0%, #FCE7F3 55%, #FEF3C7 100%)',
-    badgeBg: '#CCFBF1',
-    festiveMoodTag: 'Peacock Teal & Banarasi Magenta',
-    textColor: '#0D2926',
-    borderColor: '#8CE0D3',
-    previewImage: SHAGUNLY_IMAGES.demoCouple,
-    typographyNote: 'Peacock Arch Motif · Dual-Tone Silk Palette',
-    defaultCoverLayout: 'arch-frame',
-    defaultFontPairing: 'classic-serif',
-    ornamentStyle: 'peacock-mehendi',
-  },
-];
+export const WEDDING_THEMES: WeddingThemeSpec[] = ALL_WEBSITE_THEMES;
 
-export function resolveWeddingTheme(themeId?: string): WeddingThemeSpec {
-  if (!themeId) return WEDDING_THEMES[0];
-  // Map legacy Step 1 theme IDs cleanly to the canonical themes
-  const normalizedId =
-    themeId === 'udaipur-heritage'
-      ? 'royal-heritage'
-      : themeId === 'ivory-mogra'
-      ? 'modern-minimal'
-      : themeId === 'jaipur-velvet'
-      ? 'floral-romance'
-      : themeId === 'malabar-courtyard'
-      ? 'elegant-sage'
-      : themeId;
-  return WEDDING_THEMES.find((t) => t.id === normalizedId) || WEDDING_THEMES[0];
+export function resolveWeddingTheme(
+  themeId?: string,
+  customCatalog?: WeddingThemeSpec[]
+): WeddingThemeSpec {
+  const catalog = (customCatalog && customCatalog.length > 0
+    ? customCatalog
+    : ALL_WEBSITE_THEMES) as unknown as import('./websiteThemes').WebsiteThemeExtendedSpec[];
+  return resolveWebsiteThemeSpec(themeId, catalog) as WeddingThemeSpec;
 }
 
 /**

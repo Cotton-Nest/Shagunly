@@ -494,23 +494,62 @@ export const WeddingThemeShowcaseSection: React.FC<{
   activeThemeId: string;
   onPreviewThemeInDemo: (themeId: string) => void;
 }> = ({ activeThemeId, onPreviewThemeInDemo }) => {
+  const [filterMode, setFilterMode] = useState<
+    'featured' | 'all' | 'standard' | 'premium' | 'exclusive'
+  >('featured');
+
+  const visibleThemes = WEDDING_THEMES.filter((theme, index) => {
+    if (filterMode === 'featured') return index < 8;
+    if (filterMode === 'standard') return theme.tierCategory === 'standard';
+    if (filterMode === 'premium') return theme.tierCategory === 'premium';
+    if (filterMode === 'exclusive') return theme.tierCategory === 'exclusive';
+    return true;
+  });
+
   return (
     <section id="themes" className="bg-white border-b border-[#E4D5C3] py-16 sm:py-22">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-3xl mb-12 space-y-3">
-          <div className="text-xs font-semibold text-[#782F40]">
-            Vibrant Celebration Theme Showcase · 8 Curated Jewel-Toned Palettes
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+          <div className="max-w-3xl space-y-3">
+            <div className="text-xs font-semibold text-[#782F40]">
+              Website Customisation Studio · {WEDDING_THEMES.length} Original Indian Celebration Themes
+            </div>
+            <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
+              Rich, Colourful Indian Celebration Aesthetics
+            </h2>
+            <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
+              From Banarasi Sindoor Crimson, Jaipur Gulabi Pink, and Haldi Marigold Sunshine to Maharani Palace and Imperial Gold—customise colours, typography pairings, 6 cover layouts, backdrops, and motion inside the ShagunShri Studio.
+            </p>
           </div>
-          <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
-            Rich, Colourful Indian Celebration Aesthetics
-          </h2>
-          <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
-            From Banarasi Sindoor Crimson, Jaipur Gulabi Pink, and Haldi Marigold Sunshine to Mehendi Peacock Emerald, Jodhpur Cobalt, and Starlit Sangeet Sapphire—every ShagunShri celebration website radiates festive Indian vibrancy.
-          </p>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'featured', label: 'Featured Signatures (8)' },
+                { id: 'all', label: `All ${WEDDING_THEMES.length} Themes` },
+                { id: 'standard', label: 'Standard' },
+                { id: 'premium', label: 'Premium' },
+                { id: 'exclusive', label: 'Shahi Exclusive (3)' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterMode(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  filterMode === tab.id
+                    ? 'bg-[#782F40] text-white'
+                    : 'bg-[#FAF7F2] text-[#262626]/80 border border-[#E4D5C3] hover:border-[#782F40]/40'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {WEDDING_THEMES.map((theme) => (
+          {visibleThemes.map((theme) => (
             <div
               key={theme.id}
               className="rounded-2xl border-2 overflow-hidden flex flex-col justify-between transition-all hover:-translate-y-0.5 shadow-xs"
@@ -554,7 +593,13 @@ export const WeddingThemeShowcaseSection: React.FC<{
                     className="flex items-center justify-between gap-2 text-[11px] font-bold"
                     style={{ color: theme.primaryColor }}
                   >
-                    <span>{theme.tier}</span>
+                    <span>
+                      {theme.tierCategory === 'exclusive'
+                        ? 'Shahi Exclusive'
+                        : theme.tierCategory === 'premium'
+                        ? 'Premium Edition'
+                        : 'Included Standard'}
+                    </span>
                     <span className="opacity-75 truncate">{theme.typographyNote.split('·')[0]}</span>
                   </div>
                   <h3 className="font-serif-luxury text-2xl font-bold leading-snug">
@@ -576,7 +621,7 @@ export const WeddingThemeShowcaseSection: React.FC<{
                   background: theme.heroBannerGradient || theme.surfaceBg,
                 }}
               >
-                {/* Full 5-Colour Jewel Swatch Dots */}
+                {/* Full Jewel Swatch Dots */}
                 <div className="flex items-center gap-1.5">
                   <span
                     className="w-5 h-5 rounded-full border border-black/25 shadow-2xs"

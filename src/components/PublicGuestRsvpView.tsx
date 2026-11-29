@@ -10,12 +10,23 @@ import {
   ExternalLink,
   Sparkles,
   AlertTriangle,
+  Copy,
+  MessageCircle,
+  Globe,
+  Clock,
 } from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
 import {
   PublicGuestRsvpViewPayload,
   normalizeGuestRsvpForDisplay,
 } from '../data/membershipArchitecture';
+import { buildGuestSpecificRsvpUrl } from '../utils/phase3QuotaEngine';
+import {
+  type SupportedLanguageCode,
+  buildManualWhatsAppShareUrl,
+  computeCelebrationCountdownState,
+  tLabel,
+} from '../utils/phase5EngagementEngine';
 
 interface PublicGuestRsvpViewProps {
   rsvpToken: string;
@@ -28,10 +39,12 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
   onOpenCelebration,
   onBackHome,
 }) => {
-  const { getSanitizedPublicRsvpByToken, submitPublicGuestRsvpByToken } = useTenant();
+  const { getSanitizedPublicRsvpByToken, submitPublicGuestRsvpByToken, platformSettings } =
+    useTenant();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [payload, setPayload] = useState<PublicGuestRsvpViewPayload | null>(null);
+  const [lang, setLang] = useState<SupportedLanguageCode>('en');
   const [selectedStatus, setSelectedStatus] = useState<
     'attending' | 'not_attending' | 'maybe'
   >('attending');
@@ -39,6 +52,7 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +64,7 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
         if (cancelled) return;
         setPayload(res);
         if (res) {
+          setLang(res.defaultLanguage === 'hi' ? 'hi' : 'en');
           const norm = normalizeGuestRsvpForDisplay(res.currentRsvpStatus);
           setSelectedStatus(
             norm === 'not_attending' || norm === 'maybe' ? norm : 'attending'
@@ -77,7 +92,9 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payload || payload.isArchivedOrUnavailable) return;
+    if (!payload || payload.isArchivedOrUnavailable || payload.isPostCelebrationRsvpClosed) {
+      return;
+    }
 
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -111,9 +128,15 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
       }
       setSuccessMsg(
         selectedStatus === 'attending'
-          ? `Thank you! Your RSVP for ${requestedCount} guest(s) has been confirmed.`
+          ? lang === 'hi'
+            ? `धन्यवाद! ${requestedCount} सदस्य(ओं) के लिए आपकी उपस्थिति (RSVP) दर्ज हो गई है।`
+            : `Thank you! Your RSVP for ${requestedCount} guest(s) has been confirmed.`
           : selectedStatus === 'maybe'
-          ? 'Thank you! Your tentative ("Maybe") response has been shared with the host.'
+          ? lang === 'hi'
+            ? 'धन्यवाद! आपकी संभावित उपस्थिति मेजबान परिवार के साथ साझा कर दी गई है।'
+            : 'Thank you! Your tentative ("Maybe") response has been shared with the host.'
+          : lang === 'hi'
+          ? 'सूचित करने के लिए धन्यवाद। आपका संदेश दर्ज कर लिया गया है।'
           : 'Thank you for letting the family know. Your response has been recorded.'
       );
     } finally {
@@ -163,25 +186,81 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
   }
 
   const isWeddingCategory = payload.celebrationCategoryLabel.toLowerCase().includes('wedding');
+  const personalRsvpUrl = buildGuestSpecificRsvpUrl(payload.token);
+  const canSwitchLang =
+    platformSettings.multilingualSupportEnabled !== false &&
+    payload.allowGuestLanguageSwitch !== false;
+
+  const countdown = computeCelebrationCountdownState({
+    weddingDateDisplay: payload.celebrationDate,
+    timezone: payload.countdownTimezone || 'Asia/Kolkata',
+    coupleNames: payload.celebrationTitle,
+  });
+
+  const shareText =
+    lang === 'hi'
+      ? `नमस्ते! ${payload.celebrationTitle} (${payload.celebrationDate}, ${payload.celebrationCity}) के लिए ${payload.guestDisplayName} का निजी निमंत्रण एवं RSVP लिंक: ${personalRsvpUrl}`
+      : `Personal invitation & RSVP link for ${payload.guestDisplayName} — ${payload.celebrationTitle} (${payload.celebrationDate}, ${payload.celebrationCity}): ${personalRsvpUrl}`;
+
+  const whatsAppHref = buildManualWhatsAppShareUrl({ messageText: shareText });
+
+  const handleCopyPersonalLink = async () => {
+    try {
+      await navigator.clipboard.writeText(personalRsvpUrl);
+      setCopiedNotice(
+        lang === 'hi' ? 'निजी RSVP लिंक कॉपी हो गया!' : 'Personal RSVP link copied!'
+      );
+      setTimeout(() => setCopiedNotice(null), 2500);
+    } catch {
+      setCopiedNotice(personalRsvpUrl);
+    }
+  };
 
   return (
-    <section className="max-w-2xl mx-auto px-4 py-10 sm:py-14 space-y-6">
+    <section className="max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-6">
       <div className="bg-white rounded-2xl border border-[#E4D5C3] shadow-sm overflow-hidden">
         {/* Top Heritage Maroon Header */}
-        <div className="bg-[#782F40] text-[#FAF7F2] px-6 sm:px-8 py-6 space-y-2">
+        <div className="bg-[#782F40] text-[#FAF7F2] px-6 sm:px-8 py-6 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-[#E4D5C3] font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Personal Invitation RSVP · {payload.celebrationCategoryLabel}</span>
             </span>
-            <span className="inline-flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Privacy-Protected Link</span>
-            </span>
+
+            <div className="flex items-center gap-2">
+              {canSwitchLang && (
+                <div className="inline-flex items-center rounded-lg bg-black/25 border border-white/15 p-0.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                      lang === 'en' ? 'bg-[#FAF7F2] text-[#782F40]' : 'text-[#FAF7F2]/80'
+                    }`}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang('hi')}
+                    className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                      lang === 'hi' ? 'bg-[#FAF7F2] text-[#782F40]' : 'text-[#FAF7F2]/80'
+                    }`}
+                  >
+                    हिंदी
+                  </button>
+                </div>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Privacy-Protected</span>
+              </span>
+            </div>
           </div>
+
           <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold">
             {payload.celebrationTitle}
           </h1>
+
           <div className="flex flex-wrap items-center gap-4 text-xs text-[#FAF7F2]/90 pt-1">
             <span className="inline-flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-[#E4D5C3]" />
@@ -195,33 +274,106 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
                   : `${payload.celebrationVenue}, ${payload.celebrationCity}`}
               </span>
             </span>
+            {countdown.phase === 'upcoming' && (
+              <span className="inline-flex items-center gap-1 text-[#E4D5C3] font-semibold tabular-nums">
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {countdown.days} {tLabel(lang, 'countdown_days')} · {countdown.hours}{' '}
+                  {tLabel(lang, 'countdown_hours')}
+                </span>
+              </span>
+            )}
           </div>
         </div>
 
         <div className="p-6 sm:p-8 space-y-6">
-          {/* Guest Summary Card (Strictly Sanitized — Zero Phone/Email/Notes) */}
-          <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] uppercase tracking-wider text-[#9C6A2C] font-semibold">
-                Cordially Invited
+          {/* Guest Summary Card (Strictly Sanitized — Zero Phone/Email/Notes/Other Guests) */}
+          <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-[#9C6A2C] font-semibold">
+                  {tLabel(lang, 'rsvp_cordially_invited')}
+                </div>
+                <div className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
+                  {payload.guestDisplayName}
+                </div>
               </div>
-              <div className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                {payload.guestDisplayName}
+
+              <div className="px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-center shrink-0">
+                <div className="text-[10px] uppercase tracking-wider text-[#262626]/65 font-semibold">
+                  {tLabel(lang, 'rsvp_invited_seats')}
+                </div>
+                <div className="text-lg font-bold text-[#782F40] tabular-nums">
+                  {lang === 'hi'
+                    ? `अधिकतम ${payload.maxAllowedAttendees}`
+                    : `Up to ${payload.maxAllowedAttendees}`}
+                </div>
               </div>
-              {payload.assignedCeremonies.length > 0 && (
-                <div className="text-xs text-[#262626]/70 mt-0.5">
-                  Invited Ceremonies: <strong>{payload.assignedCeremonies.join(', ')}</strong>
+            </div>
+
+            {payload.personalizedInvitationMessage && (
+              <p className="text-xs sm:text-sm text-[#262626]/80 italic border-l-2 border-[#782F40]/40 pl-3 leading-relaxed">
+                &ldquo;{payload.personalizedInvitationMessage}&rdquo;
+              </p>
+            )}
+
+            {/* Strictly Filtered Assigned Ceremonies Only */}
+            <div className="space-y-2 pt-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#782F40]">
+                {tLabel(lang, 'rsvp_invited_ceremonies')} ({payload.assignedCeremonies.length})
+              </div>
+              {payload.assignedCeremonyDetails &&
+              payload.assignedCeremonyDetails.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {payload.assignedCeremonyDetails.map((cer) => (
+                    <div
+                      key={cer.title}
+                      className="p-3 rounded-lg bg-white border border-[#E4D5C3] space-y-1"
+                    >
+                      <div className="text-xs font-bold text-[#262626]">{cer.title}</div>
+                      <div className="text-[11px] text-[#262626]/70">
+                        {cer.date} · {cer.time}
+                      </div>
+                      <div className="text-[11px] text-[#782F40] font-medium">
+                        {cer.venue}
+                        {cer.dressCode ? ` · Dress: ${cer.dressCode}` : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs text-[#262626]/80 font-medium">
+                  {payload.assignedCeremonies.join(' · ')}
                 </div>
               )}
             </div>
 
-            <div className="px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-center shrink-0">
-              <div className="text-[10px] uppercase tracking-wider text-[#262626]/65 font-semibold">
-                Invited Seats
+            {/* Personal Invitation WhatsApp Share & Copy-Link Bar */}
+            <div className="pt-2 border-t border-[#E4D5C3]/70 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={whatsAppHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>{tLabel(lang, 'rsvp_share_whatsapp_btn')}</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyPersonalLink}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#E4D5C3]/30 border border-[#E4D5C3] text-[11px] font-semibold text-[#262626] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[#782F40]" />
+                  <span>{tLabel(lang, 'rsvp_copy_link_btn')}</span>
+                </button>
               </div>
-              <div className="text-lg font-bold text-[#782F40] tabular-nums">
-                Up to {payload.maxAllowedAttendees}
-              </div>
+              {copiedNotice && (
+                <span className="text-[11px] font-semibold text-emerald-800">
+                  {copiedNotice}
+                </span>
+              )}
             </div>
           </div>
 
@@ -229,11 +381,27 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
             <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
               This celebration has been archived by the host and is no longer accepting RSVP updates.
             </div>
+          ) : payload.isPostCelebrationRsvpClosed ? (
+            <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626] space-y-2">
+              <div className="font-bold text-[#782F40]">
+                {tLabel(lang, 'post_celebration_rsvp_closed')}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenCelebration(payload.celebrationSlug, isWeddingCategory)
+                }
+                className="px-4 py-2 rounded-lg bg-[#782F40] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>{tLabel(lang, 'rsvp_visit_website_btn')}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#782F40] mb-2">
-                  1. Will You Join the Celebration?
+                  {tLabel(lang, 'rsvp_question_join')}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
@@ -247,8 +415,12 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                     <div>
-                      <div className="text-xs font-bold">Joyfully Attending</div>
-                      <div className="text-[11px] opacity-75">Count me in</div>
+                      <div className="text-xs font-bold">
+                        {tLabel(lang, 'rsvp_attending')}
+                      </div>
+                      <div className="text-[11px] opacity-75">
+                        {lang === 'hi' ? 'हम पधार रहे हैं' : 'Count me in'}
+                      </div>
                     </div>
                   </button>
 
@@ -263,8 +435,10 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
                   >
                     <HelpCircle className="w-4 h-4 text-amber-700 shrink-0" />
                     <div>
-                      <div className="text-xs font-bold">Tentative / Maybe</div>
-                      <div className="text-[11px] opacity-75">Will confirm soon</div>
+                      <div className="text-xs font-bold">{tLabel(lang, 'rsvp_maybe')}</div>
+                      <div className="text-[11px] opacity-75">
+                        {lang === 'hi' ? 'शीघ्र पुष्टि करेंगे' : 'Will confirm soon'}
+                      </div>
                     </div>
                   </button>
 
@@ -279,8 +453,12 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
                   >
                     <XCircle className="w-4 h-4 text-rose-700 shrink-0" />
                     <div>
-                      <div className="text-xs font-bold">Unable to Attend</div>
-                      <div className="text-[11px] opacity-75">Sending blessings</div>
+                      <div className="text-xs font-bold">
+                        {tLabel(lang, 'rsvp_not_attending')}
+                      </div>
+                      <div className="text-[11px] opacity-75">
+                        {lang === 'hi' ? 'हार्दिक शुभकामनाएं' : 'Sending blessings'}
+                      </div>
                     </div>
                   </button>
                 </div>
@@ -289,7 +467,7 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
               {selectedStatus === 'attending' && (
                 <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
                   <label className="block text-xs font-bold text-[#262626]">
-                    2. Number of Attendees Joining (Maximum {payload.maxAllowedAttendees})
+                    {tLabel(lang, 'rsvp_attendee_count_label')} (Max {payload.maxAllowedAttendees})
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="inline-flex items-center gap-2">
@@ -339,8 +517,8 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
                   {submitting
                     ? 'Saving RSVP...'
                     : payload.respondedAtIso
-                    ? 'Update RSVP Response'
-                    : 'Confirm RSVP Response'}
+                    ? tLabel(lang, 'rsvp_update_btn')
+                    : tLabel(lang, 'rsvp_confirm_btn')}
                 </button>
 
                 <button
@@ -350,7 +528,8 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
                   }
                   className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span>Visit Celebration Website &amp; Wishlist</span>
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>{tLabel(lang, 'rsvp_visit_website_btn')}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -360,8 +539,7 @@ export const PublicGuestRsvpView: React.FC<PublicGuestRsvpViewProps> = ({
       </div>
 
       <p className="text-[11px] text-center text-[#262626]/60">
-        Powered by ShagunShri · Shagun se sapno tak · Private RSVP links never display guest phone
-        numbers, emails, or other attendees.
+        {tLabel(lang, 'privacy_no_contact_exposed')}
       </p>
     </section>
   );

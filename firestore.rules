@@ -45,6 +45,14 @@ service cloud.firestore {
       return url is string && url.size() <= 500 && !url.matches('^data:image/.*');
     }
 
+    function isSafeWebsiteConfigSummary(summary) {
+      return summary is string &&
+        summary.size() <= 2000 &&
+        !summary.matches('.*data:image/.*') &&
+        !summary.matches('.*<script.*') &&
+        !summary.matches('.*javascript:.*');
+    }
+
     // -------------------------------------------------------------------------
     // Entity Validation Blueprints
     // -------------------------------------------------------------------------
@@ -75,7 +83,7 @@ service cloud.firestore {
           'id', 'ownerUserId', 'slug', 'coupleNames', 'partnerOne', 'partnerTwo',
           'celebrationCategory', 'honoreeRoleLabel',
           'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
-          'fullStory', 'heroImageUrl', 'coupleImageUrl', 'themeId',
+          'fullStory', 'heroImageUrl', 'coupleImageUrl', 'themeId', 'websiteConfigSummary',
           'publicationStatus', 'visibility', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() <= 128 &&
@@ -87,6 +95,7 @@ service cloud.firestore {
         data.createdAt is int &&
         (!('celebrationCategory' in data) || (data.celebrationCategory is string && data.celebrationCategory.size() <= 64)) &&
         (!('honoreeRoleLabel' in data) || (data.honoreeRoleLabel is string && data.honoreeRoleLabel.size() <= 80)) &&
+        (!('websiteConfigSummary' in data) || isSafeWebsiteConfigSummary(data.websiteConfigSummary)) &&
         (!('heroImageUrl' in data) || isCleanAssetOrHttpsUrl(data.heroImageUrl)) &&
         (!('coupleImageUrl' in data) || isCleanAssetOrHttpsUrl(data.coupleImageUrl));
     }
@@ -117,7 +126,8 @@ service cloud.firestore {
           'slug', 'weddingId', 'ownerUserId', 'coupleNames', 'partnerOne', 'partnerTwo',
           'celebrationCategory', 'honoreeRoleLabel',
           'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
-          'heroImageUrl', 'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+          'heroImageUrl', 'coupleImageUrl', 'themeId', 'websiteConfigSummary',
+          'publicationStatus', 'visibility', 'updatedAt'
         ]) &&
         isValidSlug(data.slug) &&
         data.weddingId is string && data.weddingId.size() <= 128 &&
@@ -127,6 +137,7 @@ service cloud.firestore {
         data.visibility in ['public', 'unlisted', 'private'] &&
         (!('celebrationCategory' in data) || (data.celebrationCategory is string && data.celebrationCategory.size() <= 64)) &&
         (!('honoreeRoleLabel' in data) || (data.honoreeRoleLabel is string && data.honoreeRoleLabel.size() <= 80)) &&
+        (!('websiteConfigSummary' in data) || isSafeWebsiteConfigSummary(data.websiteConfigSummary)) &&
         (!('heroImageUrl' in data) || isCleanAssetOrHttpsUrl(data.heroImageUrl)) &&
         (!('coupleImageUrl' in data) || isCleanAssetOrHttpsUrl(data.coupleImageUrl));
     }
@@ -209,10 +220,17 @@ service cloud.firestore {
 
     function isValidTheme(data) {
       return data.keys().hasAll(['id', 'name', 'tier', 'isEnabled']) &&
-        data.keys().hasOnly(['id', 'name', 'tier', 'isEnabled', 'primaryColor', 'accentColor', 'canvasBg', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'tier', 'tierCategory', 'minTierOrder', 'orderIndex',
+          'version', 'defaultAnimationId', 'defaultFontPairing', 'isEnabled',
+          'primaryColor', 'accentColor', 'canvasBg', 'updatedAt'
+        ]) &&
         data.id is string && data.id.size() <= 64 &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
         data.tier in ['Included Free', 'Future Premium Preview'] &&
+        (!('tierCategory' in data) || data.tierCategory in ['Standard', 'Premium', 'Shahi Exclusive']) &&
+        (!('minTierOrder' in data) || (data.minTierOrder is int && data.minTierOrder >= 0 && data.minTierOrder <= 6)) &&
+        (!('version' in data) || (data.version is int && data.version >= 1)) &&
         data.isEnabled is bool;
     }
 
@@ -656,7 +674,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'slug', 'coupleNames', 'partnerOne', 'partnerTwo', 'celebrationCategory', 'honoreeRoleLabel',
           'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt', 'fullStory',
-          'heroImageUrl', 'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+          'heroImageUrl', 'coupleImageUrl', 'themeId', 'websiteConfigSummary', 'publicationStatus', 'visibility', 'updatedAt'
         ]);
       allow delete: if isValidId(weddingId) && isAdmin();
     }
@@ -714,7 +732,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'coupleNames', 'partnerOne', 'partnerTwo', 'celebrationCategory', 'honoreeRoleLabel',
           'weddingDate', 'city', 'venue', 'welcomeNote', 'thankYouNote', 'storyExcerpt',
-          'heroImageUrl', 'coupleImageUrl', 'themeId', 'publicationStatus', 'visibility', 'updatedAt'
+          'heroImageUrl', 'coupleImageUrl', 'themeId', 'websiteConfigSummary', 'publicationStatus', 'visibility', 'updatedAt'
         ]);
       allow delete: if isValidSlug(slug) && isVerifiedUser() && (
         existing().ownerUserId == request.auth.uid || isAdmin()
@@ -830,7 +848,9 @@ service cloud.firestore {
       allow update: if isValidId(themeId) && isValidTheme(incoming()) && isAdmin() &&
         incoming().id == existing().id &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'tier', 'isEnabled', 'primaryColor', 'accentColor', 'canvasBg', 'updatedAt'
+          'name', 'tier', 'tierCategory', 'minTierOrder', 'orderIndex', 'version',
+          'defaultAnimationId', 'defaultFontPairing', 'isEnabled',
+          'primaryColor', 'accentColor', 'canvasBg', 'updatedAt'
         ]);
       allow delete: if isValidId(themeId) && isAdmin();
     }

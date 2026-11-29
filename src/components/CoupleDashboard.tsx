@@ -23,8 +23,6 @@ import {
   Lock,
   Sparkles,
   Download,
-  Smartphone,
-  Monitor,
   AlertTriangle,
   Search,
   RefreshCw,
@@ -36,20 +34,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  WEDDING_THEMES,
   WISHLIST_CATEGORIES,
   SHAGUNLY_IMAGES,
   WishlistGoal,
   VerificationStatusType,
   WebsiteVisibilityType,
-  CoverLayoutStyle,
-  FontPairingStyle,
   formatInr,
   resolveWeddingTheme,
 } from '../data/shagunlyData';
 import {
   CELEBRATION_CATEGORIES,
-  CelebrationCategorySlug,
   evaluateMembershipExpiry,
   formatPaiseToInr,
 } from '../data/membershipArchitecture';
@@ -58,7 +52,6 @@ import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
 import {
   getDynamicWeddingUrl,
-  normalizeCoupleSlug,
 } from '../utils/slugEngine';
 import {
   buildQrSvgMarkup,
@@ -68,6 +61,10 @@ import { OptimizedPicture } from './OptimizedPicture';
 import { WeddingCardStudio } from './WeddingCardStudio';
 import { SecureQrLockStudio } from './SecureQrLockStudio';
 import { GuestEventManagerPanel } from './GuestEventManagerPanel';
+import { WebsiteCustomisationStudio } from './WebsiteCustomisationStudio';
+import {
+  computeCelebrationEngagementAnalytics,
+} from '../utils/phase5EngagementEngine';
 
 export type DashboardSectionId =
   | 'overview'
@@ -96,12 +93,12 @@ const NAV_SECTIONS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'overview', label: 'Overview & Entitlements', icon: LayoutDashboard },
-  { id: 'website', label: 'Celebration Website', icon: Globe },
+  { id: 'website', label: 'Website Studio', icon: Globe },
   { id: 'card-studio', label: 'Invitation Card Studio', icon: Sparkles },
   { id: 'guests', label: 'Guest List & RSVP', icon: Users },
   { id: 'wishlist', label: 'Gift Wishlist', icon: Gift },
   { id: 'contributions', label: 'Digital Bahi-Khata', icon: IndianRupee },
-  { id: 'themes', label: 'Celebration Themes', icon: Palette },
+  { id: 'themes', label: 'Celebration Themes (23)', icon: Palette },
   { id: 'gallery', label: 'Photo Gallery', icon: ImageIcon },
   { id: 'guestbook', label: 'Guestbook', icon: MessageSquareHeart },
   { id: 'share', label: 'Share & QR Suite', icon: Share2 },
@@ -118,16 +115,10 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const {
     weddings,
     activeWedding,
-    activeDraft,
     activeMembership,
     activeAccountUsageSummary,
     setActiveWeddingById,
-    checkSlugAvailability,
-    saveDraftChanges,
-    discardDraftChanges,
-    publishWeddingChanges,
     setPublicationStatus,
-    updateThemeConfig,
     updatePrivacySettings,
     updateVerificationStatus,
     addWishlistGoal,
@@ -139,11 +130,15 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     deleteGalleryPhoto,
     moderateGuestbookEntry,
     deleteGuestbookEntry,
+    moderateCelebrationMemory,
+    deleteCelebrationMemory,
     reconcileBahiKhataContribution,
     bulkConfirmPendingContributions,
     resetAllDemoTenants,
     activeSecureQrState,
     triggerEmergencyFreezeGifting,
+    paymentGovernanceConfig,
+    recordOfflineCashOrPhysicalGift,
   } = useTenant();
 
   const { loginDemoCouple } = useAuth();
@@ -151,22 +146,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const [activeSection, setActiveSection] = useState<DashboardSectionId>('overview');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
-
-  // Wedding Website Editor local state (synced with activeDraft)
-  const [editorPartnerOne, setEditorPartnerOne] = useState(activeDraft.partnerOne);
-  const [editorPartnerTwo, setEditorPartnerTwo] = useState(activeDraft.partnerTwo);
-  const [editorDate, setEditorDate] = useState(activeDraft.weddingDate);
-  const [editorCity, setEditorCity] = useState(activeDraft.city);
-  const [editorVenue, setEditorVenue] = useState(activeDraft.venue);
-  const [editorSlug, setEditorSlug] = useState(activeDraft.slug);
-  const [editorWelcome, setEditorWelcome] = useState(activeDraft.welcomeNote);
-  const [editorThankYou, setEditorThankYou] = useState(activeDraft.thankYouNote || '');
-  const [editorStoryExcerpt, setEditorStoryExcerpt] = useState(activeDraft.storyExcerpt);
-  const [editorFullStory, setEditorFullStory] = useState(activeDraft.fullStory || '');
-  const [editorHeroImage, setEditorHeroImage] = useState(activeDraft.heroImage);
-  const [editorCoupleImage, setEditorCoupleImage] = useState(activeDraft.coupleImage);
-  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
-  const [slugChangeConfirmed, setSlugChangeConfirmed] = useState<boolean>(false);
 
   // Wishlist Manager state
   const [goalFormOpen, setGoalFormOpen] = useState<boolean>(false);
@@ -181,20 +160,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const [goalIsFulfilled, setGoalIsFulfilled] = useState<boolean>(false);
   const [confirmDeleteGoalId, setConfirmDeleteGoalId] = useState<string | null>(null);
 
-  // V2.0 Celebration Category & Direct UPI editor state
-  const [editorCategory, setEditorCategory] = useState<CelebrationCategorySlug>(
-    activeDraft.celebrationCategory || 'wedding'
-  );
-  const [editorUpiId, setEditorUpiId] = useState<string>(
-    activeDraft.recipientUpiId || `${activeDraft.slug}@okaxis`
-  );
-  const [editorAccountHolder, setEditorAccountHolder] = useState<string>(
-    activeDraft.recipientAccountHolder || activeDraft.coupleNames
-  );
-
-  // Theme preview state
-  const [previewingThemeId, setPreviewingThemeId] = useState<string>(activeWedding.themeId);
-
   // Photo Gallery form state
   const [newPhotoUrl, setNewPhotoUrl] = useState<string>(SHAGUNLY_IMAGES.themePalace);
   const [newPhotoCaption, setNewPhotoCaption] = useState<string>('');
@@ -208,31 +173,22 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const [contribPage, setContribPage] = useState<number>(1);
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
   const [hostBulkAckChecked, setHostBulkAckChecked] = useState<boolean>(false);
+  const [guestbookStatusFilter, setGuestbookStatusFilter] = useState<'all' | 'pending' | 'approved' | 'hidden'>('all');
+  // Phase 6: Offline Cash & Physical Gift Recorder in Smart Bahi-Khata
+  const [offlineGiftCategory, setOfflineGiftCategory] = useState<'cash_gift' | 'physical_gift'>('cash_gift');
+  const [offlineContributorName, setOfflineContributorName] = useState<string>('');
+  const [offlineContributorRelation, setOfflineContributorRelation] = useState<string>('Family & Relatives');
+  const [offlineAmountInr, setOfflineAmountInr] = useState<number>(2100);
+  const [offlinePhysicalDesc, setOfflinePhysicalDesc] = useState<string>('');
+  const [offlineBlessingNote, setOfflineBlessingNote] = useState<string>('');
   const ITEMS_PER_PAGE = 10;
 
-  // Sync editor fields when active tenant changes
+  // Reset pagination & bulk selection when active tenant changes
   useEffect(() => {
-    setEditorPartnerOne(activeDraft.partnerOne);
-    setEditorPartnerTwo(activeDraft.partnerTwo);
-    setEditorDate(activeDraft.weddingDate);
-    setEditorCity(activeDraft.city);
-    setEditorVenue(activeDraft.venue);
-    setEditorSlug(activeDraft.slug);
-    setEditorWelcome(activeDraft.welcomeNote);
-    setEditorThankYou(activeDraft.thankYouNote || '');
-    setEditorStoryExcerpt(activeDraft.storyExcerpt);
-    setEditorFullStory(activeDraft.fullStory || '');
-    setEditorHeroImage(activeDraft.heroImage);
-    setEditorCoupleImage(activeDraft.coupleImage);
-    setEditorCategory(activeDraft.celebrationCategory || 'wedding');
-    setEditorUpiId(activeDraft.recipientUpiId || `${activeDraft.slug}@okaxis`);
-    setEditorAccountHolder(activeDraft.recipientAccountHolder || activeDraft.coupleNames);
-    setPreviewingThemeId(activeWedding.themeId);
-    setSlugChangeConfirmed(false);
     setContribPage(1);
     setSelectedPendingIds([]);
     setHostBulkAckChecked(false);
-  }, [activeWedding.id, activeDraft.id]);
+  }, [activeWedding.id]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -257,7 +213,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
   const fullWeddingUrl = getDynamicWeddingUrl(activeWedding.slug);
   const activeTheme = resolveWeddingTheme(activeWedding.themeConfig?.themeId || activeWedding.themeId);
-  const previewTheme = resolveWeddingTheme(previewingThemeId);
 
   // Computed metrics for Overview
   const totalGoals = activeWedding.wishlist.length;
@@ -272,6 +227,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     totalTargetInr > 0 ? Math.min(100, Math.round((totalRaisedInr / totalTargetInr) * 100)) : 0;
   const totalWishes = (activeWedding.guestbook || []).length + activeWedding.recentBlessings.length;
   const visitsCount = activeWedding.visitsCount || 150;
+  const engagementAnalytics = computeCelebrationEngagementAnalytics(activeWedding);
 
   // V2.0 / Phase 3 Shared Host-Level Membership Entitlements & Expiry calculation
   const expiryInfo = evaluateMembershipExpiry(activeMembership);
@@ -292,87 +248,12 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     Math.floor((weddingTargetDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)) || 78
   );
 
-  // URL validation in Editor
-  const editorSlugCheck = checkSlugAvailability(
-    editorSlug,
-    activeWedding.id,
-    editorPartnerOne,
-    editorPartnerTwo,
-    editorDate
-  );
-  const isSlugModifiedFromPublished =
-    normalizeCoupleSlug(editorSlug) !== normalizeCoupleSlug(activeWedding.slug);
-
   const handleCopyUrl = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(fullWeddingUrl);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 3000);
     }
-  };
-
-  const handleSaveEditorDraft = () => {
-    if (!activeWedding.id) return;
-    const s1 = editorPartnerOne.trim().split(/\s+/)[0] || 'Partner';
-    const s2 = editorPartnerTwo.trim().split(/\s+/)[0] || 'Partner';
-    // Phase 1.5 Section 2: Normal website editing never modifies recipient UPI details
-    saveDraftChanges(activeWedding.id, {
-      partnerOne: editorPartnerOne,
-      partnerTwo: editorPartnerTwo,
-      coupleNames: `${s1} & ${s2}`,
-      weddingDate: editorDate,
-      city: editorCity,
-      venue: editorVenue,
-      slug: editorSlugCheck.normalizedSlug || activeWedding.slug,
-      welcomeNote: editorWelcome,
-      thankYouNote: editorThankYou,
-      storyExcerpt: editorStoryExcerpt,
-      fullStory: editorFullStory,
-      heroImage: editorHeroImage,
-      coupleImage: editorCoupleImage,
-      celebrationCategory: editorCategory,
-    });
-    showToast('Unpublished draft saved! Your live /w/' + activeWedding.slug + ' page remains unchanged until you publish.');
-  };
-
-  const handlePublishEditorChanges = () => {
-    if (!activeWedding.id) return;
-    if (
-      isSlugModifiedFromPublished &&
-      activeWedding.publicationStatus === 'published' &&
-      !slugChangeConfirmed
-    ) {
-      showToast('Please confirm the URL change warning checkbox before changing an already-published wedding URL.');
-      return;
-    }
-
-    const s1 = editorPartnerOne.trim().split(/\s+/)[0] || 'Partner';
-    const s2 = editorPartnerTwo.trim().split(/\s+/)[0] || 'Partner';
-    // Phase 1.5 Section 2: Normal website editing never modifies recipient UPI details
-    const result = publishWeddingChanges(activeWedding.id, {
-      partnerOne: editorPartnerOne,
-      partnerTwo: editorPartnerTwo,
-      coupleNames: `${s1} & ${s2}`,
-      weddingDate: editorDate,
-      city: editorCity,
-      venue: editorVenue,
-      slug: editorSlug,
-      welcomeNote: editorWelcome,
-      thankYouNote: editorThankYou,
-      storyExcerpt: editorStoryExcerpt,
-      fullStory: editorFullStory,
-      heroImage: editorHeroImage,
-      coupleImage: editorCoupleImage,
-      celebrationCategory: editorCategory,
-    });
-
-    if (!result.success) {
-      showToast(result.error || 'Unable to publish changes.');
-      return;
-    }
-
-    setSlugChangeConfirmed(false);
-    showToast(`Published changes live to /w/${result.wedding?.slug}!`);
   };
 
   const handleSaveWishlistGoal = (e: React.FormEvent) => {
@@ -1023,385 +904,179 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Phase 5: Privacy-Conscious Host Engagement Analytics Dashboard */}
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-semibold text-[#782F40]">
+                      Phase 5 · Privacy-Conscious Host Engagement Analytics
+                    </span>
+                    <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      Guest Engagement, RSVP &amp; Moderation Insights
+                    </h3>
+                    <p className="text-xs text-[#262626]/70 mt-0.5">
+                      Aggregate celebration metrics only — zero invasive tracking, device fingerprinting, or public PII collection.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200">
+                      ● Verified Host Record
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200">
+                      ● Simulated Demo Seed
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                      ● Estimated Aggregate
+                    </span>
+                  </div>
+                </div>
+
+                {/* Primary Engagement Cards with Provenance Badges */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-semibold text-[#262626]/70">Website Visits</span>
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                        {engagementAnalytics.websiteVisits.provenanceLabel}
+                      </span>
+                    </div>
+                    <div className="font-serif-luxury text-2xl font-bold text-[#262626] tabular-nums">
+                      {engagementAnalytics.websiteVisits.value.toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-[11px] text-[#262626]/65">
+                      {engagementAnalytics.websiteVisits.description}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-semibold text-[#262626]/70">Invitation Link Opens</span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-bold">
+                        {engagementAnalytics.invitationLinkOpens.provenanceLabel}
+                      </span>
+                    </div>
+                    <div className="font-serif-luxury text-2xl font-bold text-[#782F40] tabular-nums">
+                      {engagementAnalytics.invitationLinkOpens.value.toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-[11px] text-[#262626]/65">
+                      {engagementAnalytics.invitationLinkOpens.description}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-semibold text-[#262626]/70">Guestbook Wishes</span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                        {engagementAnalytics.guestbookApprovedCount.provenanceLabel}
+                      </span>
+                    </div>
+                    <div className="font-serif-luxury text-2xl font-bold text-[#262626] tabular-nums">
+                      {engagementAnalytics.guestbookApprovedCount.value} Approved
+                    </div>
+                    <div className="text-[11px] text-[#262626]/65 tabular-nums">
+                      {engagementAnalytics.guestbookPendingCount.value} pending ·{' '}
+                      {engagementAnalytics.guestbookHiddenCount.value} hidden
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-semibold text-[#262626]/70">Memories Book</span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                        {engagementAnalytics.memoriesApprovedCount.provenanceLabel}
+                      </span>
+                    </div>
+                    <div className="font-serif-luxury text-2xl font-bold text-[#262626] tabular-nums">
+                      {engagementAnalytics.memoriesApprovedCount.value} Public /{' '}
+                      {engagementAnalytics.memoriesTotalCount.value} Total
+                    </div>
+                    <div className="text-[11px] text-[#262626]/65 tabular-nums">
+                      {engagementAnalytics.memoriesPendingGuestCount.value} awaiting host approval
+                    </div>
+                  </div>
+                </div>
+
+                {/* RSVP & Ceremony-Wise Attendance Breakdown */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#782F40]">
+                        RSVP Response Summary ({(activeWedding.managedGuests || []).length} Guest Cards)
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                        {engagementAnalytics.rsvpAcceptedCards.provenanceLabel}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center tabular-nums">
+                      <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                        <div className="text-[10px] text-emerald-800">Accepted</div>
+                        <div className="text-base font-bold text-emerald-900">
+                          {engagementAnalytics.rsvpAcceptedCards.value}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-lg bg-amber-50 border border-amber-200">
+                        <div className="text-[10px] text-amber-800">Maybe</div>
+                        <div className="text-base font-bold text-amber-900">
+                          {engagementAnalytics.rsvpMaybeCards.value}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-lg bg-rose-50 border border-rose-200">
+                        <div className="text-[10px] text-rose-800">Declined</div>
+                        <div className="text-base font-bold text-rose-900">
+                          {engagementAnalytics.rsvpDeclinedCards.value}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-100 border border-slate-200">
+                        <div className="text-[10px] text-slate-700">Pending</div>
+                        <div className="text-base font-bold text-slate-900">
+                          {engagementAnalytics.rsvpPendingCards.value}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-[#262626]/70 tabular-nums">
+                      Confirmed Attendee Headcount:{' '}
+                      <strong>{engagementAnalytics.rsvpConfirmedAttendees.value}</strong> confirmed attendees
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#782F40]">
+                        Ceremony-Wise Attendance Confirmations
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                        {engagementAnalytics.rsvpAcceptedCards.provenanceLabel}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {engagementAnalytics.ceremonyAttendance.map((cer) => (
+                        <div
+                          key={cer.ceremonyTitle}
+                          className="flex items-center justify-between border-b border-[#E4D5C3]/60 pb-1 tabular-nums"
+                        >
+                          <span className="font-semibold text-[#262626]">{cer.ceremonyTitle}</span>
+                          <span className="text-[#262626]/80">
+                            <strong>{cer.attendingAttendees}</strong> confirmed / {cer.invitedAttendees} invited
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* 2. MY WEDDING WEBSITE (EDITOR WITH DRAFT VS PUBLISHED & DESKTOP/MOBILE PREVIEW) */}
+          {/* 2. PHASE 4 WEBSITE CUSTOMISATION STUDIO */}
           {activeSection === 'website' && (
-            <div className="space-y-6">
-              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4D5C3] pb-4">
-                  <div>
-                    <span className="text-xs font-semibold text-[#782F40]">
-                      Wedding Website Editor · Draft &amp; Publish Workflow
-                    </span>
-                    <h2 className="font-serif-luxury text-3xl font-bold text-[#262626]">
-                      Customise {activeWedding.coupleNames}’s Website
-                    </h2>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleSaveEditorDraft}
-                      className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold cursor-pointer"
-                    >
-                      Save Draft
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
-                      className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold cursor-pointer"
-                    >
-                      Preview Live
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handlePublishEditorChanges}
-                      className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      {activeWedding.publicationStatus === 'published'
-                        ? 'Update Published Website'
-                        : 'Publish Website'}
-                    </button>
-                    {activeWedding.publicationStatus === 'published' && activeWedding.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPublicationStatus(activeWedding.id!, 'unpublished');
-                          showToast('Website unpublished. Guests visiting /w/' + activeWedding.slug + ' will see an unpublished notice.');
-                        }}
-                        className="px-3.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 text-xs font-semibold cursor-pointer"
-                      >
-                        Unpublish Website
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {activeWedding.hasUnpublishedDraft && (
-                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      <strong>Unpublished Draft Active:</strong> You have saved draft edits ({activeWedding.lastSavedDraftAt}) that are not yet live on <code>/w/{activeWedding.slug}</code>.
-                    </span>
-                    {activeWedding.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          discardDraftChanges(activeWedding.id!);
-                          showToast('Discarded unpublished draft changes.');
-                        }}
-                        className="underline font-semibold cursor-pointer"
-                      >
-                        Discard Draft
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {activeCelebrationProfile.honoreeOneLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={editorPartnerOne}
-                      onChange={(e) => setEditorPartnerOne(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {activeCelebrationProfile.honoreeTwoLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={editorPartnerTwo}
-                      onChange={(e) => setEditorPartnerTwo(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Celebration Category (13 Categories)</label>
-                    <select
-                      value={editorCategory}
-                      onChange={(e) => setEditorCategory(e.target.value as CelebrationCategorySlug)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#782F40]"
-                    >
-                      {CELEBRATION_CATEGORIES.map((cat) => (
-                        <option key={cat.slug} value={cat.slug}>
-                          {cat.title} ({cat.hindiSubtitle})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#FAF7F2] border-2 border-[#B89A5E]/60 flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
-                        <Lock className="w-3.5 h-3.5" />
-                        <span>
-                          ShagunShri Secure QR Lock (v{activeSecureQrState?.activeConfig?.version || 1}) · Protected Recipient Destination
-                        </span>
-                      </div>
-                      <div className="text-xs text-[#262626]/80">
-                        {activeSecureQrState?.giftingFrozen || !activeSecureQrState?.activeConfig ? (
-                          <span>
-                            Public UPI QR display is currently <strong>paused / locked</strong>. Open Secure QR Lock to inspect or verify status.
-                          </span>
-                        ) : (
-                          <>
-                            Locked Recipient:{' '}
-                            <strong>{activeSecureQrState.activeConfig.recipientName}</strong> (
-                            <code className="font-mono font-bold text-[#782F40]">
-                              {activeSecureQrState.activeConfig.upiId}
-                            </code>
-                            ) · Normal website editing can never modify recipient UPI details.
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection('verification')}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer shrink-0 inline-flex items-center gap-1.5"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                      <span>Open Secure QR Lock</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {activeCelebrationProfile.dateLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={editorDate}
-                      onChange={(e) => setEditorDate(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Celebration City</label>
-                    <input
-                      type="text"
-                      value={editorCity}
-                      onChange={(e) => setEditorCity(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {activeCelebrationProfile.venueLabel} (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={editorVenue}
-                      onChange={(e) => setEditorVenue(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Personalised URL Slug Manager with Shared Link Warning */}
-                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-[#262626]">
-                      Personalised Website URL Slug (Preserved When Wedding Details Are Edited)
-                    </label>
-                    <span
-                      className={`text-xs font-semibold ${
-                        editorSlugCheck.isAvailable ? 'text-emerald-800' : 'text-red-700'
-                      }`}
-                    >
-                      {editorSlugCheck.statusMessage}
-                    </span>
-                  </div>
-                  <div className="flex items-center rounded-lg border border-[#E4D5C3] bg-white overflow-hidden">
-                    <span className="px-3 py-2 bg-[#E4D5C3]/30 text-xs font-mono text-[#262626]/70 border-r border-[#E4D5C3]">
-                      /w/
-                    </span>
-                    <input
-                      type="text"
-                      value={editorSlug}
-                      onChange={(e) => setEditorSlug(normalizeCoupleSlug(e.target.value))}
-                      className="flex-1 px-3 py-2 text-xs font-mono font-bold text-[#782F40] focus:outline-none"
-                    />
-                  </div>
-
-                  {editorSlugCheck.suggestions.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-[#262626]/70">Available alternatives:</span>
-                      {editorSlugCheck.suggestions.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => setEditorSlug(s)}
-                          className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3] font-mono text-[#782F40] font-semibold cursor-pointer"
-                        >
-                          /w/{s}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {isSlugModifiedFromPublished && activeWedding.publicationStatus === 'published' && (
-                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-xs space-y-2">
-                      <div className="flex items-center gap-2 font-semibold">
-                        <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-                        <span>
-                          Warning: You are changing an already published URL (/w/{activeWedding.slug} → /w/{editorSlugCheck.normalizedSlug}).
-                        </span>
-                      </div>
-                      <p className="text-[11px]">
-                        Any printed QR codes or WhatsApp links already shared with your old link will stop pointing to this address.
-                      </p>
-                      <label className="flex items-center gap-2 font-semibold cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={slugChangeConfirmed}
-                          onChange={(e) => setSlugChangeConfirmed(e.target.checked)}
-                        />
-                        <span>I understand and want to update our shared wedding URL</span>
-                      </label>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Cover Photograph URL</label>
-                    <input
-                      type="text"
-                      value={editorHeroImage}
-                      onChange={(e) => setEditorHeroImage(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Couple Portrait Photograph URL</label>
-                    <input
-                      type="text"
-                      value={editorCoupleImage}
-                      onChange={(e) => setEditorCoupleImage(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Story Headline Excerpt</label>
-                  <textarea
-                    rows={2}
-                    value={editorStoryExcerpt}
-                    onChange={(e) => setEditorStoryExcerpt(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Full Wedding Story</label>
-                  <textarea
-                    rows={3}
-                    value={editorFullStory}
-                    onChange={(e) => setEditorFullStory(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Welcome Message</label>
-                    <textarea
-                      rows={3}
-                      value={editorWelcome}
-                      onChange={(e) => setEditorWelcome(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Thank-You Message</label>
-                    <textarea
-                      rows={3}
-                      value={editorThankYou}
-                      onChange={(e) => setEditorThankYou(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Desktop and Mobile Live Preview Frame */}
-              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-semibold text-[#782F40]">Live Responsive Preview</span>
-                    <h3 className="font-serif-luxury text-2xl font-bold">
-                      Desktop &amp; Mobile Draft Preview
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-1.5 bg-[#FAF7F2] p-1 rounded-xl border border-[#E4D5C3]">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewViewport('desktop')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                        previewViewport === 'desktop'
-                          ? 'bg-[#782F40] text-white'
-                          : 'text-[#262626]/70'
-                      }`}
-                    >
-                      <Monitor className="w-3.5 h-3.5" />
-                      <span>Desktop</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewViewport('mobile')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                        previewViewport === 'mobile'
-                          ? 'bg-[#782F40] text-white'
-                          : 'text-[#262626]/70'
-                      }`}
-                    >
-                      <Smartphone className="w-3.5 h-3.5" />
-                      <span>Mobile</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  className={`mx-auto rounded-2xl border-2 overflow-hidden transition-all ${
-                    previewViewport === 'mobile' ? 'max-w-sm' : 'w-full'
-                  }`}
-                  style={{
-                    backgroundColor: activeTheme.canvasBg,
-                    borderColor: activeTheme.borderColor,
-                  }}
-                >
-                  <div className="px-4 py-2 bg-[#262626] text-white text-[11px] flex items-center justify-between">
-                    <span className="font-mono text-[#E4D5C3]">/w/{editorSlugCheck.normalizedSlug}</span>
-                    <span>{activeTheme.name} ({previewViewport})</span>
-                  </div>
-                  <div className="p-6 space-y-4">
-                    <div className="text-xs font-semibold" style={{ color: activeTheme.primaryColor }}>
-                      {editorDate} · {editorCity}
-                    </div>
-                    <h4 className="font-serif-luxury text-3xl font-bold text-[#262626]">
-                      {editorPartnerOne.split(/\s+/)[0]} &amp; {editorPartnerTwo.split(/\s+/)[0]}
-                    </h4>
-                    <p className="text-xs italic" style={{ color: activeTheme.primaryColor }}>
-                      “{editorStoryExcerpt}”
-                    </p>
-                    <p className="text-xs text-[#262626]/75 leading-relaxed">{editorWelcome}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <WebsiteCustomisationStudio
+              initialTool="general"
+              onOpenPublicWeddingPage={onOpenPublicWeddingPage}
+              onNavigateDashboardSection={setActiveSection}
+              onNavigatePricing={onNavigatePricing}
+              onNotify={showToast}
+            />
           )}
 
           {/* 3. DREAM WISHLIST MANAGEMENT */}
@@ -1769,297 +1444,15 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
             </div>
           )}
 
-          {/* 4. WEDDING THEMES (8 VIBRANT INDIAN CELEBRATION THEMES + CUSTOMISATION) */}
+          {/* 4. CELEBRATION THEMES (23 CURATED THEMES STUDIO VIEW) */}
           {activeSection === 'themes' && (
-            <div className="space-y-6">
-              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
-                <div>
-                  <span className="text-xs font-semibold text-[#782F40]">
-                    8 Vibrant Jewel-Toned Indian Celebration Themes
-                  </span>
-                  <h2 className="font-serif-luxury text-3xl font-bold text-[#262626]">
-                    Preview &amp; Customise Your Celebration Website Theme
-                  </h2>
-                  <p className="text-xs text-[#262626]/70 mt-1">
-                    Click any theme below to preview its colourful festive palette, ornamental motifs, and cover architecture before applying it to <code>/w/{activeWedding.slug}</code>.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {WEDDING_THEMES.map((theme) => {
-                    const isApplied = activeTheme.id === theme.id;
-                    const isPreviewing = previewTheme.id === theme.id;
-
-                    return (
-                      <div
-                        key={theme.id}
-                        className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between transition-all ${
-                          isPreviewing
-                            ? 'ring-2 ring-[#782F40]/30 shadow-sm'
-                            : 'hover:shadow-xs'
-                        }`}
-                        style={{
-                          backgroundColor: theme.canvasBg,
-                          borderColor: isPreviewing ? theme.primaryColor : theme.borderColor,
-                          color: theme.textColor,
-                        }}
-                      >
-                        <div>
-                          <div
-                            className="h-2 w-full"
-                            style={{
-                              background: `linear-gradient(90deg, ${theme.primaryColor} 0%, ${theme.accentColor} 50%, ${theme.secondaryAccentColor || theme.accentColor} 100%)`,
-                            }}
-                          />
-                          <div className="p-4 space-y-2">
-                            <div className="flex items-center justify-between text-[11px] font-bold">
-                              <span style={{ color: theme.primaryColor }}>
-                                {theme.festiveMoodTag || theme.tier}
-                              </span>
-                              {isApplied && (
-                                <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px]">
-                                  Applied ✓
-                                </span>
-                              )}
-                            </div>
-                            <h3 className="font-serif-luxury text-2xl font-bold leading-snug">
-                              {theme.name}
-                            </h3>
-                            <p className="text-xs font-semibold opacity-90">{theme.tagline}</p>
-                            <p className="text-xs opacity-75 leading-relaxed">{theme.description}</p>
-                          </div>
-                        </div>
-
-                        <div
-                          className="p-4 pt-3 border-t space-y-3"
-                          style={{
-                            borderColor: theme.borderColor,
-                            background: theme.heroBannerGradient || theme.surfaceBg,
-                          }}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="w-4 h-4 rounded-full border border-black/25"
-                              style={{ backgroundColor: theme.primaryColor }}
-                              title={`Primary: ${theme.primaryColor}`}
-                            />
-                            <span
-                              className="w-4 h-4 rounded-full border border-black/25"
-                              style={{ backgroundColor: theme.accentColor }}
-                              title={`Accent: ${theme.accentColor}`}
-                            />
-                            {theme.secondaryAccentColor && (
-                              <span
-                                className="w-4 h-4 rounded-full border border-black/25"
-                                style={{ backgroundColor: theme.secondaryAccentColor }}
-                                title={`Highlight: ${theme.secondaryAccentColor}`}
-                              />
-                            )}
-                            <span
-                              className="w-4 h-4 rounded-full border border-black/25"
-                              style={{ backgroundColor: theme.canvasBg }}
-                              title={`Canvas: ${theme.canvasBg}`}
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewingThemeId(theme.id)}
-                              className="px-3 py-1.5 rounded-lg bg-white text-[#262626] border border-black/15 text-xs font-semibold cursor-pointer"
-                            >
-                              Preview
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!activeWedding.id) return;
-                                updateThemeConfig(
-                                  activeWedding.id,
-                                  {
-                                    themeId: theme.id,
-                                    primaryColor: theme.primaryColor,
-                                    accentColor: theme.accentColor,
-                                    canvasBg: theme.canvasBg,
-                                    coverLayout: theme.defaultCoverLayout,
-                                    fontPairing: theme.defaultFontPairing,
-                                  },
-                                  theme.id
-                                );
-                                setPreviewingThemeId(theme.id);
-                                showToast(`Applied "${theme.name}" theme to /w/${activeWedding.slug}!`);
-                              }}
-                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer shadow-2xs"
-                              style={{
-                                backgroundColor: theme.primaryColor,
-                                color: theme.isDarkTheme ? '#0F1A36' : '#FFFFFF',
-                              }}
-                            >
-                              {isApplied ? 'Active Theme ✓' : 'Apply Theme'}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Live Theme Preview Box */}
-                <div
-                  className="rounded-2xl border-2 overflow-hidden shadow-xs"
-                  style={{
-                    background: previewTheme.heroBannerGradient || previewTheme.canvasBg,
-                    borderColor: previewTheme.accentColor,
-                    color: previewTheme.textColor,
-                  }}
-                >
-                  <div
-                    className="h-2 w-full"
-                    style={{
-                      background: `linear-gradient(90deg, ${previewTheme.primaryColor} 0%, ${previewTheme.accentColor} 50%, ${previewTheme.secondaryAccentColor || previewTheme.accentColor} 100%)`,
-                    }}
-                  />
-                  <div className="p-6 space-y-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold" style={{ color: previewTheme.primaryColor }}>
-                        Previewing: {previewTheme.name} · {previewTheme.festiveMoodTag || previewTheme.defaultCoverLayout}
-                      </span>
-                      <span className="opacity-75">{previewTheme.typographyNote}</span>
-                    </div>
-                    <h4 className="font-serif-luxury text-3xl font-bold" style={{ color: previewTheme.textColor }}>
-                      {activeWedding.coupleNames} — {activeWedding.weddingDate}
-                    </h4>
-                    <p className="text-xs opacity-85">{activeWedding.welcomeNote}</p>
-                  </div>
-                </div>
-
-                {/* Granular Theme Customisation Controls */}
-                <div className="pt-4 border-t border-[#E4D5C3] space-y-4">
-                  <h3 className="font-serif-luxury text-2xl font-bold">
-                    Customise Colours, Fonts, Cover Layout &amp; Section Visibility
-                  </h3>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Cover Layout Style</label>
-                      <select
-                        value={activeWedding.themeConfig?.coverLayout || activeTheme.defaultCoverLayout}
-                        onChange={(e) =>
-                          activeWedding.id &&
-                          updateThemeConfig(activeWedding.id, {
-                            coverLayout: e.target.value as CoverLayoutStyle,
-                          })
-                        }
-                        className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                      >
-                        <option value="arch-frame">Royal Arch Frame</option>
-                        <option value="editorial-split">Modern Editorial Split</option>
-                        <option value="cinematic-monogram">Centered Monogram Crest</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Typography Pairing</label>
-                      <select
-                        value={activeWedding.themeConfig?.fontPairing || activeTheme.defaultFontPairing}
-                        onChange={(e) =>
-                          activeWedding.id &&
-                          updateThemeConfig(activeWedding.id, {
-                            fontPairing: e.target.value as FontPairingStyle,
-                          })
-                        }
-                        className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
-                      >
-                        <option value="cormorant-jakarta">Cormorant Garamond + Plus Jakarta Sans</option>
-                        <option value="editorial-clean">Editorial High-Contrast Serif</option>
-                        <option value="classic-serif">Romantic Italic Serif</option>
-                        <option value="botanical-modern">Botanical Modern Display</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Primary Accent Colour</label>
-                      <div className="flex items-center gap-2">
-                        {['#782F40', '#262626', '#8E3B4E', '#365341', '#6B4F2A'].map((hex) => (
-                          <button
-                            key={hex}
-                            type="button"
-                            onClick={() =>
-                              activeWedding.id &&
-                              updateThemeConfig(activeWedding.id, { primaryColor: hex })
-                            }
-                            className="w-7 h-7 rounded-full border-2 border-white shadow cursor-pointer"
-                            style={{ backgroundColor: hex }}
-                            title={hex}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Section Visibility Toggles */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-                    {[
-                      { key: 'story', label: 'Our Story Section' },
-                      { key: 'milestones', label: 'Relationship Milestones' },
-                      { key: 'wishlist', label: 'Dream Wishlist' },
-                      { key: 'events', label: 'Ceremony Schedule' },
-                      { key: 'gallery', label: 'Photo Gallery' },
-                      { key: 'guestbook', label: 'Digital Guestbook' },
-                      { key: 'thankYou', label: 'Thank-You Section' },
-                    ].map((sec) => {
-                      const currentVis = activeWedding.themeConfig?.sectionVisibility || {
-                        story: true,
-                        milestones: true,
-                        wishlist: true,
-                        events: true,
-                        gallery: true,
-                        guestbook: true,
-                        thankYou: true,
-                      };
-                      const isChecked =
-                        currentVis[sec.key as keyof typeof currentVis] ?? true;
-
-                      return (
-                        <label
-                          key={sec.key}
-                          className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between text-xs font-medium cursor-pointer"
-                        >
-                          <span>{sec.label}</span>
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) =>
-                              activeWedding.id &&
-                              updateThemeConfig(activeWedding.id, {
-                                sectionVisibility: {
-                                  ...currentVis,
-                                  [sec.key]: e.target.checked,
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                      );
-                    })}
-
-                    <label className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between text-xs font-medium cursor-pointer">
-                      <span>Smooth Animations</span>
-                      <input
-                        type="checkbox"
-                        checked={activeWedding.themeConfig?.animationsEnabled ?? true}
-                        onChange={(e) =>
-                          activeWedding.id &&
-                          updateThemeConfig(activeWedding.id, {
-                            animationsEnabled: e.target.checked,
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <WebsiteCustomisationStudio
+              initialTool="themes"
+              onOpenPublicWeddingPage={onOpenPublicWeddingPage}
+              onNavigateDashboardSection={setActiveSection}
+              onNavigatePricing={onNavigatePricing}
+              onNotify={showToast}
+            />
           )}
 
           {/* 5. PHOTO GALLERY */}
@@ -2192,6 +1585,12 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40]">
+                    Mode:{' '}
+                    {paymentGovernanceConfig.activeGiftingMode === 'third_party_verified_mode'
+                      ? 'Third-Party Verified (Simulated Sandbox)'
+                      : 'Direct UPI (Host Manual Verification)'}
+                  </span>
                   <button
                     type="button"
                     onClick={handleExportContributionsCsv}
@@ -2201,6 +1600,131 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     <span>Export Bahi-Khata (.CSV)</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Phase 6 Section 9: Common Smart Bahi-Khata Offline Cash & Physical Gift Entry Form */}
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#782F40]">
+                      Phase 6 · Common Smart Bahi-Khata Ledger
+                    </span>
+                    <h3 className="text-sm font-bold text-[#262626]">
+                      Record Traditional Cash Envelope or Physical Gift
+                    </h3>
+                  </div>
+                  <span className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
+                    0% Commission · No Bank Credentials or UPI PINs Stored
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!activeWedding.id) return;
+                    const res = recordOfflineCashOrPhysicalGift({
+                      weddingId: activeWedding.id,
+                      giftCategory: offlineGiftCategory,
+                      contributorDisplayName: offlineContributorName,
+                      contributorRelation: offlineContributorRelation,
+                      amountInr: offlineAmountInr,
+                      physicalGiftDescription: offlinePhysicalDesc,
+                      blessingMessage: offlineBlessingNote,
+                    });
+                    if (!res.success || !res.record) {
+                      showToast(res.error || 'Could not record offline gift in Bahi-Khata.');
+                      return;
+                    }
+                    setOfflineContributorName('');
+                    setOfflinePhysicalDesc('');
+                    setOfflineBlessingNote('');
+                    showToast(
+                      `Recorded ${
+                        offlineGiftCategory === 'cash_gift' ? 'Cash Shagun' : 'Physical Gift'
+                      } (${res.record.transactionRef}) in Smart Bahi-Khata!`
+                    );
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 items-end"
+                >
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">Gift Type</label>
+                    <select
+                      value={offlineGiftCategory}
+                      onChange={(e) =>
+                        setOfflineGiftCategory(e.target.value as 'cash_gift' | 'physical_gift')
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    >
+                      <option value="cash_gift">Cash Envelope Shagun</option>
+                      <option value="physical_gift">Physical Gift Item</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">Contributor Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={offlineContributorName}
+                      onChange={(e) => setOfflineContributorName(e.target.value)}
+                      placeholder="e.g. Mama Ji & Family"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">Relation</label>
+                    <input
+                      type="text"
+                      value={offlineContributorRelation}
+                      onChange={(e) => setOfflineContributorRelation(e.target.value)}
+                      placeholder="Maternal Uncle"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">
+                      Amount / Est. Value (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={offlineAmountInr}
+                      onChange={(e) => setOfflineAmountInr(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">
+                      {offlineGiftCategory === 'physical_gift' ? 'Gift Item Name' : 'Blessing Note'}
+                    </label>
+                    <input
+                      type="text"
+                      value={
+                        offlineGiftCategory === 'physical_gift'
+                          ? offlinePhysicalDesc
+                          : offlineBlessingNote
+                      }
+                      onChange={(e) =>
+                        offlineGiftCategory === 'physical_gift'
+                          ? setOfflinePhysicalDesc(e.target.value)
+                          : setOfflineBlessingNote(e.target.value)
+                      }
+                      placeholder={
+                        offlineGiftCategory === 'physical_gift'
+                          ? 'e.g. Silver Pooja Thali Set'
+                          : 'Optional note...'
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                  </div>
+                  <div>
+                    <button
+                      type="submit"
+                      className="w-full py-1.5 px-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      + Add to Bahi-Khata
+                    </button>
+                  </div>
+                </form>
               </div>
 
               {/* Host Review & Explicit Acknowledgment Panel for Bulk Confirmation */}
@@ -2456,9 +1980,19 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                                 </span>
                                 <span className="px-2 py-0.5 rounded bg-[#E4D5C3]/50 text-[#262626] text-[10px] font-semibold">
                                   {c.serviceFeeInr === 0
-                                    ? 'Direct UPI · 0% Commission'
+                                    ? '0% Platform Commission'
                                     : `Legacy V1 Archive (${c.appliedCommissionPercent || 3}% Fee)`}
                                 </span>
+                                {c.giftCategory && (
+                                  <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-900 text-[10px] font-semibold uppercase">
+                                    {c.giftCategory.replace(/_/g, ' ')}
+                                  </span>
+                                )}
+                                {c.verificationSource && (
+                                  <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-900 text-[10px] font-semibold">
+                                    Source: {c.verificationSource.replace(/_/g, ' ')}
+                                  </span>
+                                )}
                                 {c.upiTransactionRef && (
                                   <span className="font-mono text-[10px] text-[#262626]/70">
                                     UTR: {c.upiTransactionRef}
@@ -2582,115 +2116,287 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
             </div>
           )}
 
-          {/* 7. DIGITAL GUESTBOOK */}
+          {/* 7. DIGITAL GUESTBOOK & CELEBRATION MEMORIES MODERATION */}
           {activeSection === 'guestbook' && (
-            <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-semibold text-[#782F40]">Digital Guestbook Moderation</span>
-                  <h2 className="font-serif-luxury text-3xl font-bold text-[#262626]">
-                    Manage Guest Wishes &amp; Blessings
-                  </h2>
+            <div className="space-y-6">
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-semibold text-[#782F40]">
+                      Phase 5 · Digital Guestbook Moderation &amp; Anti-Spam Filter
+                    </span>
+                    <h2 className="font-serif-luxury text-3xl font-bold text-[#262626]">
+                      Manage Guest Wishes &amp; Blessings
+                    </h2>
+                    <p className="text-xs text-[#262626]/70 mt-0.5">
+                      Supports all 13 celebration categories. External URLs, script tags, and contact harvesting are blocked automatically.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
+                    <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeWedding.privacy?.guestbookModerationEnabled)}
+                        onChange={(e) =>
+                          activeWedding.id &&
+                          updatePrivacySettings(activeWedding.id, {
+                            guestbookModerationEnabled: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Require Host Approval Before Publishing</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 font-semibold cursor-pointer text-red-800">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeWedding.privacy?.disableGuestbook)}
+                        onChange={(e) =>
+                          activeWedding.id &&
+                          updatePrivacySettings(activeWedding.id, {
+                            disableGuestbook: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Disable Public Guestbook</span>
+                    </label>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 text-xs">
-                  <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(activeWedding.privacy?.guestbookModerationEnabled)}
-                      onChange={(e) =>
-                        activeWedding.id &&
-                        updatePrivacySettings(activeWedding.id, {
-                          guestbookModerationEnabled: e.target.checked,
-                        })
-                      }
-                    />
-                    <span>Enable Moderation Before Publishing</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 font-semibold cursor-pointer text-red-800">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(activeWedding.privacy?.disableGuestbook)}
-                      onChange={(e) =>
-                        activeWedding.id &&
-                        updatePrivacySettings(activeWedding.id, {
-                          disableGuestbook: e.target.checked,
-                        })
-                      }
-                    />
-                    <span>Disable Public Guestbook</span>
-                  </label>
+                {/* Status Filter Pills */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { id: 'all', label: `All (${(activeWedding.guestbook || []).length})` },
+                      {
+                        id: 'pending',
+                        label: `Pending (${
+                          (activeWedding.guestbook || []).filter((g) => g.status === 'pending').length
+                        })`,
+                      },
+                      {
+                        id: 'approved',
+                        label: `Approved (${
+                          (activeWedding.guestbook || []).filter((g) => g.status === 'approved').length
+                        })`,
+                      },
+                      {
+                        id: 'hidden',
+                        label: `Hidden (${
+                          (activeWedding.guestbook || []).filter((g) => g.status === 'hidden').length
+                        })`,
+                      },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setGuestbookStatusFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        guestbookStatusFilter === f.id
+                          ? 'bg-[#782F40] text-white'
+                          : 'bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-3">
+                  {(activeWedding.guestbook || []).filter((entry) =>
+                    guestbookStatusFilter === 'all' ? true : entry.status === guestbookStatusFilter
+                  ).length === 0 ? (
+                    <div className="p-8 text-center rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/65">
+                      No guestbook messages match this filter. Guests can click “Leave a Wish” on your public celebration page.
+                    </div>
+                  ) : (
+                    (activeWedding.guestbook || [])
+                      .filter((entry) =>
+                        guestbookStatusFilter === 'all' ? true : entry.status === guestbookStatusFilter
+                      )
+                      .map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-[#262626]">{entry.guestName}</span>
+                              <span className="text-xs text-[#262626]/60">({entry.relation})</span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                                  entry.status === 'approved'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : entry.status === 'pending'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-gray-200 text-gray-700'
+                                }`}
+                              >
+                                {entry.status}
+                              </span>
+                              <span className="text-[11px] text-[#262626]/55">
+                                {entry.displayDate || entry.createdAtIso}
+                              </span>
+                            </div>
+                            <p className="text-xs italic text-[#262626]/85">“{entry.message}”</p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {entry.status !== 'approved' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeWedding.id) {
+                                    moderateGuestbookEntry(activeWedding.id, entry.id, 'approved');
+                                    showToast(`Approved guestbook wish from ${entry.guestName}.`);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                            )}
+                            {entry.status !== 'hidden' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeWedding.id) {
+                                    moderateGuestbookEntry(activeWedding.id, entry.id, 'hidden');
+                                    showToast(`Hid guestbook wish from ${entry.guestName}.`);
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold cursor-pointer"
+                              >
+                                Hide
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (activeWedding.id) {
+                                  deleteGuestbookEntry(activeWedding.id, entry.id);
+                                  showToast('Deleted guestbook entry.');
+                                }
+                              }}
+                              className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
+                              title="Delete Wish"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                  )}
                 </div>
               </div>
 
-              <div className="space-y-3">
-                {(activeWedding.guestbook || []).length === 0 ? (
-                  <div className="p-8 text-center rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/65">
-                    No guestbook messages yet. Guests can click “Leave a Wish” on your public wedding page.
+              {/* Phase 5: Celebration Memories Book Moderation Queue */}
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-semibold text-[#782F40]">
+                      Phase 5 · Celebration Memories Book Moderation
+                    </span>
+                    <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      Guest &amp; Host Memories Contributions ({(activeWedding.memories || []).length})
+                    </h3>
+                    <p className="text-xs text-[#262626]/70">
+                      All guest photo contributions require host approval before appearing publicly on your celebration website.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('website')}
+                    className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#782F40] cursor-pointer"
+                  >
+                    Open Website Studio Memories Manager →
+                  </button>
+                </div>
+
+                {(activeWedding.memories || []).length === 0 ? (
+                  <div className="p-6 text-center rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/65">
+                    No memories added yet. Invited guests can contribute photos on your celebration website when enabled.
                   </div>
                 ) : (
-                  (activeWedding.guestbook || []).map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-[#262626]">{entry.guestName}</span>
-                          <span className="text-xs text-[#262626]/60">({entry.relation})</span>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                              entry.status === 'approved'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : entry.status === 'pending'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-gray-200 text-gray-700'
-                            }`}
-                          >
-                            {entry.status}
-                          </span>
-                        </div>
-                        <p className="text-xs italic text-[#262626]/85">“{entry.message}”</p>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {entry.status !== 'approved' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              activeWedding.id &&
-                              moderateGuestbookEntry(activeWedding.id, entry.id, 'approved')
-                            }
-                            className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-                          >
-                            Approve
-                          </button>
-                        )}
-                        {entry.status !== 'hidden' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              activeWedding.id &&
-                              moderateGuestbookEntry(activeWedding.id, entry.id, 'hidden')
-                            }
-                            className="px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold cursor-pointer"
-                          >
-                            Hide
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            activeWedding.id && deleteGuestbookEntry(activeWedding.id, entry.id)
-                          }
-                          className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
-                          title="Delete Wish"
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    {(activeWedding.memories || []).map((mem) => {
+                      const status = mem.status || 'approved';
+                      return (
+                        <div
+                          key={mem.id}
+                          className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-start justify-between gap-3"
                         >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-[#262626]">{mem.title}</span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                  status === 'approved'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : status === 'pending'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-stone-200 text-stone-700'
+                                }`}
+                              >
+                                {status}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#262626]/65">
+                              By {mem.authorName} · {mem.authorRelation || mem.createdAtDisplay}
+                            </div>
+                            <p className="text-xs italic text-[#262626]/85 line-clamp-2">
+                              “{mem.message}”
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {status !== 'approved' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeWedding.id) {
+                                    moderateCelebrationMemory(activeWedding.id, mem.id, 'approved');
+                                    showToast(`Approved memory "${mem.title}" for public display.`);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                            )}
+                            {status !== 'hidden' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeWedding.id) {
+                                    moderateCelebrationMemory(activeWedding.id, mem.id, 'hidden');
+                                    showToast(`Hid memory "${mem.title}".`);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3] text-[11px] font-semibold cursor-pointer"
+                              >
+                                Hide
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (activeWedding.id) {
+                                  deleteCelebrationMemory(activeWedding.id, mem.id);
+                                  showToast(`Deleted memory "${mem.title}".`);
+                                }
+                              }}
+                              className="p-1.5 rounded text-red-700 hover:bg-red-50 cursor-pointer"
+                              title="Delete memory"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>

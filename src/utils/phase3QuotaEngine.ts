@@ -536,8 +536,23 @@ export function buildSanitizedPublicRsvpPayload(
       const profile = getCelebrationProfile(w.celebrationCategory);
       const maxAllowed = getGuestInvitedAttendees(normalized);
       const rsvp = normalizeGuestRsvpForDisplay(normalized.rsvpStatus);
-      // STRICT PII FILTER: Only return celebration summary, guest display name, ceremonies, and RSVP headcount cap!
-      // NEVER return mobileNumber, email, phoneOrEmail, or privateNotes!
+      const assignedTitles =
+        normalized.assignedEvents && normalized.assignedEvents.length > 0
+          ? normalized.assignedEvents
+          : ['Main Celebration'];
+      const assignedSet = new Set(assignedTitles.map((t) => t.toLowerCase().trim()));
+      const assignedCeremonyDetails = (w.events || [])
+        .filter((ev) => assignedSet.has(ev.title.toLowerCase().trim()))
+        .map((ev) => ({
+          title: ev.title,
+          date: ev.date,
+          time: ev.time,
+          venue: w.privacy?.hideVenue ? 'Private Family Venue' : ev.venue,
+          dressCode: ev.dressCode,
+        }));
+      const guestDisplayName = normalized.name || normalized.fullName || 'Honoured Guest';
+      // STRICT PII FILTER: Only return celebration summary, guest display name, assigned ceremonies, and RSVP headcount cap!
+      // NEVER return mobileNumber, email, phoneOrEmail, privateNotes, or other guests!
       return {
         token: cleanToken,
         weddingId: w.id || '',
@@ -547,8 +562,19 @@ export function buildSanitizedPublicRsvpPayload(
         celebrationDate: w.weddingDate,
         celebrationCity: w.city,
         celebrationVenue: w.privacy?.hideVenue ? 'Private Family Venue' : w.venue,
-        guestDisplayName: normalized.name || normalized.fullName || 'Honoured Guest',
-        assignedCeremonies: normalized.assignedEvents || ['Main Celebration'],
+        guestDisplayName,
+        assignedCeremonies: assignedTitles,
+        assignedCeremonyDetails,
+        personalizedInvitationMessage:
+          w.welcomeNote ||
+          `With joyful hearts, we invite ${guestDisplayName} to join us and bless ${w.coupleNames}.`,
+        defaultLanguage: w.themeConfig?.defaultLanguage || 'en',
+        allowGuestLanguageSwitch: w.themeConfig?.allowGuestLanguageSwitch ?? true,
+        countdownTimezone: w.themeConfig?.countdownTimezone || 'Asia/Kolkata',
+        isPostCelebrationRsvpClosed: Boolean(
+          w.themeConfig?.postCelebrationMode?.enabled &&
+            w.themeConfig?.postCelebrationMode?.closeRsvp
+        ),
         maxAllowedAttendees: maxAllowed,
         currentRsvpStatus: rsvp,
         currentConfirmedAttendees:

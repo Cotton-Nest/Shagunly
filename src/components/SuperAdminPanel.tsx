@@ -26,6 +26,10 @@ import {
   Ban,
   RotateCcw,
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  Edit3,
+  X,
 } from 'lucide-react';
 import { useAuth, AdminPermissions } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -44,6 +48,24 @@ import { BRAND_CONFIG } from '../config/brandConfig';
 import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
 import { SuperAdminWeddingCardManager } from './SuperAdminWeddingCardManager';
 import { SuperAdminMembershipManager } from './SuperAdminMembershipManager';
+import {
+  WEBSITE_COVER_LAYOUTS,
+  WEBSITE_FONT_PAIRINGS,
+  WEBSITE_ANIMATIONS,
+  type WebsiteCoverLayoutId,
+  type WebsiteFontPairingId,
+  type WebsiteAnimationId,
+  type WebsiteThemeTierCategory,
+} from '../data/websiteThemes';
+import {
+  DEFAULT_GUESTBOOK_MODERATION_CONFIG,
+  DEFAULT_PLATFORM_LANGUAGES,
+} from '../utils/phase5EngagementEngine';
+import {
+  PAYMENT_PROVIDER_ADAPTER_REGISTRY,
+  runAllSyntheticWebhookSecurityFixtures,
+  type SyntheticWebhookSecurityScenarioResult,
+} from '../services/providerIndependentGiftingEngine';
 
 type SuperAdminTab =
   | 'overview'
@@ -121,6 +143,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     updateVerificationStatus,
     updateManagedTheme,
     createManagedTheme,
+    reorderManagedTheme,
     updateContentReportStatus,
     createAnnouncement,
     toggleAnnouncement,
@@ -129,10 +152,21 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     updateAdministratorPermissions,
     revokeAdministrator,
     updatePlatformSettings,
+    reminderTemplates,
+    updateReminderTemplate,
     secureQrStateByWedding,
     emailQuotaMetrics,
     triggerEmergencyFreezeGifting,
+    paymentGovernanceConfig,
+    updatePaymentGovernanceConfig,
+    toggleCelebrationGiftingSuspension,
+    isolatedPaymentRequests,
+    membershipOrders,
   } = useTenant();
+
+  const [syntheticWebhookResults, setSyntheticWebhookResults] = useState<
+    SyntheticWebhookSecurityScenarioResult[] | null
+  >(() => runAllSyntheticWebhookSecurityFixtures().results);
 
   const [activeTab, setActiveTab] = useState<SuperAdminTab>('overview');
   const [periodFilter, setPeriodFilter] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
@@ -170,8 +204,15 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
   const [newThemeTier, setNewThemeTier] = useState<'Included Free' | 'Future Premium Preview'>(
     'Included Free'
   );
+  const [newThemeCategory, setNewThemeCategory] = useState<WebsiteThemeTierCategory>('standard');
+  const [newThemeMinTierOrder, setNewThemeMinTierOrder] = useState<number>(0);
   const [newThemePrimary, setNewThemePrimary] = useState('#782F40');
   const [newThemeAccent, setNewThemeAccent] = useState('#B89A5E');
+  const [newThemeLayout, setNewThemeLayout] = useState<WebsiteCoverLayoutId>('arch-frame');
+  const [newThemeFont, setNewThemeFont] = useState<WebsiteFontPairingId>('cormorant-jakarta');
+  const [newThemeAnimation, setNewThemeAnimation] = useState<WebsiteAnimationId>('soft-reveal');
+  const [editingThemeId, setEditingThemeId] = useState<string | null>(null);
+  const [previewAdminTheme, setPreviewAdminTheme] = useState<WeddingThemeSpec | null>(null);
 
   // Announcement creation state
   const [annTitle, setAnnTitle] = useState('');
@@ -195,6 +236,9 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     manageSettings: false,
     manageAdmins: false,
   });
+
+  // Phase 5 Super Admin state
+  const [newBlockedKeyword, setNewBlockedKeyword] = useState('');
 
   const actorEmail = user?.email || 'superadmin@shagunly.in';
 
@@ -1097,6 +1141,368 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
               </button>
             </div>
 
+            {/* PHASE 6: SUPER ADMIN PAYMENT CONFIGURATION & PROVIDER-INDEPENDENT GOVERNANCE PANEL */}
+            <div className="bg-white border-2 border-[#782F40]/25 rounded-2xl p-6 space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EFE8DC] pb-4">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#782F40]">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Phase 6 · Provider-Independent Digital Gifting Governance</span>
+                  </span>
+                  <h2 className="font-serif text-2xl text-[#1F1A1C] mt-1">
+                    Super Admin Payment Configuration &amp; Safety Lockout
+                  </h2>
+                  <p className="text-xs text-[#6E6366] mt-0.5 max-w-3xl">
+                    Configure Direct UPI Gifting Mode, Third-Party Verified Mode (Simulated), provider adapter readiness, global payment suspension, and per-celebration gifting suspension. Production payment activation controls remain hard-locked to disabled.
+                  </p>
+                </div>
+                <div className="px-3.5 py-2 rounded-xl bg-red-50 border border-red-300 text-red-900 text-xs font-bold flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-red-700" />
+                  <span>Production Live Payments: LOCKED OUT (false)</span>
+                </div>
+              </div>
+
+              {/* 1. Gifting Mode, Development Simulation & Global Payment Suspension Controls */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5">
+                  <div className="text-xs font-bold text-[#1F1A1C]">
+                    1. Active Gifting Architecture Mode
+                  </div>
+                  <p className="text-[11px] text-[#6E6366]">
+                    Switch between Direct UPI (manual Bahi-Khata reconciliation) and Third-Party Verified (simulated dynamic QR &amp; webhook reconciliation).
+                  </p>
+                  <select
+                    value={paymentGovernanceConfig.activeGiftingMode}
+                    onChange={(e) =>
+                      updatePaymentGovernanceConfig(
+                        {
+                          activeGiftingMode: e.target.value as
+                            | 'direct_upi_mode'
+                            | 'third_party_verified_mode',
+                        },
+                        actorEmail
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#D8CFC0] text-xs font-semibold"
+                  >
+                    <option value="direct_upi_mode">
+                      Direct UPI Gifting Mode (Manual Verification)
+                    </option>
+                    <option value="third_party_verified_mode">
+                      Third-Party Verified Mode (Simulated Dynamic QR)
+                    </option>
+                  </select>
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5">
+                  <div className="text-xs font-bold text-[#1F1A1C]">
+                    2. Isolated Development Simulation Mode
+                  </div>
+                  <p className="text-[11px] text-[#6E6366]">
+                    Controls whether guests can test simulated QR generation and payment lifecycle states. Real money collection is never enabled.
+                  </p>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-xs font-semibold">
+                      {paymentGovernanceConfig.developmentSimulationEnabled
+                        ? 'Simulation Enabled (Sandbox)'
+                        : 'Simulation Paused'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePaymentGovernanceConfig(
+                          {
+                            developmentSimulationEnabled:
+                              !paymentGovernanceConfig.developmentSimulationEnabled,
+                          },
+                          actorEmail
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        paymentGovernanceConfig.developmentSimulationEnabled
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-slate-200 text-slate-800'
+                      }`}
+                    >
+                      {paymentGovernanceConfig.developmentSimulationEnabled
+                        ? 'Active (Sandbox)'
+                        : 'Enable Simulation'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5">
+                  <div className="text-xs font-bold text-[#1F1A1C]">
+                    3. Global Payment &amp; Gifting Suspension
+                  </div>
+                  <p className="text-[11px] text-[#6E6366]">
+                    Emergency platform-wide kill switch to pause digital gifting across all celebration websites immediately.
+                  </p>
+                  <div className="flex items-center justify-between pt-1">
+                    <span
+                      className={`text-xs font-bold ${
+                        paymentGovernanceConfig.globalPaymentSuspended
+                          ? 'text-red-700'
+                          : 'text-emerald-800'
+                      }`}
+                    >
+                      {paymentGovernanceConfig.globalPaymentSuspended
+                        ? 'GLOBALLY SUSPENDED'
+                        : 'Normal Sandbox Operation'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePaymentGovernanceConfig(
+                          {
+                            globalPaymentSuspended:
+                              !paymentGovernanceConfig.globalPaymentSuspended,
+                            globalSuspensionReason: !paymentGovernanceConfig.globalPaymentSuspended
+                              ? 'Global payment suspension activated by Super Admin governance.'
+                              : '',
+                          },
+                          actorEmail
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        paymentGovernanceConfig.globalPaymentSuspended
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-red-700 text-white'
+                      }`}
+                    >
+                      {paymentGovernanceConfig.globalPaymentSuspended
+                        ? 'Restore Gifting'
+                        : 'Suspend Globally'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Provider Adapter Availability & Configuration Readiness Matrix */}
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#782F40]">
+                  Provider-Independent Adapter Registry &amp; Configuration Readiness
+                </h3>
+                <div className="overflow-x-auto border border-[#E5DDD0] rounded-xl">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#FAF7F2] border-b border-[#E5DDD0] text-[10px] uppercase text-[#6E6366]">
+                        <th className="py-2.5 px-3">Provider Adapter</th>
+                        <th className="py-2.5 px-3">Supported Modes</th>
+                        <th className="py-2.5 px-3">Availability Status</th>
+                        <th className="py-2.5 px-3">Readiness Indicator</th>
+                        <th className="py-2.5 px-3">Live API Gate</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFE8DC]">
+                      {PAYMENT_PROVIDER_ADAPTER_REGISTRY.map((prov) => (
+                        <tr key={prov.adapterId}>
+                          <td className="py-2.5 px-3">
+                            <div className="font-semibold text-[#1F1A1C]">{prov.displayName}</div>
+                            <div className="text-[11px] text-[#6E6366]">{prov.notes}</div>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[11px]">
+                            {prov.supportedGiftingModes.join(', ')}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                prov.availabilityStatus === 'active_development_sandbox'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {prov.availabilityStatus.replace(/_/g, ' ')}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-[11px] font-medium">
+                            {prov.configurationReadiness.replace(/_/g, ' ')}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded bg-red-100 text-red-900 text-[10px] font-bold">
+                              Locked Disabled
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 3. Celebration-Level Gifting Suspension & Secure QR Lock Status */}
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#782F40]">
+                  Celebration-Level Gifting Suspension Controls
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {weddings.map((w) => {
+                    const wid = w.id || 'wedding_aarav_ananya';
+                    const isSuspended = Boolean(
+                      paymentGovernanceConfig.celebrationGiftingSuspensionById?.[wid]?.suspended
+                    );
+                    const qrState = secureQrStateByWedding[wid];
+                    return (
+                      <div
+                        key={wid}
+                        className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex flex-col justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <div className="font-bold text-[#1F1A1C]">{w.coupleNames}</div>
+                          <div className="text-[11px] font-mono text-[#782F40]">/w/{w.slug}</div>
+                          <div className="text-[11px] text-[#6E6366] mt-1">
+                            Secure QR Lock: <strong>{qrState?.lockStatus || 'locked_active'}</strong>{' '}
+                            · Freeze: <strong>{qrState?.giftingFrozen ? 'YES' : 'NO'}</strong>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between pt-2 border-t border-[#E5DDD0]">
+                          <span
+                            className={`text-[11px] font-bold ${
+                              isSuspended ? 'text-red-700' : 'text-emerald-800'
+                            }`}
+                          >
+                            {isSuspended ? 'Gifting Suspended' : 'Gifting Active (Sim)'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleCelebrationGiftingSuspension(
+                                wid,
+                                !isSuspended,
+                                !isSuspended
+                                  ? 'Suspended by Super Admin payment governance.'
+                                  : 'Restored by Super Admin payment governance.',
+                                actorEmail
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                              isSuspended
+                                ? 'bg-emerald-700 text-white'
+                                : 'bg-red-50 text-red-700 border border-red-200'
+                            }`}
+                          >
+                            {isSuspended ? 'Restore' : 'Suspend Gifting'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 4. Section 11: Transaction Fee Transparency & Revenue Separation */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs">
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-emerald-900">
+                    ShagunShri Platform Membership Revenue (SaaS Sales)
+                  </div>
+                  <div className="font-serif text-2xl font-bold text-[#1F1A1C] mt-1">
+                    ₹
+                    {(
+                      membershipOrders.reduce((s, o) => s + (o.totalPayablePaise || 0), 0) / 100
+                    ).toLocaleString('en-IN')}{' '}
+                    <span className="text-[11px] font-sans font-normal text-[#6E6366]">
+                      (Simulated Membership Orders)
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#6E6366] mt-0.5">
+                    Strictly separated from recipient gift amounts.
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-emerald-900">
+                    Recipient Celebration Gift Ledger (100% Host Allocation)
+                  </div>
+                  <div className="font-serif text-2xl font-bold text-[#782F40] mt-1">
+                    ₹
+                    {weddings
+                      .reduce(
+                        (s, w) =>
+                          s +
+                          (w.contributions || [])
+                            .filter((c) => c.bahiKhataStatus === 'confirmed')
+                            .reduce((acc, c) => acc + c.giftAmountInr, 0),
+                        0
+                      )
+                      .toLocaleString('en-IN')}{' '}
+                    <span className="text-[11px] font-sans font-normal text-[#6E6366]">
+                      (Never counted as ShagunShri revenue)
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#6E6366] mt-0.5">
+                    0% ShagunShri gift commission · Isolated sandbox requests:{' '}
+                    {isolatedPaymentRequests.length}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-emerald-900">
+                    Third-Party Provider Charges &amp; Settlement Policy
+                  </div>
+                  <div className="text-xs font-semibold text-[#1F1A1C] mt-1">
+                    Provider Fees &amp; Taxes: TBD (Never Assumed or Invented)
+                  </div>
+                  <div className="text-[11px] text-[#6E6366] mt-0.5">
+                    {paymentGovernanceConfig.feeTransparencyPolicy.thirdPartyFeeDisclosureLabel}
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. Section 8: Synthetic Webhook Security Verification Fixtures Runner */}
+              <div className="space-y-3 pt-2 border-t border-[#EFE8DC]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#782F40]">
+                      Section 8 · Future Automatic Confirmation Readiness (9 Synthetic Security Fixtures)
+                    </h3>
+                    <p className="text-[11px] text-[#6E6366]">
+                      Validates duplicate event rejection, amount/recipient/currency/cross-celebration mismatch rejection, delayed expiry handling, and conflicting statuses without exposing any live webhook endpoint.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSyntheticWebhookResults(runAllSyntheticWebhookSecurityFixtures().results)
+                    }
+                    className="px-3.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Re-Run All 9 Synthetic Webhook Tests
+                  </button>
+                </div>
+
+                {syntheticWebhookResults && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    {syntheticWebhookResults.map((sc) => (
+                      <div
+                        key={sc.scenarioId}
+                        className={`p-3 rounded-xl border text-xs space-y-1 ${
+                          sc.passed
+                            ? 'bg-emerald-50/70 border-emerald-200'
+                            : 'bg-red-50 border-red-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-bold text-[#1F1A1C]">{sc.title}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              sc.passed
+                                ? 'bg-emerald-700 text-white'
+                                : 'bg-red-700 text-white'
+                            }`}
+                          >
+                            {sc.passed ? 'PASS' : 'FAIL'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-mono text-[#782F40]">
+                          State: {sc.resultingState} · Code: {sc.rejectionCode}
+                        </div>
+                        <div className="text-[11px] text-[#6E6366]">{sc.detail}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-3 bg-white border border-[#E5DDD0] p-4 rounded-2xl">
               <select
@@ -1758,141 +2164,372 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           </div>
         )}
 
-        {/* 8. WEDDING THEMES TAB (Section 15) */}
+        {/* 8. WEDDING THEMES TAB (Phase 4 Catalog Management) */}
         {activeTab === 'themes' && (
           <div className="space-y-6">
-            <div>
-              <h1 className="font-serif text-3xl text-[#1F1A1C]">
-                Wedding Website Themes Catalog
-              </h1>
-              <p className="text-sm text-[#6E6366]">
-                Create, edit, or enable/disable wedding themes. Disabling a theme hides it from new
-                selections without breaking existing published websites using that theme.
-              </p>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="font-serif text-3xl text-[#1F1A1C]">
+                  Celebration Website Themes Catalog ({managedThemes.length})
+                </h1>
+                <p className="text-sm text-[#6E6366]">
+                  Create, edit, reorder, preview, or enable/disable website themes. Disabling or editing a theme increments its version safely without breaking existing published customer websites.
+                </p>
+              </div>
+              <div className="text-xs text-[#6E6366] font-medium">
+                Enabled: <strong>{managedThemes.filter((m) => m.isEnabled !== false).length}</strong> · Shahi Exclusive:{' '}
+                <strong>{managedThemes.filter((m) => m.tierCategory === 'exclusive').length}</strong>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {managedThemes.map((t) => {
-                const usedByCount = weddings.filter((w) => w.themeId === t.id).length;
-                const enabled = t.isEnabled !== false;
-                return (
-                  <div
-                    key={t.id}
-                    className="bg-white border border-[#E5DDD0] rounded-2xl p-5 flex flex-col justify-between space-y-4"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-serif text-xl text-[#1F1A1C]">{t.name}</span>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
-                            enabled
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-stone-200 text-stone-700'
-                          }`}
-                        >
-                          {enabled ? 'Enabled' : 'Disabled for New Couples'}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#782F40] font-medium mt-0.5">{t.tier}</div>
-                      <p className="text-xs text-[#6E6366] mt-2">{t.tagline}</p>
+              {[...managedThemes]
+                .sort((a, b) => (a.orderIndex ?? 99) - (b.orderIndex ?? 99))
+                .map((t, index, arr) => {
+                  const usedByCount = weddings.filter((w) => w.themeId === t.id).length;
+                  const enabled = t.isEnabled !== false;
+                  const isEditingThis = editingThemeId === t.id;
 
-                      <div className="flex items-center gap-3 mt-4 text-xs">
-                        <div className="flex items-center gap-1.5">
+                  return (
+                    <div
+                      key={t.id}
+                      className="bg-white border border-[#E5DDD0] rounded-2xl p-5 flex flex-col justify-between space-y-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-[#782F40]">
+                              #{t.orderIndex ?? index + 1} · {t.tierCategory || 'standard'} (Tier {t.minTierOrder ?? 0}+) · v{t.version || 1}
+                            </div>
+                            <span className="font-serif text-xl text-[#1F1A1C] font-semibold">
+                              {t.name}
+                            </span>
+                          </div>
                           <span
-                            className="w-4 h-4 rounded-full border border-black/15"
-                            style={{ backgroundColor: t.primaryColor }}
-                          />
-                          <span className="font-mono text-[11px]">{t.primaryColor}</span>
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                              enabled
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-stone-200 text-stone-700'
+                            }`}
+                          >
+                            {enabled ? 'Enabled' : 'Disabled'}
+                          </span>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="w-4 h-4 rounded-full border border-black/15"
-                            style={{ backgroundColor: t.accentColor }}
-                          />
-                          <span className="font-mono text-[11px]">{t.accentColor}</span>
+
+                        <p className="text-xs text-[#6E6366]">{t.tagline}</p>
+
+                        <div className="flex items-center flex-wrap gap-3 text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-4 h-4 rounded-full border border-black/15"
+                              style={{ backgroundColor: t.primaryColor }}
+                            />
+                            <span className="font-mono text-[11px]">{t.primaryColor}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-4 h-4 rounded-full border border-black/15"
+                              style={{ backgroundColor: t.accentColor }}
+                            />
+                            <span className="font-mono text-[11px]">{t.accentColor}</span>
+                          </div>
+                          <div className="text-[11px] text-[#6E6366]">
+                            {t.defaultCoverLayout} · {t.defaultFontPairing}
+                          </div>
+                        </div>
+
+                        {isEditingThis && (
+                          <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#D8CFC0] space-y-2.5 text-xs">
+                            <div className="font-semibold text-[#782F40]">Edit Theme Configuration</div>
+                            <input
+                              type="text"
+                              value={t.name}
+                              onChange={(e) =>
+                                updateManagedTheme(t.id, { name: e.target.value }, actorEmail)
+                              }
+                              placeholder="Theme Name"
+                              className="w-full px-2.5 py-1.5 rounded bg-white border border-[#D8CFC0]"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={t.tierCategory || 'standard'}
+                                onChange={(e) =>
+                                  updateManagedTheme(
+                                    t.id,
+                                    {
+                                      tierCategory: e.target.value as WebsiteThemeTierCategory,
+                                      tier:
+                                        e.target.value === 'standard'
+                                          ? 'Included Free'
+                                          : 'Future Premium Preview',
+                                    },
+                                    actorEmail
+                                  )
+                                }
+                                className="px-2 py-1.5 rounded bg-white border border-[#D8CFC0]"
+                              >
+                                <option value="standard">Standard</option>
+                                <option value="premium">Premium</option>
+                                <option value="exclusive">Shahi Exclusive</option>
+                              </select>
+                              <select
+                                value={t.minTierOrder ?? 0}
+                                onChange={(e) =>
+                                  updateManagedTheme(
+                                    t.id,
+                                    { minTierOrder: Number(e.target.value) },
+                                    actorEmail
+                                  )
+                                }
+                                className="px-2 py-1.5 rounded bg-white border border-[#D8CFC0]"
+                              >
+                                <option value={0}>Shubh (0+)</option>
+                                <option value={1}>Samriddhi (1+)</option>
+                                <option value={2}>Saubhagya (2+)</option>
+                                <option value={3}>Utsav (3+)</option>
+                                <option value={4}>Maharaja (4+)</option>
+                                <option value={5}>Rajsi (5+)</option>
+                                <option value={6}>Shahi (6)</option>
+                              </select>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={t.defaultCoverLayout}
+                                onChange={(e) =>
+                                  updateManagedTheme(
+                                    t.id,
+                                    { defaultCoverLayout: e.target.value as WebsiteCoverLayoutId },
+                                    actorEmail
+                                  )
+                                }
+                                className="px-2 py-1.5 rounded bg-white border border-[#D8CFC0]"
+                              >
+                                {WEBSITE_COVER_LAYOUTS.map((cl) => (
+                                  <option key={cl.id} value={cl.id}>
+                                    {cl.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                value={t.defaultAnimationId || 'soft-reveal'}
+                                onChange={(e) =>
+                                  updateManagedTheme(
+                                    t.id,
+                                    { defaultAnimationId: e.target.value as WebsiteAnimationId },
+                                    actorEmail
+                                  )
+                                }
+                                className="px-2 py-1.5 rounded bg-white border border-[#D8CFC0]"
+                              >
+                                {WEBSITE_ANIMATIONS.map((a) => (
+                                  <option key={a.id} value={a.id}>
+                                    {a.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="flex items-center gap-1.5">
+                                <span>Primary</span>
+                                <input
+                                  type="color"
+                                  value={t.primaryColor}
+                                  onChange={(e) =>
+                                    updateManagedTheme(
+                                      t.id,
+                                      { primaryColor: e.target.value },
+                                      actorEmail
+                                    )
+                                  }
+                                  className="w-6 h-6 cursor-pointer"
+                                />
+                              </label>
+                              <label className="flex items-center gap-1.5">
+                                <span>Accent</span>
+                                <input
+                                  type="color"
+                                  value={t.accentColor}
+                                  onChange={(e) =>
+                                    updateManagedTheme(
+                                      t.id,
+                                      { accentColor: e.target.value },
+                                      actorEmail
+                                    )
+                                  }
+                                  className="w-6 h-6 cursor-pointer"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setEditingThemeId(null)}
+                                className="px-2.5 py-1 rounded bg-[#782F40] text-white font-semibold cursor-pointer"
+                              >
+                                Done
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-3 border-t border-[#EFE8DC] space-y-2.5">
+                        <div className="flex items-center justify-between text-xs text-[#6E6366]">
+                          <span>
+                            Active on <strong>{usedByCount}</strong> site(s)
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => reorderManagedTheme(t.id, 'up', actorEmail)}
+                              className="p-1 rounded border border-[#D8CFC0] disabled:opacity-35 cursor-pointer"
+                              title="Move Earlier"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === arr.length - 1}
+                              onClick={() => reorderManagedTheme(t.id, 'down', actorEmail)}
+                              className="p-1 rounded border border-[#D8CFC0] disabled:opacity-35 cursor-pointer"
+                              title="Move Later"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewAdminTheme(t)}
+                            className="px-2.5 py-1 rounded-lg border border-[#D8CFC0] text-[11px] hover:bg-[#FAF7F2] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Preview</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingThemeId(isEditingThis ? null : t.id)
+                            }
+                            className="px-2.5 py-1 rounded-lg border border-[#D8CFC0] text-[11px] hover:bg-[#FAF7F2] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>{isEditingThis ? 'Close' : 'Edit'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateManagedTheme(t.id, { isEnabled: !enabled }, actorEmail)
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-[#782F40] text-white text-[11px] cursor-pointer"
+                          >
+                            {enabled ? 'Disable' : 'Enable'}
+                          </button>
                         </div>
                       </div>
                     </div>
-
-                    <div className="pt-3 border-t border-[#EFE8DC] flex items-center justify-between">
-                      <span className="text-xs text-[#6E6366]">
-                        Active on <strong>{usedByCount}</strong> published sites
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateManagedTheme(
-                              t.id,
-                              {
-                                tier:
-                                  t.tier === 'Included Free'
-                                    ? 'Future Premium Preview'
-                                    : 'Included Free',
-                              },
-                              actorEmail
-                            )
-                          }
-                          className="px-2.5 py-1 rounded-lg border border-[#D8CFC0] text-[11px] hover:bg-[#FAF7F2] cursor-pointer"
-                        >
-                          Toggle Tier
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateManagedTheme(t.id, { isEnabled: !enabled }, actorEmail)
-                          }
-                          className="px-2.5 py-1 rounded-lg bg-[#782F40] text-white text-[11px] cursor-pointer"
-                        >
-                          {enabled ? 'Disable' : 'Enable'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
 
             {/* Create Custom Theme Card */}
-            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6">
-              <h3 className="font-serif text-xl text-[#1F1A1C] mb-4">
-                Add New Curated Wedding Theme
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+              <h3 className="font-serif text-xl text-[#1F1A1C]">
+                Add New Curated Celebration Website Theme
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 <input
                   type="text"
                   value={newThemeName}
                   onChange={(e) => setNewThemeName(e.target.value)}
                   placeholder="Theme Name (e.g. Udaipur Sunset)"
-                  className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  className="sm:col-span-2 px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
                 />
                 <select
-                  value={newThemeTier}
-                  onChange={(e) =>
+                  value={newThemeCategory}
+                  onChange={(e) => {
+                    const cat = e.target.value as WebsiteThemeTierCategory;
+                    setNewThemeCategory(cat);
                     setNewThemeTier(
-                      e.target.value as 'Included Free' | 'Future Premium Preview'
-                    )
-                  }
-                  className="px-3.5 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                      cat === 'standard' ? 'Included Free' : 'Future Premium Preview'
+                    );
+                  }}
+                  className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
                 >
-                  <option value="Included Free">Included Free</option>
-                  <option value="Future Premium Preview">Future Premium Preview</option>
+                  <option value="standard">Standard Tier</option>
+                  <option value="premium">Premium Tier</option>
+                  <option value="exclusive">Shahi Exclusive</option>
                 </select>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={newThemePrimary}
-                    onChange={(e) => setNewThemePrimary(e.target.value)}
-                    className="w-8 h-8 rounded cursor-pointer"
-                  />
-                  <input
-                    type="color"
-                    value={newThemeAccent}
-                    onChange={(e) => setNewThemeAccent(e.target.value)}
-                    className="w-8 h-8 rounded cursor-pointer"
-                  />
-                  <span className="text-xs text-[#6E6366]">Primary &amp; Accent</span>
+                <select
+                  value={newThemeMinTierOrder}
+                  onChange={(e) => setNewThemeMinTierOrder(Number(e.target.value))}
+                  className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                >
+                  <option value={0}>Unlock: Shubh (0+)</option>
+                  <option value={1}>Unlock: Samriddhi (1+)</option>
+                  <option value={2}>Unlock: Saubhagya (2+)</option>
+                  <option value={3}>Unlock: Utsav (3+)</option>
+                  <option value={4}>Unlock: Maharaja (4+)</option>
+                  <option value={5}>Unlock: Rajsi (5+)</option>
+                  <option value={6}>Unlock: Shahi (6)</option>
+                </select>
+                <select
+                  value={newThemeLayout}
+                  onChange={(e) => setNewThemeLayout(e.target.value as WebsiteCoverLayoutId)}
+                  className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                >
+                  {WEBSITE_COVER_LAYOUTS.map((cl) => (
+                    <option key={cl.id} value={cl.id}>
+                      {cl.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={newThemeFont}
+                  onChange={(e) => setNewThemeFont(e.target.value as WebsiteFontPairingId)}
+                  className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                >
+                  {WEBSITE_FONT_PAIRINGS.map((fp) => (
+                    <option key={fp.id} value={fp.id}>
+                      {fp.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-2 text-xs text-[#6E6366]">
+                    <input
+                      type="color"
+                      value={newThemePrimary}
+                      onChange={(e) => setNewThemePrimary(e.target.value)}
+                      className="w-8 h-8 rounded cursor-pointer"
+                    />
+                    <span>Primary</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-[#6E6366]">
+                    <input
+                      type="color"
+                      value={newThemeAccent}
+                      onChange={(e) => setNewThemeAccent(e.target.value)}
+                      className="w-8 h-8 rounded cursor-pointer"
+                    />
+                    <span>Accent</span>
+                  </label>
+                  <select
+                    value={newThemeAnimation}
+                    onChange={(e) => setNewThemeAnimation(e.target.value as WebsiteAnimationId)}
+                    className="px-3 py-2 bg-[#FAF7F2] border border-[#D8CFC0] rounded-xl text-xs"
+                  >
+                    {WEBSITE_ANIMATIONS.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        Motion: {a.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1904,9 +2541,17 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                       id,
                       name: newThemeName.trim(),
                       tier: newThemeTier,
+                      tierCategory: newThemeCategory,
+                      minTierOrder: newThemeMinTierOrder,
+                      requiredAddOnId:
+                        newThemeCategory === 'exclusive'
+                          ? 'addon_exclusive_invite_template'
+                          : undefined,
+                      version: 1,
+                      orderIndex: managedThemes.length + 1,
                       isEnabled: true,
-                      tagline: 'Custom editorial wedding palette configured by Super Admin.',
-                      description: 'Curated ShagunShri multi-tenant wedding website theme.',
+                      tagline: 'Custom editorial celebration palette configured by Super Admin.',
+                      description: 'Curated ShagunShri multi-tenant celebration website theme.',
                       canvasBg: '#FAF7F2',
                       surfaceBg: '#FFFFFF',
                       primaryColor: newThemePrimary,
@@ -1915,20 +2560,67 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                       borderColor: '#E5DDD0',
                       previewImage: SHAGUNLY_IMAGES.themePalace,
                       typographyNote: 'Cormorant Garamond · Plus Jakarta Sans',
-                      defaultCoverLayout: 'arch-frame',
-                      defaultFontPairing: 'cormorant-jakarta',
+                      defaultCoverLayout: newThemeLayout,
+                      defaultFontPairing: newThemeFont,
+                      defaultAnimationId: newThemeAnimation,
                       ornamentStyle: 'heritage-jharokha',
                     };
                     createManagedTheme(spec, actorEmail);
                     setNewThemeName('');
                   }}
-                  className="py-2 px-4 rounded-xl bg-[#782F40] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="py-2.5 px-5 rounded-xl bg-[#782F40] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  Add Theme
+                  <span>Add Theme to Catalog</span>
                 </button>
               </div>
             </div>
+
+            {previewAdminTheme && (
+              <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                <div
+                  className="max-w-lg w-full rounded-2xl border-2 overflow-hidden shadow-xl"
+                  style={{
+                    backgroundColor: previewAdminTheme.canvasBg,
+                    borderColor: previewAdminTheme.accentColor,
+                    color: previewAdminTheme.textColor,
+                  }}
+                >
+                  <div
+                    className="h-2 w-full"
+                    style={{
+                      background: `linear-gradient(90deg, ${previewAdminTheme.primaryColor}, ${previewAdminTheme.accentColor})`,
+                    }}
+                  />
+                  <div className="p-6 space-y-4">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider opacity-75">
+                          {previewAdminTheme.tierCategory || 'standard'} · Tier {previewAdminTheme.minTierOrder ?? 0}+ · v{previewAdminTheme.version || 1}
+                        </div>
+                        <h3 className="font-serif text-3xl font-bold mt-1">
+                          {previewAdminTheme.name}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAdminTheme(null)}
+                        className="p-1.5 rounded-lg bg-white/80 text-[#262626] cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-sm font-medium">{previewAdminTheme.tagline}</p>
+                    <p className="text-xs opacity-80">{previewAdminTheme.description}</p>
+                    <div className="p-4 rounded-xl bg-white/75 text-[#262626] text-xs space-y-1">
+                      <div><strong>Cover Layout:</strong> {previewAdminTheme.defaultCoverLayout}</div>
+                      <div><strong>Font Pairing:</strong> {previewAdminTheme.defaultFontPairing}</div>
+                      <div><strong>Default Motion:</strong> {previewAdminTheme.defaultAnimationId || 'soft-reveal'}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -2587,6 +3279,451 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                     LOCKED OFF
                   </span>
                 </div>
+
+                {/* Phase 5 Global Feature Availability Switches */}
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Enable Guest Memories Photo Contributions Globally
+                    </div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Allow invited guests to upload moderated celebration memories (disabled by default for child celebrations)
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.guestMemoriesContributionEnabled}
+                    onChange={(e) =>
+                      updatePlatformSettings(
+                        { guestMemoriesContributionEnabled: e.target.checked },
+                        actorEmail
+                      )
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Enable Multilingual Guest Experience (English &amp; हिंदी)
+                    </div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Allow hosts and guests to switch website and RSVP UI between English and Hindi
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.multilingualSupportEnabled}
+                    onChange={(e) =>
+                      updatePlatformSettings(
+                        { multilingualSupportEnabled: e.target.checked },
+                        actorEmail
+                      )
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Enable Post-Celebration Experience Mode
+                    </div>
+                    <div className="text-[11px] text-[#6E6366]">
+                      Allow hosts to publish thank-you mode &amp; Memories Book showcase at 0 extra celebration quota
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={platformSettings.postCelebrationModeEnabled}
+                    onChange={(e) =>
+                      updatePlatformSettings(
+                        { postCelebrationModeEnabled: e.target.checked },
+                        actorEmail
+                      )
+                    }
+                    className="w-4 h-4 accent-[#782F40]"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Phase 5: Privacy-Safe Aggregate Engagement Usage (No Private Guest PII) */}
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold text-[#782F40]">
+                    Phase 5 · Privacy-Safe Aggregate Engagement Metrics
+                  </span>
+                  <h3 className="font-serif text-xl text-[#1F1A1C]">
+                    Platform-Wide Guest Engagement Overview (Zero Private Guest PII Exposure)
+                  </h3>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-semibold">
+                  Guest Phone Numbers &amp; Emails Redacted
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div className="text-[#6E6366]">Total Guestbook Wishes</div>
+                  <div className="font-serif text-2xl text-[#1F1A1C] tabular-nums mt-0.5">
+                    {weddings.reduce((acc, w) => acc + (w.guestbook?.length || 0), 0)}
+                  </div>
+                  <div className="text-[11px] text-emerald-800">
+                    {weddings.reduce(
+                      (acc, w) =>
+                        acc +
+                        (w.guestbook || []).filter((g) => g.status === 'approved').length,
+                      0
+                    )}{' '}
+                    approved ·{' '}
+                    {weddings.reduce(
+                      (acc, w) =>
+                        acc +
+                        (w.guestbook || []).filter((g) => g.status === 'pending').length,
+                      0
+                    )}{' '}
+                    pending
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div className="text-[#6E6366]">Memories Book Entries</div>
+                  <div className="font-serif text-2xl text-[#1F1A1C] tabular-nums mt-0.5">
+                    {weddings.reduce((acc, w) => acc + (w.memories?.length || 0), 0)}
+                  </div>
+                  <div className="text-[11px] text-[#782F40]">
+                    {weddings.reduce(
+                      (acc, w) =>
+                        acc +
+                        (w.memories || []).filter((m) => (m.status || 'approved') === 'approved')
+                          .length,
+                      0
+                    )}{' '}
+                    approved ·{' '}
+                    {weddings.reduce(
+                      (acc, w) =>
+                        acc + (w.memories || []).filter((m) => m.status === 'pending').length,
+                      0
+                    )}{' '}
+                    pending
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div className="text-[#6E6366]">Aggregate RSVP Responses</div>
+                  <div className="font-serif text-2xl text-[#1F1A1C] tabular-nums mt-0.5">
+                    {weddings.reduce(
+                      (acc, w) =>
+                        acc +
+                        (w.managedGuests || []).filter((g) => g.rsvpStatus === 'attending').length,
+                      0
+                    )}{' '}
+                    Confirmed
+                  </div>
+                  <div className="text-[11px] text-[#6E6366]">
+                    Across{' '}
+                    {weddings.reduce((acc, w) => acc + (w.managedGuests?.length || 0), 0)} total
+                    guest invitation cards
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0]">
+                  <div className="text-[#6E6366]">Abuse &amp; Content Reports</div>
+                  <div className="font-serif text-2xl text-[#1F1A1C] tabular-nums mt-0.5">
+                    {contentReports.length}
+                  </div>
+                  <div className="text-[11px] text-[#782F40]">
+                    {contentReports.filter((r) => r.status === 'open').length} open ·{' '}
+                    {contentReports.filter((r) => r.status === 'resolved').length} resolved
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Phase 5: Guestbook Moderation & Anti-Spam Policy Configuration */}
+            {(() => {
+              const modCfg =
+                platformSettings.guestbookModerationConfig || DEFAULT_GUESTBOOK_MODERATION_CONFIG;
+              const langs =
+                platformSettings.supportedLanguages || DEFAULT_PLATFORM_LANGUAGES;
+              return (
+                <>
+                  <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+                    <div>
+                      <span className="text-xs font-semibold text-[#782F40]">
+                        Phase 5 · Guestbook &amp; Memories Content Moderation Policy
+                      </span>
+                      <h3 className="font-serif text-xl text-[#1F1A1C]">
+                        Automated Anti-Spam, Malicious URL &amp; Script Injection Safeguards
+                      </h3>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1">
+                        <label className="block font-semibold">Default Moderation Mode</label>
+                        <select
+                          value={modCfg.defaultModerationMode}
+                          onChange={(e) =>
+                            updatePlatformSettings(
+                              {
+                                guestbookModerationConfig: {
+                                  ...modCfg,
+                                  defaultModerationMode: e.target.value as
+                                    | 'auto_approve_clean'
+                                    | 'hold_all_for_approval',
+                                },
+                              },
+                              actorEmail
+                            )
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#D8CFC0]"
+                        >
+                          <option value="hold_all_for_approval">
+                            Hold All for Host Approval (Strictest)
+                          </option>
+                          <option value="auto_approve_clean">
+                            Auto-Publish Clean Wishes (Unless Host Enables Moderation)
+                          </option>
+                        </select>
+                      </div>
+
+                      <label className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-between cursor-pointer">
+                        <div>
+                          <div className="font-semibold">Block External URLs &amp; Links</div>
+                          <div className="text-[11px] text-[#6E6366]">
+                            Reject http://, https://, bit.ly &amp; phishing links
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={modCfg.blockExternalUrlsInMessages}
+                          onChange={(e) =>
+                            updatePlatformSettings(
+                              {
+                                guestbookModerationConfig: {
+                                  ...modCfg,
+                                  blockExternalUrlsInMessages: e.target.checked,
+                                },
+                              },
+                              actorEmail
+                            )
+                          }
+                          className="w-4 h-4 accent-[#782F40]"
+                        />
+                      </label>
+
+                      <label className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-between cursor-pointer">
+                        <div>
+                          <div className="font-semibold">Block Phone &amp; Email Harvesting</div>
+                          <div className="text-[11px] text-[#6E6366]">
+                            Prevent public exposure of guest contact info
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={modCfg.stripContactInfoFromMessages}
+                          onChange={(e) =>
+                            updatePlatformSettings(
+                              {
+                                guestbookModerationConfig: {
+                                  ...modCfg,
+                                  stripContactInfoFromMessages: e.target.checked,
+                                },
+                              },
+                              actorEmail
+                            )
+                          }
+                          className="w-4 h-4 accent-[#782F40]"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-2 text-xs">
+                      <div className="font-semibold">
+                        Blocked Spam / Abusive Keywords ({modCfg.blockedKeywords.length})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {modCfg.blockedKeywords.map((kw) => (
+                          <span
+                            key={kw}
+                            className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#E5DDD0] font-mono text-[11px] inline-flex items-center gap-1.5"
+                          >
+                            <span>{kw}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updatePlatformSettings(
+                                  {
+                                    guestbookModerationConfig: {
+                                      ...modCfg,
+                                      blockedKeywords: modCfg.blockedKeywords.filter(
+                                        (item) => item !== kw
+                                      ),
+                                    },
+                                  },
+                                  actorEmail
+                                )
+                              }
+                              className="text-red-700 hover:text-red-900 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={newBlockedKeyword}
+                          onChange={(e) => setNewBlockedKeyword(e.target.value)}
+                          placeholder="Add blocked spam keyword..."
+                          className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#D8CFC0] text-xs w-64"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const clean = newBlockedKeyword.trim().toLowerCase();
+                            if (!clean) return;
+                            if (!modCfg.blockedKeywords.includes(clean)) {
+                              updatePlatformSettings(
+                                {
+                                  guestbookModerationConfig: {
+                                    ...modCfg,
+                                    blockedKeywords: [...modCfg.blockedKeywords, clean],
+                                  },
+                                },
+                                actorEmail
+                              );
+                            }
+                            setNewBlockedKeyword('');
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-[#782F40] text-white font-semibold cursor-pointer"
+                        >
+                          + Add Keyword
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Phase 5: Supported Language Management */}
+                  <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+                    <div>
+                      <span className="text-xs font-semibold text-[#782F40]">
+                        Phase 5 · Multilingual Platform Governance
+                      </span>
+                      <h3 className="font-serif text-xl text-[#1F1A1C]">
+                        Supported Celebration Website &amp; RSVP Languages
+                      </h3>
+                      <p className="text-xs text-[#6E6366]">
+                        English and Hindi are live in Phase 5. Extensible dictionary architecture is ready for additional regional Indian languages.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                      {langs.map((lang) => (
+                        <div
+                          key={lang.code}
+                          className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="font-bold text-[#1F1A1C]">
+                              {lang.nameEnglish} ({lang.nameNative})
+                            </div>
+                            <div className="text-[11px] text-[#6E6366]">
+                              Code: <code className="font-mono">{lang.code}</code> ·{' '}
+                              {lang.isDefault ? 'Platform Default' : 'Guest Switchable'}
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            disabled={lang.isDefault}
+                            checked={lang.isEnabled}
+                            onChange={(e) =>
+                              updatePlatformSettings(
+                                {
+                                  supportedLanguages: langs.map((l) =>
+                                    l.code === lang.code
+                                      ? { ...l, isEnabled: e.target.checked }
+                                      : l
+                                  ),
+                                },
+                                actorEmail
+                              )
+                            }
+                            className="w-4 h-4 accent-[#782F40]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+
+            {/* Phase 5: Canonical Guest Reminder Templates Management */}
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-4">
+              <div>
+                <span className="text-xs font-semibold text-[#782F40]">
+                  Phase 5 · Guest Reminder Templates Manager
+                </span>
+                <h3 className="font-serif text-xl text-[#1F1A1C]">
+                  Default Manual WhatsApp &amp; Copyable Reminder Templates (English &amp; हिंदी)
+                </h3>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                {reminderTemplates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#782F40]">
+                        {tpl.labelEn} / {tpl.labelHi}
+                      </span>
+                      <span className="font-mono text-[10px] text-[#6E6366]">{tpl.category}</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">
+                          English Template
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={tpl.bodyEn}
+                          onChange={(e) =>
+                            updateReminderTemplate(
+                              tpl.id,
+                              { bodyEn: e.target.value },
+                              actorEmail
+                            )
+                          }
+                          className="w-full p-2.5 rounded-lg bg-white border border-[#D8CFC0] text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">
+                          हिंदी (Hindi) Template
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={tpl.bodyHi}
+                          onChange={(e) =>
+                            updateReminderTemplate(
+                              tpl.id,
+                              { bodyHi: e.target.value },
+                              actorEmail
+                            )
+                          }
+                          className="w-full p-2.5 rounded-lg bg-white border border-[#D8CFC0] text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

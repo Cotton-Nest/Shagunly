@@ -42,6 +42,13 @@ import {
   buildGuestSpecificRsvpUrl,
   computeGuestRsvpAnalytics,
 } from '../utils/phase3QuotaEngine';
+import {
+  interpolateReminderTemplate,
+  buildManualWhatsAppShareUrl,
+  buildPersonalizedGuestInvitationSharePackage,
+  type GuestReminderCategoryKey,
+  type SupportedLanguageCode,
+} from '../utils/phase5EngagementEngine';
 
 interface GuestEventManagerPanelProps {
   onNotify: (msg: string) => void;
@@ -80,6 +87,7 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
     getGuestGroupsForWedding,
     addCustomGuestGroup,
     removeCustomGuestGroup,
+    reminderTemplates,
   } = useTenant();
 
   const weddingId = activeWedding.id || 'wedding_aarav_ananya';
@@ -148,6 +156,14 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
   const [advisorOpen, setAdvisorOpen] = useState(false);
   const [advisorExtraGuests, setAdvisorExtraGuests] = useState<number>(25);
   const [advisorExtraCelebrations, setAdvisorExtraCelebrations] = useState<number>(0);
+
+  // Phase 5: Guest Reminders Studio State
+  const [selectedReminderCategory, setSelectedReminderCategory] =
+    useState<GuestReminderCategoryKey>('pending_rsvp');
+  const [reminderLanguage, setReminderLanguage] = useState<SupportedLanguageCode>('en');
+  const [reminderTargetGuestId, setReminderTargetGuestId] = useState<string>('first');
+  const [reminderCeremonyTitle, setReminderCeremonyTitle] = useState<string>('');
+  const [customReminderOverride, setCustomReminderOverride] = useState<string>('');
 
   const canUseCsvImport = activeMembership.tierOrder >= (upgradePolicy.csvImportMinTier ?? 1);
   const canCreateCustomGroups =
@@ -1440,24 +1456,56 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
                           type="button"
                           onClick={() => {
                             markGuestInvitationSharedManual(weddingId, g.id);
-                            const msg = `Namaste ${
-                              g.name || g.fullName
-                            }! You are warmly invited to ${
-                              activeWedding.coupleNames
-                            }'s celebration. Please confirm your RSVP here: ${rsvpUrl}`;
+                            const pkg = buildPersonalizedGuestInvitationSharePackage({
+                              guest: g,
+                              wedding: activeWedding,
+                              language: reminderLanguage,
+                            });
+                            const textToCopy =
+                              reminderLanguage === 'hi'
+                                ? pkg.personalizedMessageHi
+                                : pkg.personalizedMessageEn;
                             if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                              navigator.clipboard.writeText(msg);
+                              navigator.clipboard.writeText(textToCopy);
                             }
                             onNotify(
-                              `Marked "${g.name || g.fullName}" as Shared Manually and copied personalised invite message.`
+                              `Copied personalised invitation (${pkg.assignedCeremonies.length} assigned ceremonies) for "${g.name || g.fullName}".`
+                            );
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#262626] inline-flex items-center gap-1 cursor-pointer"
+                          title="Copy personalised invitation message"
+                        >
+                          <Copy className="w-3.5 h-3.5 text-[#782F40]" />
+                          <span>Copy Invite</span>
+                        </button>
+                        <a
+                          href={
+                            reminderLanguage === 'hi'
+                              ? buildPersonalizedGuestInvitationSharePackage({
+                                  guest: g,
+                                  wedding: activeWedding,
+                                  language: 'hi',
+                                }).whatsAppShareUrlHi
+                              : buildPersonalizedGuestInvitationSharePackage({
+                                  guest: g,
+                                  wedding: activeWedding,
+                                  language: 'en',
+                                }).whatsAppShareUrlEn
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            markGuestInvitationSharedManual(weddingId, g.id);
+                            onNotify(
+                              `Opened manual WhatsApp share for "${g.name || g.fullName}".`
                             );
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                          title="Copy personalised WhatsApp message and mark shared manually"
+                          title="Open manual WhatsApp share with personalised link"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
-                          <span>Share</span>
-                        </button>
+                          <span>WhatsApp</span>
+                        </a>
                       </>
                     )}
 
@@ -1521,6 +1569,232 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
               </div>
             </div>
           )}
+        </div>
+
+        {/* =====================================================================
+            PHASE 5: CUSTOMIZABLE GUEST REMINDERS & MANUAL WHATSAPP STUDIO
+        ===================================================================== */}
+        <div className="pt-6 border-t border-[#E4D5C3] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-semibold text-[#782F40]">
+                Phase 5 · Guest Reminders &amp; Manual WhatsApp Templates (Zero Paid API Cost)
+              </span>
+              <h4 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                Personalized Reminder Messages (English &amp; हिंदी)
+              </h4>
+            </div>
+            <div className="inline-flex items-center rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  setReminderLanguage('en');
+                  setCustomReminderOverride('');
+                }}
+                className={`px-3 py-1 rounded-lg cursor-pointer ${
+                  reminderLanguage === 'en'
+                    ? 'bg-[#782F40] text-white'
+                    : 'text-[#262626]/75'
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setReminderLanguage('hi');
+                  setCustomReminderOverride('');
+                }}
+                className={`px-3 py-1 rounded-lg cursor-pointer ${
+                  reminderLanguage === 'hi'
+                    ? 'bg-[#782F40] text-white'
+                    : 'text-[#262626]/75'
+                }`}
+              >
+                हिंदी (Hindi)
+              </button>
+            </div>
+          </div>
+
+          {/* 5 Reminder Category Tabs */}
+          <div className="flex flex-wrap gap-2">
+            {reminderTemplates.map((tpl) => {
+              const active = selectedReminderCategory === tpl.category;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedReminderCategory(tpl.category);
+                    setCustomReminderOverride('');
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#782F40] text-white border-[#782F40]'
+                      : 'bg-[#FAF7F2] text-[#262626] border-[#E4D5C3] hover:border-[#782F40]/50'
+                  }`}
+                >
+                  {reminderLanguage === 'hi' ? tpl.labelHi : tpl.labelEn}
+                </button>
+              );
+            })}
+          </div>
+
+          {(() => {
+            const activeTemplate =
+              reminderTemplates.find((t) => t.category === selectedReminderCategory) ||
+              reminderTemplates[0];
+            const targetGuest =
+              (reminderTargetGuestId === 'first'
+                ? normalizedGuests[0]
+                : normalizedGuests.find((g) => g.id === reminderTargetGuestId)) ||
+              normalizedGuests[0];
+            const selectedCeremony =
+              ceremonies.find((c) => c.title === reminderCeremonyTitle) || ceremonies[0];
+            const baseTemplateStr =
+              reminderLanguage === 'hi'
+                ? activeTemplate?.bodyHi || ''
+                : activeTemplate?.bodyEn || '';
+
+            const rsvpUrl = targetGuest?.rsvpToken
+              ? buildGuestSpecificRsvpUrl(targetGuest.rsvpToken)
+              : `${typeof window !== 'undefined' ? window.location.origin : 'https://shagunshri.in'}/w/${activeWedding.slug}`;
+            const websiteUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://shagunshri.in'}/w/${activeWedding.slug}`;
+
+            const interpolatedMessage =
+              customReminderOverride ||
+              interpolateReminderTemplate({
+                templateText: baseTemplateStr,
+                guestName: targetGuest?.name || targetGuest?.fullName || 'Honoured Guest',
+                celebrationTitle: activeWedding.coupleNames,
+                date: selectedCeremony
+                  ? `${selectedCeremony.date} · ${selectedCeremony.time}`
+                  : activeWedding.weddingDate,
+                city: activeWedding.city,
+                venue: selectedCeremony?.venue || activeWedding.venue,
+                ceremonyName: selectedCeremony?.title,
+                invitedCount: targetGuest ? getGuestInvitedAttendees(targetGuest) : 2,
+                rsvpUrl,
+                websiteUrl,
+              });
+
+            const manualWaUrl = buildManualWhatsAppShareUrl({
+              messageText: interpolatedMessage,
+              mobileNumber: targetGuest?.mobileNumber,
+            });
+
+            return (
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Preview / Personalize for Invited Guest
+                    </label>
+                    <select
+                      value={targetGuest?.id || 'first'}
+                      onChange={(e) => {
+                        setReminderTargetGuestId(e.target.value);
+                        setCustomReminderOverride('');
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3]"
+                    >
+                      {normalizedGuests.length === 0 ? (
+                        <option value="first">Sample Guest (Add guests above)</option>
+                      ) : (
+                        normalizedGuests.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name || g.fullName} ({normalizeGuestRsvpForDisplay(g.rsvpStatus)})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Specific Ceremony (For Ceremony / Schedule Reminders)
+                    </label>
+                    <select
+                      value={selectedCeremony?.title || ''}
+                      onChange={(e) => {
+                        setReminderCeremonyTitle(e.target.value);
+                        setCustomReminderOverride('');
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3]"
+                    >
+                      {ceremonies.map((c) => (
+                        <option key={c.id} value={c.title}>
+                          {c.title} ({c.date} · {c.time})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-semibold">
+                      Customizable Reminder Message (Uses existing guest RSVP token)
+                    </label>
+                    {customReminderOverride && (
+                      <button
+                        type="button"
+                        onClick={() => setCustomReminderOverride('')}
+                        className="text-[11px] font-semibold text-[#782F40] underline cursor-pointer"
+                      >
+                        Reset to Template Default
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={interpolatedMessage}
+                    onChange={(e) => setCustomReminderOverride(e.target.value)}
+                    className="w-full p-3 rounded-xl bg-white border border-[#E4D5C3] text-xs leading-relaxed"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-[#262626]/70">
+                    Manual sharing only — no paid WhatsApp Business API, SMS gateway, or live Resend email is triggered.
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                          navigator.clipboard.writeText(interpolatedMessage);
+                          onNotify('Copied personalized reminder message to clipboard!');
+                        }
+                      }}
+                      className="px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Reminder Text</span>
+                    </button>
+                    <a
+                      href={manualWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        if (targetGuest) {
+                          markGuestInvitationSharedManual(weddingId, targetGuest.id);
+                        }
+                        onNotify(
+                          `Opened manual WhatsApp reminder for ${
+                            targetGuest?.name || 'guest'
+                          }.`
+                        );
+                      }}
+                      className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Open in WhatsApp (Manual)</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

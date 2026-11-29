@@ -39,6 +39,7 @@
         "heroImageUrl": { "type": "string", "maxLength": 500 },
         "coupleImageUrl": { "type": "string", "maxLength": 500 },
         "themeId": { "type": "string", "maxLength": 64 },
+        "websiteConfigSummary": { "type": "string", "maxLength": 2000 },
         "publicationStatus": {
           "type": "string",
           "enum": ["published", "draft", "unpublished", "suspended"]
@@ -104,6 +105,7 @@
         "heroImageUrl": { "type": "string", "maxLength": 500 },
         "coupleImageUrl": { "type": "string", "maxLength": 500 },
         "themeId": { "type": "string", "maxLength": 64 },
+        "websiteConfigSummary": { "type": "string", "maxLength": 2000 },
         "publicationStatus": { "type": "string", "enum": ["published", "unpublished", "suspended"] },
         "visibility": { "type": "string", "enum": ["public", "unlisted", "private"] },
         "updatedAt": { "type": "number" }
@@ -249,10 +251,17 @@
         "id": { "type": "string", "maxLength": 64 },
         "name": { "type": "string", "maxLength": 100 },
         "tier": { "type": "string", "enum": ["Included Free", "Future Premium Preview"] },
+        "tierCategory": { "type": "string", "enum": ["Standard", "Premium", "Shahi Exclusive"] },
+        "minTierOrder": { "type": "number" },
+        "orderIndex": { "type": "number" },
+        "version": { "type": "number" },
+        "defaultAnimationId": { "type": "string", "maxLength": 64 },
+        "defaultFontPairing": { "type": "string", "maxLength": 64 },
         "isEnabled": { "type": "boolean" },
         "primaryColor": { "type": "string", "maxLength": 16 },
         "accentColor": { "type": "string", "maxLength": 16 },
-        "canvasBg": { "type": "string", "maxLength": 16 }
+        "canvasBg": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "number" }
       },
       "required": ["id", "name", "tier", "isEnabled"]
     },

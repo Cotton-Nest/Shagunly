@@ -15,9 +15,16 @@ import {
   PublicationStatusType,
   WEDDING_THEMES,
   WeddingThemeSpec,
+  WebsiteMemoryItem,
   resolveWeddingTheme,
   SHAGUNLY_IMAGES,
 } from '../data/shagunlyData';
+import {
+  sanitizeStudioCopy,
+  sanitizeStudioUrl,
+  buildResolvedWebsiteStudioConfig,
+  syncWebsiteThemeToWeddingCard,
+} from '../utils/websiteStudioEngine';
 import {
   getCelebrationProfile,
   formatHonoreeDisplayNames,
@@ -70,6 +77,7 @@ import {
   INITIAL_SEEDED_GUESTS,
   calculatePackageBuilderSummary,
   evaluateMembershipExpiry,
+  evaluateWebsiteStudioEntitlements,
   createInitialFreeShubhMembership,
   getGuestInvitedAttendees,
   normalizeGuestRecord,
@@ -93,13 +101,36 @@ import {
   SecureQrConfigState,
   EmailQuotaMetrics,
 } from '../data/secureQrLock';
+import {
+  DEFAULT_GUESTBOOK_MODERATION_CONFIG,
+  DEFAULT_GUEST_REMINDER_TEMPLATES,
+  DEFAULT_PLATFORM_LANGUAGES,
+  type GuestbookModerationPolicyConfig,
+  type GuestReminderTemplateSpec,
+  type PlatformLanguageConfigItem,
+  isChildRelatedCelebration,
+  isGuestMemoriesContributionAllowed,
+  validateAndSanitizeGuestSubmission,
+} from '../utils/phase5EngagementEngine';
+import {
+  DEFAULT_PAYMENT_MODE_GOVERNANCE_CONFIG,
+  defaultMockSandboxPaymentAdapter,
+  buildBahiKhataRecordFromPaymentRequest,
+  buildOfflineCashOrPhysicalBahiKhataRecord,
+  type PaymentModeGovernanceConfig,
+  type GiftingExecutionMode,
+  type CommonBahiKhataGiftCategory,
+  type ProviderIndependentPaymentRequest,
+  type SimulatedProviderWebhookEvent,
+  type ProviderWebhookProcessResult,
+} from '../services/providerIndependentGiftingEngine';
 
 const TENANT_STORAGE_KEY = 'shagunly_saas_tenants_v4';
 const DRAFTS_STORAGE_KEY = 'shagunly_saas_drafts_v3';
 const ACTIVE_TENANT_ID_KEY = 'shagunly_active_wedding_id_v3';
 const COMMISSION_STORAGE_KEY = 'shagunly_commission_settings_v3';
 const COMMISSION_HISTORY_KEY = 'shagunly_commission_history_v3';
-const THEMES_STORAGE_KEY = 'shagunly_managed_themes_v4_vibrant';
+const THEMES_STORAGE_KEY = 'shagunly_managed_themes_v5_phase4';
 const PLATFORM_SETTINGS_KEY = 'shagunly_platform_settings_v4';
 const REPORTS_STORAGE_KEY = 'shagunly_content_reports_v3';
 const ANNOUNCEMENTS_STORAGE_KEY = 'shagunly_announcements_v4';
@@ -120,6 +151,11 @@ const UPGRADE_POLICY_STORAGE_KEY = 'shagunshri_v2_upgrade_policy';
 // Phase 3 Storage Keys
 const CONSUMED_LEDGER_STORAGE_KEY = 'shagunshri_v3_consumed_ledger';
 const GUEST_GROUPS_STORAGE_KEY = 'shagunshri_v3_guest_groups';
+// Phase 5 Storage Keys
+const REMINDER_TEMPLATES_STORAGE_KEY = 'shagunshri_v5_reminder_templates';
+// Phase 6 Isolated Sandbox Storage Keys
+const PAYMENT_GOVERNANCE_STORAGE_KEY = 'shagunshri_v6_payment_governance_sandbox';
+const ISOLATED_PAYMENT_REQUESTS_STORAGE_KEY = 'shagunshri_v6_isolated_payment_requests_sandbox';
 
 export interface CommissionSettingsState {
   id: string;
@@ -194,6 +230,12 @@ export interface PlatformSettingsState {
   termsOfServiceSummary: string;
   refundPolicySummary: string;
   updatedAtIso: string;
+  /** Phase 5: Feature availability toggles, Guestbook moderation & Supported languages */
+  guestMemoriesContributionEnabled?: boolean;
+  multilingualSupportEnabled?: boolean;
+  postCelebrationModeEnabled?: boolean;
+  guestbookModerationConfig?: GuestbookModerationPolicyConfig;
+  supportedLanguages?: PlatformLanguageConfigItem[];
 }
 
 export interface AuditLogEntry {
@@ -285,6 +327,12 @@ interface TenantContextType {
   deleteGalleryPhoto: (weddingId: string, photoId: string) => void;
   // Guestbook management
   addGuestbookEntry: (weddingId: string, guestName: string, relation: string, message: string) => GuestbookEntry;
+  submitGuestbookWish: (params: {
+    weddingId: string;
+    guestName: string;
+    relation: string;
+    message: string;
+  }) => { success: boolean; error?: string; entry?: GuestbookEntry };
   moderateGuestbookEntry: (weddingId: string, entryId: string, status: 'approved' | 'hidden' | 'pending') => void;
   deleteGuestbookEntry: (weddingId: string, entryId: string) => void;
   // Contribution simulation (locks current commission rate)
@@ -305,6 +353,39 @@ interface TenantContextType {
   restoreWeddingWebsite: (weddingId: string, adminEmail: string) => void;
   updateManagedTheme: (themeId: string, updates: Partial<WeddingThemeSpec>, adminEmail: string) => void;
   createManagedTheme: (newTheme: WeddingThemeSpec, adminEmail: string) => void;
+  reorderManagedTheme: (themeId: string, direction: 'up' | 'down', adminEmail: string) => void;
+  addCelebrationMemory: (
+    weddingId: string,
+    memory: Omit<WebsiteMemoryItem, 'id' | 'createdAtDisplay'>
+  ) => { success: boolean; error?: string; memory?: WebsiteMemoryItem };
+  submitGuestMemoryContribution: (
+    weddingId: string,
+    input: {
+      title: string;
+      authorName: string;
+      authorRelation: string;
+      message: string;
+      photoUrl: string;
+      eventTag?: string;
+    }
+  ) => { success: boolean; error?: string; memory?: WebsiteMemoryItem };
+  moderateCelebrationMemory: (
+    weddingId: string,
+    memoryId: string,
+    status: 'approved' | 'pending' | 'hidden'
+  ) => void;
+  deleteCelebrationMemory: (weddingId: string, memoryId: string) => void;
+  // Phase 5: Guest Reminder Templates
+  reminderTemplates: GuestReminderTemplateSpec[];
+  updateReminderTemplate: (
+    templateId: string,
+    updates: Partial<GuestReminderTemplateSpec>,
+    actorEmail?: string
+  ) => void;
+  syncWebsiteThemeToCoupleCards: (
+    weddingId: string,
+    cardId?: string
+  ) => { syncedCount: number };
   submitContentReport: (report: Omit<ContentReportItem, 'id' | 'status' | 'createdAtIso' | 'displayDate'>) => ContentReportItem;
   updateContentReportStatus: (
     reportId: string,
@@ -502,6 +583,70 @@ interface TenantContextType {
     reason?: string;
     bearerToken?: string;
   }) => Promise<{ success: boolean; error?: string; state?: SecureQrConfigState }>;
+  // Phase 6 — Provider-Independent Digital Gifting Architecture & Isolated Payment Lifecycle
+  paymentGovernanceConfig: PaymentModeGovernanceConfig;
+  updatePaymentGovernanceConfig: (
+    patch: Partial<PaymentModeGovernanceConfig>,
+    adminEmail?: string
+  ) => void;
+  toggleCelebrationGiftingSuspension: (
+    weddingId: string,
+    suspended: boolean,
+    reason: string,
+    adminEmail?: string
+  ) => void;
+  isolatedPaymentRequests: ProviderIndependentPaymentRequest[];
+  createSimulatedPaymentRequest: (params: {
+    weddingId: string;
+    giftingModeOverride?: GiftingExecutionMode;
+    giftCategory: CommonBahiKhataGiftCategory;
+    goalId?: string | null;
+    amountInr: number;
+    contributorDisplayName: string;
+    contributorRelation: string;
+    isAnonymous: boolean;
+    blessingMessage: string;
+  }) => {
+    success: boolean;
+    error?: string;
+    request?: ProviderIndependentPaymentRequest;
+  };
+  markGuestIHavePaid: (
+    paymentRequestId: string,
+    guestProvidedUtr?: string
+  ) => {
+    success: boolean;
+    error?: string;
+    request?: ProviderIndependentPaymentRequest;
+    contribution?: ContributionRecord;
+  };
+  triggerSimulatedProviderNotification: (params: {
+    paymentRequestId: string;
+    scenario:
+      | 'valid_verified'
+      | 'duplicate_event'
+      | 'wrong_amount'
+      | 'wrong_recipient'
+      | 'wrong_currency'
+      | 'cross_celebration'
+      | 'delayed_expired'
+      | 'conflicting_status'
+      | 'failed'
+      | 'expired';
+  }) => ProviderWebhookProcessResult;
+  recordOfflineCashOrPhysicalGift: (params: {
+    weddingId: string;
+    giftCategory: 'cash_gift' | 'physical_gift';
+    contributorDisplayName: string;
+    contributorRelation: string;
+    amountInr: number;
+    physicalGiftDescription?: string;
+    blessingMessage?: string;
+  }) => {
+    success: boolean;
+    error?: string;
+    record?: ContributionRecord;
+  };
 }
 
 const DEFAULT_COMMISSION_SETTINGS: CommissionSettingsState = {
@@ -560,6 +705,11 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsState = {
   refundPolicySummary:
     'All contributions and membership upgrades operate in development simulation mode. Live payment collection remains disabled until Option C production launch.',
   updatedAtIso: '2026-11-28T10:00:00.000Z',
+  guestMemoriesContributionEnabled: true,
+  multilingualSupportEnabled: true,
+  postCelebrationModeEnabled: true,
+  guestbookModerationConfig: DEFAULT_GUESTBOOK_MODERATION_CONFIG,
+  supportedLanguages: DEFAULT_PLATFORM_LANGUAGES,
 };
 
 const DEFAULT_CONTENT_REPORTS: ContentReportItem[] = [
@@ -733,12 +883,18 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [commissionHistory, setCommissionHistory] = useState<CommissionRevisionEntry[]>(() =>
     loadFromStorage(COMMISSION_HISTORY_KEY, DEFAULT_COMMISSION_HISTORY)
   );
-  const [managedThemes, setManagedThemes] = useState<WeddingThemeSpec[]>(() =>
-    loadFromStorage(
-      THEMES_STORAGE_KEY,
-      WEDDING_THEMES.map((t) => ({ ...t, isEnabled: t.isEnabled ?? true }))
-    )
-  );
+  const [managedThemes, setManagedThemes] = useState<WeddingThemeSpec[]>(() => {
+    const stored = loadFromStorage<WeddingThemeSpec[] | null>(THEMES_STORAGE_KEY, null);
+    if (Array.isArray(stored) && stored.length >= WEDDING_THEMES.length) {
+      return stored;
+    }
+    return WEDDING_THEMES.map((t, idx) => ({
+      ...t,
+      orderIndex: t.orderIndex ?? idx,
+      version: t.version ?? 1,
+      isEnabled: t.isEnabled ?? true,
+    }));
+  });
   const [platformSettings, setPlatformSettings] = useState<PlatformSettingsState>(() =>
     loadFromStorage(PLATFORM_SETTINGS_KEY, DEFAULT_PLATFORM_SETTINGS)
   );
@@ -753,6 +909,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() =>
     loadFromStorage(AUDIT_LOGS_STORAGE_KEY, DEFAULT_AUDIT_LOGS)
+  );
+  const [reminderTemplates, setReminderTemplates] = useState<GuestReminderTemplateSpec[]>(() =>
+    loadFromStorage(REMINDER_TEMPLATES_STORAGE_KEY, DEFAULT_GUEST_REMINDER_TEMPLATES)
   );
 
   // Spark free-tier telemetry counters
@@ -845,6 +1004,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     defaultCelebrationRepository.saveLocal(AUDIT_LOGS_STORAGE_KEY, auditLogs);
   }, [auditLogs]);
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(REMINDER_TEMPLATES_STORAGE_KEY, reminderTemplates);
+  }, [reminderTemplates]);
 
   // Digital Celebration Card Studio State
   const [cardTemplates, setCardTemplates] = useState<WeddingCardTemplateSpec[]>(() => {
@@ -960,6 +1123,43 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     Record<string, 'idle' | 'loading' | 'verified' | 'error'>
   >({});
   const [emailQuotaMetrics, setEmailQuotaMetrics] = useState<EmailQuotaMetrics | null>(null);
+
+  // Phase 6: Provider-Independent Payment Mode Governance & Isolated Payment Requests State
+  const [paymentGovernanceConfig, setPaymentGovernanceConfig] =
+    useState<PaymentModeGovernanceConfig>(() => ({
+      ...DEFAULT_PAYMENT_MODE_GOVERNANCE_CONFIG,
+      ...loadFromStorage<Partial<PaymentModeGovernanceConfig>>(
+        PAYMENT_GOVERNANCE_STORAGE_KEY,
+        {}
+      ),
+      // Hard-enforce production safety gates regardless of stored values
+      liveProductionPaymentsEnabled: false,
+      productionActivationLockoutActive: true,
+    }));
+
+  const [isolatedPaymentRequests, setIsolatedPaymentRequests] = useState<
+    ProviderIndependentPaymentRequest[]
+  >(() =>
+    loadFromStorage<ProviderIndependentPaymentRequest[]>(
+      ISOLATED_PAYMENT_REQUESTS_STORAGE_KEY,
+      []
+    )
+  );
+  const [processedWebhookEventIds, setProcessedWebhookEventIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(
+      PAYMENT_GOVERNANCE_STORAGE_KEY,
+      paymentGovernanceConfig
+    );
+  }, [paymentGovernanceConfig]);
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(
+      ISOLATED_PAYMENT_REQUESTS_STORAGE_KEY,
+      isolatedPaymentRequests
+    );
+  }, [isolatedPaymentRequests]);
 
   useEffect(() => {
     defaultCelebrationRepository.saveLocal(MEMBERSHIP_PLANS_STORAGE_KEY, membershipPlans);
@@ -2175,17 +2375,102 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
+  const submitGuestbookWish = (params: {
+    weddingId: string;
+    guestName: string;
+    relation: string;
+    message: string;
+  }): { success: boolean; error?: string; entry?: GuestbookEntry } => {
+    if (!platformSettings.guestbookEnabled) {
+      return {
+        success: false,
+        error: 'The Digital Guestbook is currently disabled by platform settings.',
+      };
+    }
+    const targetWedding = weddings.find((w) => w.id === params.weddingId);
+    if (!targetWedding) {
+      return { success: false, error: 'Celebration not found.' };
+    }
+    if (
+      targetWedding.privacy?.disableGuestbook ||
+      targetWedding.themeConfig?.sectionVisibility?.guestbook === false
+    ) {
+      return {
+        success: false,
+        error: 'The Digital Guestbook is currently closed by the celebration host.',
+      };
+    }
+
+    const validation = validateAndSanitizeGuestSubmission({
+      authorName: params.guestName,
+      relation: params.relation,
+      message: params.message,
+      moderationConfig:
+        platformSettings.guestbookModerationConfig || DEFAULT_GUESTBOOK_MODERATION_CONFIG,
+    });
+
+    if (!validation.valid) {
+      return {
+        success: false,
+        error: validation.error || 'Could not validate guestbook wish.',
+      };
+    }
+
+    const isChild = isChildRelatedCelebration({
+      category: targetWedding.celebrationCategory,
+      coupleNames: targetWedding.coupleNames,
+      storyQuote: targetWedding.storyExcerpt,
+    });
+    const holdForModeration =
+      Boolean(targetWedding.privacy?.guestbookModerationEnabled) ||
+      validation.flaggedForReview ||
+      isChild;
+
+    const now = new Date();
+    const newEntry: GuestbookEntry = {
+      id: `gb_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
+      weddingId: params.weddingId,
+      guestName: validation.sanitizedAuthorName,
+      relation: validation.sanitizedRelation,
+      message: validation.sanitizedMessage,
+      createdAtIso: now.toISOString(),
+      displayDate: now.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+      status: holdForModeration ? 'pending' : 'approved',
+    };
+
+    setWeddings((prev) =>
+      prev.map((w) => {
+        if (w.id !== params.weddingId) return w;
+        return {
+          ...w,
+          guestbook: [newEntry, ...(w.guestbook || [])],
+        };
+      })
+    );
+
+    recordSparkWrite(1);
+    return { success: true, entry: newEntry };
+  };
+
   const addGuestbookEntry = (
     weddingId: string,
     guestName: string,
     relation: string,
     message: string
   ): GuestbookEntry => {
-    const cleanName = sanitizeUserText(guestName, 80) || 'Wedding Well-Wisher';
+    const res = submitGuestbookWish({ weddingId, guestName, relation, message });
+    if (res.success && res.entry) {
+      return res.entry;
+    }
+    const cleanName = sanitizeUserText(guestName, 80) || 'Celebration Well-Wisher';
     const cleanRel = sanitizeUserText(relation, 60) || 'Family & Friends';
     const cleanMsg =
       sanitizeUserText(message, 500) ||
-      'Wishing you both a lifetime of love and happiness!';
+      'Wishing you a lifetime of joy and happiness!';
     const targetWedding = weddings.find((w) => w.id === weddingId);
     const moderationOn = Boolean(targetWedding?.privacy?.guestbookModerationEnabled);
 
@@ -2522,27 +2807,325 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updates: Partial<WeddingThemeSpec>,
     adminEmail: string
   ) => {
+    let updatedTheme: WeddingThemeSpec | null = null;
     setManagedThemes((prev) =>
-      prev.map((t) => (t.id === themeId ? { ...t, ...updates } : t))
+      prev.map((t) => {
+        if (t.id !== themeId) return t;
+        const next: WeddingThemeSpec = {
+          ...t,
+          ...updates,
+          version: (t.version || 1) + 1,
+          updatedAtIso: new Date().toISOString(),
+        };
+        updatedTheme = next;
+        return next;
+      })
     );
+    if (updatedTheme) {
+      void defaultCelebrationRepository.syncWebsiteThemeSpec(updatedTheme, {
+        onWrite: recordSparkWrite,
+      });
+    }
     recordAuditLog(
       adminEmail,
       'platform_admin',
       'THEME_CONFIG_UPDATED',
       themeId,
-      `Updated wedding theme "${themeId}" (${Object.keys(updates).join(', ')}). Existing published websites remain intact.`
+      `Updated celebration theme "${themeId}" (${Object.keys(updates).join(', ')}). Existing published websites retain their locked colour/typography snapshot.`
     );
   };
 
   const createManagedTheme = (newTheme: WeddingThemeSpec, adminEmail: string) => {
-    setManagedThemes((prev) => [...prev, { ...newTheme, isEnabled: true }]);
+    const enriched: WeddingThemeSpec = {
+      ...newTheme,
+      isEnabled: newTheme.isEnabled ?? true,
+      orderIndex: newTheme.orderIndex ?? managedThemes.length,
+      version: newTheme.version ?? 1,
+      updatedAtIso: new Date().toISOString(),
+    };
+    setManagedThemes((prev) => [...prev, enriched]);
+    void defaultCelebrationRepository.syncWebsiteThemeSpec(enriched, {
+      onWrite: recordSparkWrite,
+    });
     recordAuditLog(
       adminEmail,
       'platform_admin',
       'THEME_CREATED',
       newTheme.id,
-      `Created new wedding website theme "${newTheme.name}" (${newTheme.tier}).`
+      `Created new celebration website theme "${newTheme.name}" (${newTheme.tierCategory || newTheme.tier}).`
     );
+  };
+
+  const reorderManagedTheme = (
+    themeId: string,
+    direction: 'up' | 'down',
+    adminEmail: string
+  ) => {
+    setManagedThemes((prev) => {
+      const sorted = [...prev].sort(
+        (a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999)
+      );
+      const idx = sorted.findIndex((t) => t.id === themeId);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= sorted.length) return prev;
+      const temp = sorted[idx];
+      sorted[idx] = sorted[targetIdx];
+      sorted[targetIdx] = temp;
+      return sorted.map((t, i) => ({ ...t, orderIndex: i }));
+    });
+    recordAuditLog(
+      adminEmail,
+      'platform_admin',
+      'THEME_REORDERED',
+      themeId,
+      `Reordered theme "${themeId}" ${direction}.`
+    );
+  };
+
+  const addCelebrationMemory = (
+    weddingId: string,
+    memoryInput: Omit<WebsiteMemoryItem, 'id' | 'createdAtDisplay'>
+  ): { success: boolean; error?: string; memory?: WebsiteMemoryItem } => {
+    const target = weddings.find((w) => w.id === weddingId);
+    if (!target) return { success: false, error: 'Celebration not found.' };
+
+    const cleanTitle = sanitizeStudioCopy(memoryInput.title, 90);
+    const cleanMessage = sanitizeStudioCopy(memoryInput.message, 450);
+    if (!cleanTitle || !cleanMessage) {
+      return { success: false, error: 'Memory title and heartfelt note are required.' };
+    }
+
+    const now = new Date();
+    const newMemory: WebsiteMemoryItem = {
+      id: `mem_${now.getTime()}_${Math.random().toString(36).slice(2, 5)}`,
+      title: cleanTitle,
+      authorName: sanitizeStudioCopy(memoryInput.authorName, 70) || target.coupleNames,
+      authorRelation: sanitizeStudioCopy(memoryInput.authorRelation, 50) || 'Family Keepsake',
+      message: cleanMessage,
+      photoUrl: sanitizeStudioUrl(memoryInput.photoUrl),
+      createdAtDisplay: now.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+      createdAtIso: now.toISOString(),
+      status: memoryInput.status || 'approved',
+      submittedByRole: memoryInput.submittedByRole || 'host',
+      eventTag: memoryInput.eventTag ? sanitizeStudioCopy(memoryInput.eventTag, 50) : undefined,
+    };
+
+    const currentDraft = drafts[weddingId] || target;
+    saveDraftChanges(weddingId, {
+      memories: [newMemory, ...(currentDraft.memories || [])],
+    });
+    return { success: true, memory: newMemory };
+  };
+
+  const submitGuestMemoryContribution = (
+    weddingId: string,
+    input: {
+      title: string;
+      authorName: string;
+      authorRelation: string;
+      message: string;
+      photoUrl: string;
+      eventTag?: string;
+    }
+  ): { success: boolean; error?: string; memory?: WebsiteMemoryItem } => {
+    const target = weddings.find((w) => w.id === weddingId);
+    if (!target) return { success: false, error: 'Celebration not found.' };
+
+    const membership = getUserMembershipForWedding(weddingId);
+    const entitlements = evaluateWebsiteStudioEntitlements(membership, membershipPlans);
+    const check = isGuestMemoriesContributionAllowed({
+      canUseMemoriesBook: entitlements.canUseMemoriesBook,
+      memoriesSectionEnabled: Boolean(
+        target.themeConfig?.sectionVisibility?.memories ?? true
+      ),
+      category: target.celebrationCategory,
+      coupleNames: target.coupleNames,
+      storyQuote: target.storyExcerpt,
+      explicitAllowGuestMemoryUploads: target.themeConfig?.allowGuestMemoryUploads,
+      platformGuestMemoriesEnabled: platformSettings.guestMemoriesContributionEnabled,
+    });
+
+    if (!check.allowed) {
+      return {
+        success: false,
+        error:
+          check.reason ||
+          'Guest photo contributions are not enabled for this celebration.',
+      };
+    }
+
+    const validation = validateAndSanitizeGuestSubmission({
+      authorName: input.authorName,
+      relation: input.authorRelation,
+      title: input.title,
+      message: input.message,
+      photoUrl: input.photoUrl,
+      moderationConfig:
+        platformSettings.guestbookModerationConfig || DEFAULT_GUESTBOOK_MODERATION_CONFIG,
+      requirePhotoUrl: true,
+    });
+
+    if (!validation.valid) {
+      return {
+        success: false,
+        error: validation.error || 'Could not validate guest photo memory contribution.',
+      };
+    }
+
+    const now = new Date();
+    const guestMemory: WebsiteMemoryItem = {
+      id: `mem_guest_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: validation.sanitizedTitle,
+      authorName: validation.sanitizedAuthorName,
+      authorRelation: validation.sanitizedRelation,
+      message: validation.sanitizedMessage,
+      photoUrl: validation.sanitizedPhotoUrl,
+      createdAtDisplay: now.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+      createdAtIso: now.toISOString(),
+      status: 'pending', // ALWAYS requires host approval before public display
+      submittedByRole: 'guest',
+      eventTag: input.eventTag ? sanitizeStudioCopy(input.eventTag, 50) : undefined,
+    };
+
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === weddingId
+          ? { ...w, memories: [guestMemory, ...(w.memories || [])] }
+          : w
+      )
+    );
+    setDrafts((prev) => {
+      const existingDraft = prev[weddingId];
+      if (!existingDraft) return prev;
+      return {
+        ...prev,
+        [weddingId]: {
+          ...existingDraft,
+          memories: [guestMemory, ...(existingDraft.memories || [])],
+        },
+      };
+    });
+
+    recordSparkWrite(1);
+    return { success: true, memory: guestMemory };
+  };
+
+  const moderateCelebrationMemory = (
+    weddingId: string,
+    memoryId: string,
+    status: 'approved' | 'pending' | 'hidden'
+  ) => {
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === weddingId
+          ? {
+              ...w,
+              memories: (w.memories || []).map((m) =>
+                m.id === memoryId ? { ...m, status } : m
+              ),
+            }
+          : w
+      )
+    );
+    setDrafts((prev) => {
+      const existingDraft = prev[weddingId];
+      if (!existingDraft) return prev;
+      return {
+        ...prev,
+        [weddingId]: {
+          ...existingDraft,
+          memories: (existingDraft.memories || []).map((m) =>
+            m.id === memoryId ? { ...m, status } : m
+          ),
+        },
+      };
+    });
+    recordSparkWrite(1);
+  };
+
+  const deleteCelebrationMemory = (weddingId: string, memoryId: string) => {
+    const target = weddings.find((w) => w.id === weddingId);
+    if (!target) return;
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === weddingId
+          ? {
+              ...w,
+              memories: (w.memories || []).filter((m) => m.id !== memoryId),
+            }
+          : w
+      )
+    );
+    const currentDraft = drafts[weddingId] || target;
+    saveDraftChanges(weddingId, {
+      memories: (currentDraft.memories || []).filter((m) => m.id !== memoryId),
+    });
+  };
+
+  const updateReminderTemplate = (
+    templateId: string,
+    updates: Partial<GuestReminderTemplateSpec>,
+    actorEmail = 'host@shagunshri.in'
+  ) => {
+    setReminderTemplates((prev) =>
+      prev.map((tpl) =>
+        tpl.id === templateId
+          ? {
+              ...tpl,
+              ...updates,
+              updatedAtIso: new Date().toISOString(),
+            }
+          : tpl
+      )
+    );
+    recordAuditLog(
+      actorEmail,
+      actorEmail.includes('admin') || actorEmail.includes('founder') || actorEmail.includes('adityaa')
+        ? 'platform_admin'
+        : 'wedding_owner',
+      'REMINDER_TEMPLATE_UPDATED',
+      templateId,
+      `Updated guest reminder template "${templateId}".`
+    );
+  };
+
+  const syncWebsiteThemeToCoupleCards = (
+    weddingId: string,
+    cardId?: string
+  ): { syncedCount: number } => {
+    const target = drafts[weddingId] || weddings.find((w) => w.id === weddingId);
+    if (!target) return { syncedCount: 0 };
+    const membership = getUserMembershipForWedding(weddingId);
+    const entitlements = evaluateWebsiteStudioEntitlements(membership, membershipPlans);
+    const { theme, config } = buildResolvedWebsiteStudioConfig(target, managedThemes);
+
+    let syncedCount = 0;
+    const nextCards = weddingCards.map((card) => {
+      if (card.weddingId !== weddingId) return card;
+      if (cardId && card.id !== cardId) return card;
+      syncedCount += 1;
+      return syncWebsiteThemeToWeddingCard({
+        card,
+        wedding: target,
+        themeSpec: theme,
+        themeConfig: config,
+        canRemoveBranding: entitlements.canRemoveBranding,
+      });
+    });
+
+    if (syncedCount > 0) {
+      setWeddingCards(nextCards);
+    }
+    return { syncedCount };
   };
 
   const submitContentReport = (
@@ -4531,6 +5114,522 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { success: true, membership: compMembership };
   };
 
+  // ============================================================================
+  // PHASE 6: PROVIDER-INDEPENDENT DIGITAL GIFTING & PAYMENT LIFECYCLE HANDLERS
+  // ============================================================================
+
+  const updatePaymentGovernanceConfig = (
+    patch: Partial<PaymentModeGovernanceConfig>,
+    adminEmail = 'adityaa.451485@gmail.com'
+  ) => {
+    const nowIso = new Date().toISOString();
+    setPaymentGovernanceConfig((prev) => {
+      const next: PaymentModeGovernanceConfig = {
+        ...prev,
+        ...patch,
+        // Never allow any frontend caller to bypass production payment lockout
+        liveProductionPaymentsEnabled: false,
+        productionActivationLockoutActive: true,
+        updatedAtIso: nowIso,
+        updatedByAdminEmail: adminEmail,
+      };
+      return next;
+    });
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'PHASE6_PAYMENT_GOVERNANCE_UPDATED',
+      'global_payment_governance',
+      `Updated Phase 6 Payment Governance config (${JSON.stringify(Object.keys(patch))}). Production payments remain locked out.`
+    );
+  };
+
+  const toggleCelebrationGiftingSuspension = (
+    weddingId: string,
+    suspended: boolean,
+    reason: string,
+    adminEmail = 'adityaa.451485@gmail.com'
+  ) => {
+    const nowIso = new Date().toISOString();
+    const cleanReason =
+      sanitizeUserText(reason, 220) ||
+      (suspended
+        ? 'Celebration digital gifting paused by Super Admin governance.'
+        : 'Celebration digital gifting restored.');
+    setPaymentGovernanceConfig((prev) => ({
+      ...prev,
+      celebrationGiftingSuspensionById: {
+        ...(prev.celebrationGiftingSuspensionById || {}),
+        [weddingId]: {
+          celebrationId: weddingId,
+          suspended,
+          reason: cleanReason,
+          updatedAtIso: nowIso,
+          updatedByEmail: adminEmail,
+        },
+      },
+      updatedAtIso: nowIso,
+      updatedByAdminEmail: adminEmail,
+    }));
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      suspended ? 'CELEBRATION_GIFTING_SUSPENDED' : 'CELEBRATION_GIFTING_RESTORED',
+      weddingId,
+      `${suspended ? 'Suspended' : 'Restored'} digital gifting for celebration ${weddingId}: ${cleanReason}`
+    );
+  };
+
+  const createSimulatedPaymentRequest = (params: {
+    weddingId: string;
+    giftingModeOverride?: GiftingExecutionMode;
+    giftCategory: CommonBahiKhataGiftCategory;
+    goalId?: string | null;
+    amountInr: number;
+    contributorDisplayName: string;
+    contributorRelation: string;
+    isAnonymous: boolean;
+    blessingMessage: string;
+  }): {
+    success: boolean;
+    error?: string;
+    request?: ProviderIndependentPaymentRequest;
+  } => {
+    const targetWedding = weddings.find((w) => w.id === params.weddingId) || activeWedding;
+    const weddingIdKey = targetWedding.id || 'wedding_aarav_ananya';
+    const secState = secureQrStateByWedding[weddingIdKey];
+    const fetchStatus = secureQrFetchStatusByWedding[weddingIdKey] || 'idle';
+
+    if (!secState) {
+      return {
+        success: false,
+        error:
+          'Live Secure QR Lock state could not be verified for this celebration. Gifting is fail-closed.',
+      };
+    }
+
+    const targetGoal =
+      params.goalId && params.goalId !== 'direct-upi-shagun'
+        ? targetWedding.wishlist.find((g) => g.id === params.goalId) || null
+        : null;
+
+    const cleanName =
+      sanitizeUserText(params.contributorDisplayName, 80) || 'Celebration Well-Wisher';
+    const cleanRelation = sanitizeUserText(params.contributorRelation, 60) || 'Family & Friends';
+    const cleanMessage =
+      sanitizeUserText(params.blessingMessage, 500) ||
+      'Sent with warm blessings and best wishes!';
+
+    const creation = defaultMockSandboxPaymentAdapter.createPaymentRequest({
+      wedding: targetWedding,
+      secureQrState: secState,
+      secureQrFetchStatus: fetchStatus,
+      governanceConfig: paymentGovernanceConfig,
+      giftingModeOverride: params.giftingModeOverride,
+      giftCategory: params.giftCategory,
+      goal: targetGoal,
+      amountInr: params.amountInr,
+      contributorDisplayName: cleanName,
+      contributorRelation: cleanRelation,
+      isAnonymous: params.isAnonymous,
+      blessingMessage: cleanMessage,
+    });
+
+    if (!creation.success || !creation.request) {
+      return creation;
+    }
+
+    setIsolatedPaymentRequests((prev) => [creation.request!, ...prev]);
+    return creation;
+  };
+
+  /**
+   * Section 7 Critical Rule:
+   * A guest clicking "I Have Paid" must NEVER automatically create a verified payment!
+   * It transitions the request to `'pending_verification'` and adds a pending (unconfirmed)
+   * record to the celebration's Digital Bahi-Khata.
+   */
+  const markGuestIHavePaid = (
+    paymentRequestId: string,
+    guestProvidedUtr?: string
+  ): {
+    success: boolean;
+    error?: string;
+    request?: ProviderIndependentPaymentRequest;
+    contribution?: ContributionRecord;
+  } => {
+    const existingReq = isolatedPaymentRequests.find(
+      (r) => r.paymentRequestId === paymentRequestId
+    );
+    if (!existingReq) {
+      return {
+        success: false,
+        error: 'Payment request not found in isolated sandbox session.',
+      };
+    }
+
+    const cleanUtr = sanitizeUserText(guestProvidedUtr || '', 40).trim();
+    const res = defaultMockSandboxPaymentAdapter.markGuestReportedPayment({
+      request: existingReq,
+      guestProvidedUtr: cleanUtr || undefined,
+    });
+
+    if (!res.success) {
+      setIsolatedPaymentRequests((prev) =>
+        prev.map((r) => (r.paymentRequestId === paymentRequestId ? res.updatedRequest : r))
+      );
+      return {
+        success: false,
+        error: res.error,
+        request: res.updatedRequest,
+      };
+    }
+
+    const targetWedding =
+      weddings.find((w) => w.id === existingReq.celebrationId) || activeWedding;
+    const normalizedUtr = (res.updatedRequest.upiTransactionRef || '').trim().toUpperCase();
+
+    // Check if UTR is already used on any non-rejected contribution in this celebration
+    const duplicateEntry = (targetWedding.contributions || []).find(
+      (c) =>
+        c.bahiKhataStatus !== 'rejected' &&
+        c.upiTransactionRef &&
+        c.upiTransactionRef.trim().toUpperCase() === normalizedUtr
+    );
+    const isDuplicateUtr = Boolean(duplicateEntry);
+    const suspiciousReason = duplicateEntry
+      ? `Duplicate UTR (${normalizedUtr}) already reported on ${duplicateEntry.transactionRef} (${duplicateEntry.goalTitle}). Same transaction cannot fund multiple items.`
+      : undefined;
+
+    const bahiKhataRecord = buildBahiKhataRecordFromPaymentRequest({
+      request: res.updatedRequest,
+      isDuplicateUtr,
+      suspiciousReason,
+    });
+
+    const linkedRequest: ProviderIndependentPaymentRequest = {
+      ...res.updatedRequest,
+      linkedBahiKhataContributionId: bahiKhataRecord.id,
+    };
+
+    setIsolatedPaymentRequests((prev) =>
+      prev.map((r) => (r.paymentRequestId === paymentRequestId ? linkedRequest : r))
+    );
+
+    const isDirectShagun = linkedRequest.giftCategory === 'direct_shagun';
+
+    setWeddings((prev) =>
+      prev.map((w) => {
+        if (w.id !== targetWedding.id) return w;
+        // Avoid adding duplicate Bahi-Khata rows if this paymentRequestId was already reported
+        const alreadyRecorded = (w.contributions || []).some(
+          (c) => c.paymentRequestId === paymentRequestId
+        );
+        if (alreadyRecorded) return w;
+
+        return {
+          ...w,
+          wishlist: isDirectShagun
+            ? w.wishlist
+            : w.wishlist.map((g) =>
+                g.id === linkedRequest.goalId
+                  ? {
+                      ...g,
+                      // Only increments pendingReportedAmount — NEVER confirmed raisedAmount!
+                      pendingReportedAmount:
+                        (g.pendingReportedAmount || 0) + linkedRequest.amountInr,
+                      pendingContributorsCount: (g.pendingContributorsCount || 0) + 1,
+                    }
+                  : g
+              ),
+          contributions: [bahiKhataRecord, ...(w.contributions || [])],
+        };
+      })
+    );
+
+    recordSparkWrite(1);
+    return {
+      success: true,
+      request: linkedRequest,
+      contribution: bahiKhataRecord,
+    };
+  };
+
+  /**
+   * Section 3, 7, 8, 9:
+   * Processes a simulated provider webhook notification in Third-Party Verified Mode
+   * (or runs negative security test scenarios).
+   * When valid (`scenario === 'valid_verified'`), it automatically records a verified
+   * simulated contribution and atomically updates Digital Bahi-Khata and Wishlist progress
+   * while preventing duplicate event/UTR double-counting.
+   */
+  const triggerSimulatedProviderNotification = (params: {
+    paymentRequestId: string;
+    scenario:
+      | 'valid_verified'
+      | 'duplicate_event'
+      | 'wrong_amount'
+      | 'wrong_recipient'
+      | 'wrong_currency'
+      | 'cross_celebration'
+      | 'delayed_expired'
+      | 'conflicting_status'
+      | 'failed'
+      | 'expired';
+  }): ProviderWebhookProcessResult => {
+    const targetRequest = isolatedPaymentRequests.find(
+      (r) => r.paymentRequestId === params.paymentRequestId
+    );
+    if (!targetRequest) {
+      return {
+        accepted: false,
+        isIdempotentDuplicate: false,
+        rejectionCode: 'UNKNOWN_PAYMENT_REFERENCE',
+        resultingState: 'reconciliation_required',
+        shouldCreditBahiKhataAndWishlist: false,
+        summaryMessage: `Unknown paymentRequestId "${params.paymentRequestId}".`,
+      };
+    }
+
+    const targetWedding =
+      weddings.find((w) => w.id === targetRequest.celebrationId) || activeWedding;
+
+    // Collect already-confirmed UTRs in this celebration
+    const confirmedUtrs = new Set<string>();
+    for (const c of targetWedding.contributions || []) {
+      if (
+        (c.bahiKhataStatus === 'confirmed' || c.paymentStatus === 'succeeded') &&
+        c.upiTransactionRef
+      ) {
+        confirmedUtrs.add(c.upiTransactionRef.trim().toUpperCase());
+      }
+    }
+
+    const nowMs = Date.now();
+    const baseEventId = `EVT-SIM-${targetRequest.paymentRequestId}`;
+    const eventId =
+      params.scenario === 'duplicate_event'
+        ? baseEventId // Reuse exact same eventId to trigger duplicate event detection
+        : `${baseEventId}-${params.scenario}-${nowMs}`;
+
+    const processedSet = new Set<string>(processedWebhookEventIds);
+    if (params.scenario === 'duplicate_event') {
+      processedSet.add(baseEventId);
+    }
+
+    const syntheticUtr =
+      targetRequest.upiTransactionRef ||
+      `UTR3PV${targetRequest.paymentRequestId.replace(/[^A-Z0-9]/gi, '').slice(-8)}`;
+
+    const syntheticEvent: SimulatedProviderWebhookEvent = {
+      eventId,
+      providerAdapterId: targetRequest.providerAdapterId,
+      eventType:
+        params.scenario === 'failed'
+          ? 'payment.failed'
+          : params.scenario === 'expired'
+          ? 'payment.expired'
+          : params.scenario === 'delayed_expired'
+          ? 'payment.delayed_notification'
+          : params.scenario === 'conflicting_status'
+          ? 'payment.conflicting_status'
+          : 'payment.verified',
+      paymentRequestId: targetRequest.paymentRequestId,
+      providerTransactionReference:
+        targetRequest.providerTransactionReference || `PTX-${targetRequest.providerOrderReference}`,
+      upiUtrReference: syntheticUtr,
+      celebrationId:
+        params.scenario === 'cross_celebration'
+          ? 'wedding_other_cross_tenant'
+          : targetRequest.celebrationId,
+      recipientConfigHash:
+        params.scenario === 'wrong_recipient'
+          ? 'cfg_tampered_invalid_recipient_hash'
+          : targetRequest.recipientConfigRef.lockedConfigHash,
+      amountPaise:
+        params.scenario === 'wrong_amount'
+          ? Math.max(100, targetRequest.amountPaise - 50000)
+          : targetRequest.amountPaise,
+      currency: params.scenario === 'wrong_currency' ? 'USD' : 'INR',
+      occurredAtIso:
+        params.scenario === 'delayed_expired'
+          ? new Date(new Date(targetRequest.expiresAtIso).getTime() + 30 * 60 * 1000).toISOString()
+          : new Date(nowMs).toISOString(),
+      deliveryAttemptNumber: params.scenario === 'duplicate_event' ? 2 : 1,
+      simulatedSignatureHeader: 'sha256=simulated_provider_hmac_valid',
+      isSyntheticTestFixture: true,
+    };
+
+    const result = defaultMockSandboxPaymentAdapter.processProviderWebhookNotification({
+      event: syntheticEvent,
+      existingRequests: isolatedPaymentRequests,
+      processedEventIds: processedSet,
+      confirmedUtrsInCelebration: confirmedUtrs,
+      nowMs,
+    });
+
+    if (result.accepted && result.resultingState === 'verified') {
+      setProcessedWebhookEventIds((prev) => Array.from(new Set([...prev, eventId, baseEventId])));
+    }
+
+    if (result.updatedRequest) {
+      const updatedReq = result.updatedRequest;
+
+      // If this webhook verified the payment and should credit Bahi-Khata & Wishlist:
+      if (result.shouldCreditBahiKhataAndWishlist && updatedReq.lifecycleState === 'verified') {
+        const bahiRecord = buildBahiKhataRecordFromPaymentRequest({
+          request: updatedReq,
+          isDuplicateUtr: false,
+        });
+        const linkedReq: ProviderIndependentPaymentRequest = {
+          ...updatedReq,
+          linkedBahiKhataContributionId: bahiRecord.id,
+        };
+
+        setIsolatedPaymentRequests((prev) =>
+          prev.map((r) => (r.paymentRequestId === linkedReq.paymentRequestId ? linkedReq : r))
+        );
+
+        const isDirectShagun = linkedReq.giftCategory === 'direct_shagun';
+
+        setWeddings((prev) =>
+          prev.map((w) => {
+            if (w.id !== targetWedding.id) return w;
+
+            // Check if a pending contribution already existed for this paymentRequestId
+            const existingContrib = (w.contributions || []).find(
+              (c) => c.paymentRequestId === linkedReq.paymentRequestId
+            );
+
+            // Idempotency guard: if already confirmed in Bahi-Khata, never double-increment wishlist!
+            if (existingContrib && existingContrib.bahiKhataStatus === 'confirmed') {
+              return w;
+            }
+
+            const nextContributions = existingContrib
+              ? (w.contributions || []).map((c) =>
+                  c.paymentRequestId === linkedReq.paymentRequestId ? bahiRecord : c
+                )
+              : [bahiRecord, ...(w.contributions || [])];
+
+            const nextWishlist = isDirectShagun
+              ? w.wishlist
+              : w.wishlist.map((g) => {
+                  if (g.id !== linkedReq.goalId) return g;
+                  const nextConfirmed = g.raisedAmount + linkedReq.amountInr;
+                  const nextPending = existingContrib
+                    ? Math.max(0, (g.pendingReportedAmount || 0) - linkedReq.amountInr)
+                    : g.pendingReportedAmount || 0;
+                  const nextPendingCount = existingContrib
+                    ? Math.max(0, (g.pendingContributorsCount || 1) - 1)
+                    : g.pendingContributorsCount || 0;
+                  return {
+                    ...g,
+                    raisedAmount: nextConfirmed,
+                    pendingReportedAmount: nextPending,
+                    contributorsCount: g.contributorsCount + 1,
+                    pendingContributorsCount: nextPendingCount,
+                    isFulfilled: Boolean(g.isFulfilled) || nextConfirmed >= g.targetAmount,
+                  };
+                });
+
+            const publicBlessing: GuestBlessing = {
+              id: `blessing_3pv_${nowMs}`,
+              guestName: linkedReq.isAnonymous
+                ? 'Anonymous Well-Wisher'
+                : linkedReq.contributorDisplayName,
+              relation: linkedReq.isAnonymous
+                ? 'Verified Digital Shagun'
+                : linkedReq.contributorRelation,
+              goalTitle: linkedReq.goalTitle,
+              giftAmount: linkedReq.amountInr,
+              serviceFeeAmount: 0,
+              totalPaidByGuest: linkedReq.amountInr,
+              message: linkedReq.blessingMessage,
+              timestamp: 'Just now (Simulated Verified QR · 0% Commission)',
+              isAnonymous: linkedReq.isAnonymous,
+              transactionRef: linkedReq.providerOrderReference,
+            };
+
+            return {
+              ...w,
+              wishlist: nextWishlist,
+              contributions: nextContributions,
+              recentBlessings: [publicBlessing, ...(w.recentBlessings || [])],
+            };
+          })
+        );
+
+        recordSparkWrite(1);
+      } else {
+        setIsolatedPaymentRequests((prev) =>
+          prev.map((r) => (r.paymentRequestId === updatedReq.paymentRequestId ? updatedReq : r))
+        );
+      }
+    }
+
+    return result;
+  };
+
+  /**
+   * Section 9: Record offline Cash Gift or Physical Gift in the Common Smart Bahi-Khata ledger
+   */
+  const recordOfflineCashOrPhysicalGift = (params: {
+    weddingId: string;
+    giftCategory: 'cash_gift' | 'physical_gift';
+    contributorDisplayName: string;
+    contributorRelation: string;
+    amountInr: number;
+    physicalGiftDescription?: string;
+    blessingMessage?: string;
+  }): {
+    success: boolean;
+    error?: string;
+    record?: ContributionRecord;
+  } => {
+    const targetWedding = weddings.find((w) => w.id === params.weddingId);
+    if (!targetWedding) {
+      return { success: false, error: 'Celebration not found.' };
+    }
+    const cleanName = sanitizeUserText(params.contributorDisplayName, 80);
+    if (!cleanName) {
+      return { success: false, error: 'Please enter the contributor name.' };
+    }
+
+    const record = buildOfflineCashOrPhysicalBahiKhataRecord({
+      celebrationId: targetWedding.id || 'wedding_aarav_ananya',
+      giftCategory: params.giftCategory,
+      contributorDisplayName: cleanName,
+      contributorRelation:
+        sanitizeUserText(params.contributorRelation, 60) || 'Family & Friends',
+      amountInr: params.amountInr,
+      physicalGiftDescription: sanitizeUserText(params.physicalGiftDescription || '', 120),
+      blessingMessage: sanitizeUserText(params.blessingMessage || '', 300),
+    });
+
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === targetWedding.id
+          ? {
+              ...w,
+              contributions: [record, ...(w.contributions || [])],
+            }
+          : w
+      )
+    );
+
+    recordAuditLog(
+      targetWedding.ownerEmail || 'host@shagunshri.in',
+      'couple_host',
+      'BAHI_KHATA_OFFLINE_GIFT_RECORDED',
+      record.id,
+      `Recorded ${params.giftCategory === 'cash_gift' ? 'Cash Shagun' : 'Physical Gift'} (${record.transactionRef}, ₹${record.giftAmountInr}) from ${record.contributorName} in Smart Bahi-Khata.`
+    );
+
+    recordSparkWrite(1);
+    return { success: true, record };
+  };
+
   const resetAllDemoTenants = () => {
     localStorage.removeItem(TENANT_STORAGE_KEY);
     localStorage.removeItem(DRAFTS_STORAGE_KEY);
@@ -4539,6 +5638,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     localStorage.removeItem(MEMBERSHIP_ORDERS_STORAGE_KEY);
     localStorage.removeItem(CONSUMED_LEDGER_STORAGE_KEY);
     localStorage.removeItem(GUEST_GROUPS_STORAGE_KEY);
+    localStorage.removeItem(ISOLATED_PAYMENT_REQUESTS_STORAGE_KEY);
     const freshWeddings = enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS);
     setWeddings(freshWeddings);
     setWeddingCards(buildInitialSeededWeddingCards(freshWeddings));
@@ -4546,6 +5646,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setMembershipOrders(INITIAL_MEMBERSHIP_ORDERS);
     setConsumedLedgerByOwner({});
     setCustomGuestGroupsByOwner({});
+    setIsolatedPaymentRequests([]);
+    setProcessedWebhookEventIds([]);
     setDrafts({});
     setActiveWeddingId(INITIAL_AARAV_ANANYA_DEMO.id || 'wedding_aarav_ananya');
   };
@@ -4589,6 +5691,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addGalleryPhoto,
         deleteGalleryPhoto,
         addGuestbookEntry,
+        submitGuestbookWish,
         moderateGuestbookEntry,
         deleteGuestbookEntry,
         simulateGuestContribution,
@@ -4601,6 +5704,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         restoreWeddingWebsite,
         updateManagedTheme,
         createManagedTheme,
+        reorderManagedTheme,
+        addCelebrationMemory,
+        submitGuestMemoryContribution,
+        moderateCelebrationMemory,
+        deleteCelebrationMemory,
+        reminderTemplates,
+        updateReminderTemplate,
+        syncWebsiteThemeToCoupleCards,
         submitContentReport,
         updateContentReportStatus,
         createAnnouncement,
@@ -4675,6 +5786,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         refreshSecureQrState,
         applyAuthoritativeSecureQrState,
         triggerEmergencyFreezeGifting,
+        paymentGovernanceConfig,
+        updatePaymentGovernanceConfig,
+        toggleCelebrationGiftingSuspension,
+        isolatedPaymentRequests,
+        createSimulatedPaymentRequest,
+        markGuestIHavePaid,
+        triggerSimulatedProviderNotification,
+        recordOfflineCashOrPhysicalGift,
       }}
     >
       {children}

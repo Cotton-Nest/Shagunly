@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   MapPin,
   Heart,
@@ -13,29 +13,68 @@ import {
   Maximize2,
   MessageSquareHeart,
   LayoutDashboard,
-  Share2,
   ShieldAlert,
   ExternalLink,
   QrCode,
   ShieldCheck,
+  Music2,
+  Volume2,
+  VolumeX,
+  Play,
+  Pause,
+  Calendar,
+  BookOpen,
+  Navigation,
+  Users,
+  Eye,
 } from 'lucide-react';
 import {
   DemoWeddingData,
   WishlistGoal,
   GuestBlessing,
-  WEDDING_THEMES,
   WeddingThemeSpec,
+  WebsiteSectionId,
   PRESET_SHAGUN_AMOUNTS,
   calculateShagunBreakdown,
   formatInr,
   resolveWeddingTheme,
   ContributionRecord,
 } from '../data/shagunlyData';
+import { evaluateWebsiteStudioEntitlements } from '../data/membershipArchitecture';
 import { useTenant, ContentReportItem } from '../context/TenantContext';
 import { getDynamicWeddingUrl, getDynamicCelebrationUrl } from '../utils/slugEngine';
 import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { OptimizedPicture } from './OptimizedPicture';
 import { generateSvgQrCodeDataUrl } from '../utils/qrCodeGenerator';
+import {
+  buildResolvedWebsiteStudioConfig,
+  getHeadingFontClass,
+  getBodyFontClass,
+  sanitizeStudioUrl,
+} from '../utils/websiteStudioEngine';
+import {
+  getImageObjectPositionCss,
+  buildOptimizedStudioImageUrl,
+  uploadStudioImage,
+} from '../services/cloudinary';
+import {
+  getMusicTrackMeta,
+  websiteMusicController,
+  getVisitorMusicPreference,
+  saveVisitorMusicPreference,
+} from '../utils/websiteMusicEngine';
+import {
+  type SupportedLanguageCode,
+  computeCelebrationCountdownState,
+  isGuestMemoriesContributionAllowed,
+  tLabel,
+} from '../utils/phase5EngagementEngine';
+import {
+  evaluateCelebrationGiftingAvailability,
+  type GiftingExecutionMode,
+  type ProviderIndependentPaymentRequest,
+  type ProviderWebhookProcessResult,
+} from '../services/providerIndependentGiftingEngine';
 
 interface DemoWeddingViewProps {
   demoData: DemoWeddingData;
@@ -44,6 +83,8 @@ interface DemoWeddingViewProps {
   onOpenCreateStudio: () => void;
   onOpenDashboard?: () => void;
   onSwitchCoupleSlug?: (slug: string) => void;
+  isStudioPreview?: boolean;
+  studioViewport?: 'desktop' | 'tablet' | 'mobile';
 }
 
 /**
@@ -251,30 +292,53 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   onOpenCreateStudio,
   onOpenDashboard,
   onSwitchCoupleSlug,
+  isStudioPreview = false,
+  studioViewport = 'desktop',
 }) => {
   const {
     weddings,
+    managedThemes,
+    membershipPlans,
+    platformSettings,
     reportGuestDirectUpiContribution,
     getUserMembershipForWedding,
     addGuestbookEntry,
+    submitGuestbookWish,
+    submitGuestMemoryContribution,
     updateThemeConfig,
     setPublicationStatus,
     submitContentReport,
     secureQrStateByWedding,
     secureQrFetchStatusByWedding,
     refreshSecureQrState,
+    paymentGovernanceConfig,
+    createSimulatedPaymentRequest,
+    markGuestIHavePaid,
+    triggerSimulatedProviderNotification,
   } = useTenant();
 
   const weddingIdKey = demoData.id || 'wedding_aarav_ananya';
   const secureQrState = secureQrStateByWedding[weddingIdKey] || null;
   const secureQrStatus = secureQrFetchStatusByWedding[weddingIdKey] || 'idle';
+
+  const giftingAvailability = useMemo(
+    () =>
+      evaluateCelebrationGiftingAvailability({
+        wedding: demoData,
+        secureQrState,
+        secureQrFetchStatus: secureQrStatus,
+        governanceConfig: paymentGovernanceConfig,
+      }),
+    [demoData, secureQrState, secureQrStatus, paymentGovernanceConfig]
+  );
+
   const hasVerifiedActiveQr =
     secureQrStatus === 'verified' &&
     Boolean(secureQrState) &&
     !secureQrState!.giftingFrozen &&
     Boolean(secureQrState!.activeConfig?.upiId);
   const isGiftingFrozen = Boolean(secureQrState?.giftingFrozen);
-  const isPaymentBlocked = !hasVerifiedActiveQr;
+  const isPaymentBlocked = !giftingAvailability.isGiftingAllowed || !hasVerifiedActiveQr;
 
   const [isVerifyingModalSecurity, setIsVerifyingModalSecurity] = useState<boolean>(false);
   const [modalSecurityError, setModalSecurityError] = useState<string | null>(null);
@@ -295,6 +359,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   }, [weddingIdKey]);
 
   const hostMembership = getUserMembershipForWedding(weddingIdKey);
+  const entitlements = useMemo(
+    () => evaluateWebsiteStudioEntitlements(hostMembership, membershipPlans),
+    [hostMembership, membershipPlans]
+  );
 
   const [selectedGoal, setSelectedGoal] = useState<WishlistGoal | null>(null);
   const [isDirectUpiShagunModal, setIsDirectUpiShagunModal] = useState<boolean>(false);
@@ -305,21 +373,69 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const [upiRefInput, setUpiRefInput] = useState<string>('');
   const [isAnonymousGift, setIsAnonymousGift] = useState<boolean>(false);
   const [contributionReceipt, setContributionReceipt] = useState<ContributionRecord | null>(null);
+  // Phase 6: Provider-Independent Payment Lifecycle Simulation State
+  const [modalGiftingMode, setModalGiftingMode] = useState<GiftingExecutionMode>(
+    () => paymentGovernanceConfig.activeGiftingMode
+  );
+  const [activePaymentRequest, setActivePaymentRequest] =
+    useState<ProviderIndependentPaymentRequest | null>(null);
+  const [webhookSimulationBanner, setWebhookSimulationBanner] =
+    useState<ProviderWebhookProcessResult | null>(null);
 
   // Lightbox state for photo gallery
-  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; caption: string; eventTag: string } | null>(
-    null
-  );
+  const [lightboxPhoto, setLightboxPhoto] = useState<{
+    url: string;
+    caption: string;
+    eventTag: string;
+  } | null>(null);
 
   // Digital Guestbook standalone wish modal
   const [guestbookModalOpen, setGuestbookModalOpen] = useState<boolean>(false);
   const [wishGuestName, setWishGuestName] = useState<string>('');
   const [wishRelation, setWishRelation] = useState<string>('Wedding Guest');
   const [wishMessage, setWishMessage] = useState<string>('');
+  const [wishErrorMsg, setWishErrorMsg] = useState<string | null>(null);
   const [wishSubmittedNotice, setWishSubmittedNotice] = useState<string | null>(null);
 
-  // Private mode owner bypass toggle in demonstration mode
+  // Phase 5: Multilingual guest language state ('en' | 'hi')
+  const [guestLang, setGuestLang] = useState<SupportedLanguageCode>(() =>
+    demoData.themeConfig?.defaultLanguage === 'hi' ? 'hi' : 'en'
+  );
+  useEffect(() => {
+    setGuestLang(demoData.themeConfig?.defaultLanguage === 'hi' ? 'hi' : 'en');
+  }, [demoData.id, demoData.themeConfig?.defaultLanguage]);
+
+  // Phase 5: Celebration Memories Book Guest Contribution & Sorting state
+  const [memoryModalOpen, setMemoryModalOpen] = useState<boolean>(false);
+  const [memGuestName, setMemGuestName] = useState<string>('');
+  const [memGuestRelation, setMemGuestRelation] = useState<string>('Invited Guest');
+  const [memTitle, setMemTitle] = useState<string>('');
+  const [memCaption, setMemCaption] = useState<string>('');
+  const [memPhotoUrl, setMemPhotoUrl] = useState<string>('');
+  const [memUploadingPhoto, setMemUploadingPhoto] = useState<boolean>(false);
+  const [memErrorMsg, setMemErrorMsg] = useState<string | null>(null);
+  const [memSuccessNotice, setMemSuccessNotice] = useState<string | null>(null);
+  const [memoriesSortOrder, setMemoriesSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const [memoriesLayoutView, setMemoriesLayoutView] = useState<'grid' | 'chronological'>(
+    () =>
+      demoData.themeConfig?.memoriesGalleryLayout === 'chronological'
+        ? 'chronological'
+        : 'grid'
+  );
+
+  // Private mode & demo passcode gate states
   const [demoOwnerBypassPrivate, setDemoOwnerBypassPrivate] = useState<boolean>(false);
+  const [passcodeInput, setPasscodeInput] = useState<string>('');
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
+  const [passcodeUnlocked, setPasscodeUnlocked] = useState<boolean>(false);
+
+  // Visitor motion preference & consent-based background audio controls
+  const [visitorReduceAnimations, setVisitorReduceAnimations] = useState<boolean>(false);
+  const [curtainDismissed, setCurtainDismissed] = useState<boolean>(false);
+  const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
+  const [isMusicMuted, setIsMusicMuted] = useState<boolean>(
+    () => getVisitorMusicPreference() === 'muted'
+  );
 
   // Content Reporting Modal State (Step 3 Section 17)
   const [reportModalOpen, setReportModalOpen] = useState<boolean>(false);
@@ -330,47 +446,144 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const [reportDescription, setReportDescription] = useState<string>('');
   const [reportSubmittedMsg, setReportSubmittedMsg] = useState<string | null>(null);
 
-  const activeTheme: WeddingThemeSpec = resolveWeddingTheme(
-    demoData.themeConfig?.themeId || demoData.themeId
+  const { theme: activeTheme, config: resolvedConfig } = useMemo(
+    () => buildResolvedWebsiteStudioConfig(demoData, managedThemes),
+    [demoData, managedThemes]
   );
 
-  // Prefer the vibrant theme palette whenever the active theme matches or has default legacy colors
-  const isLegacyMutedColor =
-    demoData.themeConfig?.primaryColor === '#782F40' ||
-    demoData.themeConfig?.primaryColor === '#8E3B4E' ||
-    demoData.themeConfig?.primaryColor === '#365341' ||
-    demoData.themeConfig?.primaryColor === '#262626' ||
-    demoData.themeConfig?.primaryColor === '#6B4F2A';
-
-  const primaryColor =
-    !demoData.themeConfig?.primaryColor || isLegacyMutedColor
-      ? activeTheme.primaryColor
-      : demoData.themeConfig.primaryColor;
-  const accentColor =
-    !demoData.themeConfig?.accentColor || isLegacyMutedColor
-      ? activeTheme.accentColor
-      : demoData.themeConfig.accentColor;
-  const secondaryAccentColor = activeTheme.secondaryAccentColor || accentColor;
-  const canvasBg =
-    !demoData.themeConfig?.canvasBg || isLegacyMutedColor
-      ? activeTheme.canvasBg
-      : demoData.themeConfig.canvasBg;
+  const primaryColor = resolvedConfig.primaryColor || activeTheme.primaryColor;
+  const accentColor = resolvedConfig.accentColor || activeTheme.accentColor;
+  const secondaryAccentColor =
+    resolvedConfig.secondaryAccentColor || activeTheme.secondaryAccentColor || accentColor;
+  const canvasBg = resolvedConfig.canvasBg || activeTheme.canvasBg;
+  const textColor = resolvedConfig.textColor || activeTheme.textColor;
+  const borderColor = resolvedConfig.borderColor || activeTheme.borderColor;
   const heroBannerGradient =
     activeTheme.heroBannerGradient ||
     `linear-gradient(135deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`;
-  const coverLayout = demoData.themeConfig?.coverLayout || activeTheme.defaultCoverLayout;
-  const fontPairing = demoData.themeConfig?.fontPairing || activeTheme.defaultFontPairing;
-  const animationsEnabled = demoData.themeConfig?.animationsEnabled ?? true;
 
-  const sectionVisibility = demoData.themeConfig?.sectionVisibility || {
-    story: true,
-    milestones: true,
-    wishlist: true,
-    events: true,
-    gallery: true,
-    guestbook: true,
-    thankYou: true,
+  const coverLayout = entitlements.canUseCustomLayouts
+    ? resolvedConfig.coverLayout
+    : activeTheme.defaultCoverLayout === 'editorial-split' ||
+      activeTheme.defaultCoverLayout === 'cinematic-monogram'
+    ? activeTheme.defaultCoverLayout
+    : 'arch-frame';
+
+  const fontPairing = entitlements.canCustomiseFonts
+    ? resolvedConfig.fontPairing
+    : activeTheme.defaultFontPairing;
+  const headingFontClass = getHeadingFontClass(fontPairing);
+  const bodyFontClass = getBodyFontClass(fontPairing);
+
+  const effectiveAnimationsEnabled =
+    Boolean(resolvedConfig.animationsEnabled) &&
+    !resolvedConfig.reduceMotionOverride &&
+    !visitorReduceAnimations &&
+    (entitlements.canUseStandardAnimations || isStudioPreview);
+
+  const activeAnimationId = resolvedConfig.animationId || activeTheme.defaultAnimationId || 'soft-reveal';
+  const animationEntranceClass = !effectiveAnimationsEnabled
+    ? ''
+    : activeAnimationId === 'royal-curtain' ||
+      activeAnimationId === 'palace-arch' ||
+      activeAnimationId === 'cinematic-palace' ||
+      activeAnimationId === 'luxury-opening'
+    ? 'animate-palace-rise'
+    : activeAnimationId === 'floral-entrance' ||
+      activeAnimationId === 'floating-elements' ||
+      activeAnimationId === 'festive-confetti'
+    ? 'animate-floral-float'
+    : activeAnimationId === 'golden-particles' ||
+      activeAnimationId === 'layered-entrance' ||
+      activeAnimationId === 'premium-layered'
+    ? 'animate-golden-pulse'
+    : activeAnimationId === 'gentle-slide'
+    ? 'animate-gentle-slide'
+    : 'animate-soft-reveal';
+
+  const buttonRadiusClass =
+    resolvedConfig.buttonStyle === 'sharp'
+      ? 'rounded-sm'
+      : resolvedConfig.buttonStyle === 'soft-pill'
+      ? 'rounded-full'
+      : 'rounded-xl';
+
+  const cardVariantStyle =
+    resolvedConfig.cardStyle === 'soft-tinted'
+      ? {
+          backgroundColor: activeTheme.isDarkTheme
+            ? 'rgba(255,255,255,0.06)'
+            : `${primaryColor}08`,
+          borderColor: borderColor,
+        }
+      : resolvedConfig.cardStyle === 'bordered'
+      ? {
+          backgroundColor: activeTheme.surfaceBg,
+          borderColor: primaryColor,
+          boxShadow: 'none',
+        }
+      : {
+          backgroundColor: activeTheme.surfaceBg,
+          borderColor: borderColor,
+          boxShadow: '0 8px 24px -10px rgba(24, 16, 12, 0.08)',
+        };
+
+  const sectionPadClass =
+    resolvedConfig.sectionSpacing === 'cozy'
+      ? 'py-9'
+      : resolvedConfig.sectionSpacing === 'airy'
+      ? 'py-16 sm:py-20'
+      : 'py-12 sm:py-14';
+
+  const isMusicFeatureEligible =
+    entitlements.canUseBackgroundMusic && Boolean(resolvedConfig.musicConfig?.enabled);
+  const currentMusicTrack = getMusicTrackMeta(resolvedConfig.musicConfig?.trackId);
+
+  useEffect(() => {
+    return () => {
+      websiteMusicController.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isMusicFeatureEligible && isMusicPlaying) {
+      websiteMusicController.stop();
+      setIsMusicPlaying(false);
+    }
+  }, [isMusicFeatureEligible, isMusicPlaying]);
+
+  const handleToggleVisitorMusic = () => {
+    if (isMusicPlaying) {
+      websiteMusicController.stop();
+      setIsMusicPlaying(false);
+      saveVisitorMusicPreference('muted');
+      setIsMusicMuted(true);
+      return;
+    }
+    const ok = websiteMusicController.start(
+      resolvedConfig.musicConfig?.trackId || 'shehnai-morning',
+      resolvedConfig.musicConfig?.volumePct ?? 35
+    );
+    if (ok) {
+      setIsMusicPlaying(true);
+      setIsMusicMuted(false);
+      saveVisitorMusicPreference('accepted');
+    }
   };
+
+  const handleMuteMusic = () => {
+    if (isMusicPlaying) {
+      websiteMusicController.stop();
+      setIsMusicPlaying(false);
+    }
+    setIsMusicMuted(true);
+    saveVisitorMusicPreference('muted');
+  };
+
+  // Show royal curtain briefly if selected & active
+  useEffect(() => {
+    setCurtainDismissed(false);
+  }, [activeAnimationId, demoData.slug]);
 
   const privacy = demoData.privacy || {
     visibility: 'public',
@@ -399,6 +612,62 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     demoData.weddingDate,
     activeProfile.countdownSuffix
   );
+  const isPostCelebrationActive =
+    platformSettings.postCelebrationModeEnabled !== false &&
+    Boolean(resolvedConfig.postCelebrationMode?.enabled);
+  const isPostCelebrationRsvpClosed =
+    isPostCelebrationActive && Boolean(resolvedConfig.postCelebrationMode?.closeRsvp);
+  const isPostCelebrationGiftingClosed =
+    isPostCelebrationActive && Boolean(resolvedConfig.postCelebrationMode?.closeGifting);
+
+  const phase5Countdown = useMemo(
+    () =>
+      computeCelebrationCountdownState({
+        weddingDateDisplay: demoData.weddingDateIso || demoData.weddingDate,
+        timezone: resolvedConfig.countdownTimezone || 'Asia/Kolkata',
+        postCelebrationModeEnabled: isPostCelebrationActive,
+        celebrationDayMessage: resolvedConfig.celebrationDayMessage,
+        postCelebrationMessage:
+          resolvedConfig.postCelebrationMode?.thankYouNote ||
+          resolvedConfig.postCelebrationMessage,
+        coupleNames: demoData.coupleNames,
+      }),
+    [
+      demoData.weddingDateIso,
+      demoData.weddingDate,
+      resolvedConfig.countdownTimezone,
+      isPostCelebrationActive,
+      resolvedConfig.celebrationDayMessage,
+      resolvedConfig.postCelebrationMode?.thankYouNote,
+      resolvedConfig.postCelebrationMessage,
+      demoData.coupleNames,
+    ]
+  );
+
+  const guestMemoriesPermission = useMemo(
+    () =>
+      isGuestMemoriesContributionAllowed({
+        canUseMemoriesBook: entitlements.canUseMemoriesBook,
+        memoriesSectionEnabled: Boolean(
+          resolvedConfig.sectionVisibility?.memories ?? true
+        ),
+        category: demoData.celebrationCategory,
+        coupleNames: demoData.coupleNames,
+        storyQuote: demoData.storyExcerpt,
+        explicitAllowGuestMemoryUploads: resolvedConfig.allowGuestMemoryUploads,
+        platformGuestMemoriesEnabled: platformSettings.guestMemoriesContributionEnabled,
+      }),
+    [
+      entitlements.canUseMemoriesBook,
+      resolvedConfig.sectionVisibility?.memories,
+      demoData.celebrationCategory,
+      demoData.coupleNames,
+      demoData.storyExcerpt,
+      resolvedConfig.allowGuestMemoryUploads,
+      platformSettings.guestMemoriesContributionEnabled,
+    ]
+  );
+
   const dynamicWeddingUrl =
     routePrefix === 'c'
       ? getDynamicCelebrationUrl(demoData.slug, 'c')
@@ -407,19 +676,48 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const approvedGuestbookEntries = (demoData.guestbook || []).filter(
     (entry) => entry.status === 'approved'
   );
+  const approvedMemoriesList = useMemo(() => {
+    const raw = (demoData.memories || []).filter(
+      (m) => (m.status || 'approved') === 'approved'
+    );
+    return [...raw].sort((a, b) => {
+      const aTime = a.createdAtIso ? Date.parse(a.createdAtIso) : 0;
+      const bTime = b.createdAtIso ? Date.parse(b.createdAtIso) : 0;
+      return memoriesSortOrder === 'oldest' ? aTime - bTime : bTime - aTime;
+    });
+  }, [demoData.memories, memoriesSortOrder]);
+
+  const heroImageUrl = buildOptimizedStudioImageUrl(
+    demoData.heroImage || demoData.coupleImage,
+    resolvedConfig.heroImageTransform,
+    1400
+  );
+  const coupleImageUrl = buildOptimizedStudioImageUrl(
+    demoData.coupleImage || demoData.heroImage,
+    resolvedConfig.coupleImageTransform,
+    1000
+  );
 
   const handleThemeSwitch = (themeId: string) => {
     if (demoData.id) {
-      const spec = resolveWeddingTheme(themeId);
+      const spec = resolveWeddingTheme(themeId, managedThemes);
       updateThemeConfig(
         demoData.id,
         {
           themeId: spec.id,
           primaryColor: spec.primaryColor,
           accentColor: spec.accentColor,
+          secondaryAccentColor: spec.secondaryAccentColor || spec.accentColor,
           canvasBg: spec.canvasBg,
+          textColor: spec.textColor,
+          borderColor: spec.borderColor,
           coverLayout: spec.defaultCoverLayout,
           fontPairing: spec.defaultFontPairing,
+          animationId: spec.defaultAnimationId,
+          backgroundConfig: {
+            styleType: 'pattern',
+            presetId: spec.defaultBackgroundPreset || 'clean-ivory',
+          },
         },
         spec.id
       );
@@ -460,6 +758,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     setUpiRefInput('');
     setIsAnonymousGift(false);
     setContributionReceipt(null);
+    setModalGiftingMode(paymentGovernanceConfig.activeGiftingMode);
+    setActivePaymentRequest(null);
+    setWebhookSimulationBanner(null);
 
     const latest = await refreshSecureQrState(weddingIdKey);
     if (!latest || latest.giftingFrozen || !latest.activeConfig?.upiId) {
@@ -471,6 +772,34 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     setIsVerifyingModalSecurity(false);
   };
 
+  const handleGeneratePaymentRequest = async () => {
+    if (!selectedGoal || isPaymentBlocked) return;
+    setModalSecurityError(null);
+    const res = createSimulatedPaymentRequest({
+      weddingId: weddingIdKey,
+      giftingModeOverride: modalGiftingMode,
+      giftCategory: isDirectUpiShagunModal ? 'direct_shagun' : 'gift_wishlist',
+      goalId: isDirectUpiShagunModal ? 'direct-upi-shagun' : selectedGoal.id,
+      amountInr: giftAmount,
+      contributorDisplayName: guestName.trim() || `${demoData.coupleNames}’s Well-Wisher`,
+      contributorRelation: guestRelation.trim() || 'Celebration Guest',
+      isAnonymous: isAnonymousGift,
+      blessingMessage:
+        guestMessage.trim() ||
+        `Wishing ${demoData.coupleNames} a lifetime of joy, harmony, and cherished memories!`,
+    });
+    if (!res.success || !res.request) {
+      setModalSecurityError(res.error || 'Unable to create simulated payment request.');
+      return;
+    }
+    setActivePaymentRequest(res.request);
+    setWebhookSimulationBanner(null);
+  };
+
+  /**
+   * Section 7: Guest clicking "I Have Paid" NEVER creates a verified payment.
+   * It transitions the request to 'pending_verification' and creates a pending Bahi-Khata entry.
+   */
   const handleSimulateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedGoal || isPaymentBlocked) return;
@@ -484,6 +813,21 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         latest?.freezeReason ||
           'Direct UPI gifting is paused or payment security state could not be re-verified. Submission blocked.'
       );
+      return;
+    }
+
+    if (activePaymentRequest) {
+      const paidRes = markGuestIHavePaid(
+        activePaymentRequest.paymentRequestId,
+        upiRefInput.trim() || undefined
+      );
+      if (!paidRes.success) {
+        setModalSecurityError(paidRes.error || 'Could not report guest payment.');
+        if (paidRes.request) setActivePaymentRequest(paidRes.request);
+        return;
+      }
+      if (paidRes.request) setActivePaymentRequest(paidRes.request);
+      if (paidRes.contribution) setContributionReceipt(paidRes.contribution);
       return;
     }
 
@@ -504,26 +848,113 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     setContributionReceipt(record);
   };
 
+  const handleTriggerModalWebhookScenario = (
+    scenario:
+      | 'valid_verified'
+      | 'duplicate_event'
+      | 'wrong_amount'
+      | 'wrong_recipient'
+      | 'delayed_expired'
+      | 'failed'
+  ) => {
+    if (!activePaymentRequest) return;
+    const outcome = triggerSimulatedProviderNotification({
+      paymentRequestId: activePaymentRequest.paymentRequestId,
+      scenario,
+    });
+    setWebhookSimulationBanner(outcome);
+    if (outcome.updatedRequest) {
+      setActivePaymentRequest(outcome.updatedRequest);
+    }
+  };
+
   const handleLeaveGuestbookWish = (e: React.FormEvent) => {
     e.preventDefault();
+    setWishErrorMsg(null);
     if (!wishGuestName.trim() || !wishMessage.trim()) return;
-    const entry = addGuestbookEntry(
-      demoData.id || 'wedding_aarav_ananya',
-      wishGuestName,
-      wishRelation,
-      wishMessage
-    );
+    const res = submitGuestbookWish({
+      weddingId: demoData.id || 'wedding_aarav_ananya',
+      guestName: wishGuestName,
+      relation: wishRelation,
+      message: wishMessage,
+    });
+    if (!res.success || !res.entry) {
+      setWishErrorMsg(
+        res.error || 'Your message could not be submitted. Please remove any links or contact info.'
+      );
+      return;
+    }
     setWishGuestName('');
     setWishMessage('');
     setWishSubmittedNotice(
-      entry.status === 'pending'
-        ? 'Your blessing has been submitted and is awaiting host moderation!'
+      res.entry.status === 'pending'
+        ? guestLang === 'hi'
+          ? 'आपकी शुभकामना दर्ज हो गई है और मेजबान की स्वीकृति के बाद प्रदर्शित होगी!'
+          : 'Your blessing has been submitted and is awaiting host moderation!'
+        : guestLang === 'hi'
+        ? 'धन्यवाद! आपकी शुभकामना डिजिटल गेस्टबुक में प्रकाशित हो गई है।'
         : 'Thank you! Your blessing has been posted to the digital guestbook.'
     );
     setTimeout(() => {
       setWishSubmittedNotice(null);
       setGuestbookModalOpen(false);
     }, 2800);
+  };
+
+  const handleGuestMemoryFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMemErrorMsg(null);
+    setMemUploadingPhoto(true);
+    try {
+      const uploadRes = await uploadStudioImage({
+        fileOrUrl: file,
+        weddingId: weddingIdKey,
+        category: 'memories',
+      });
+      if (!uploadRes.url) {
+        setMemErrorMsg('Only JPG, PNG, or WebP images up to 5 MB are supported.');
+        return;
+      }
+      setMemPhotoUrl(uploadRes.url);
+    } catch (err) {
+      setMemErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Only JPG, PNG, or WebP images up to 5 MB are supported.'
+      );
+    } finally {
+      setMemUploadingPhoto(false);
+    }
+  };
+
+  const handleGuestMemorySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setMemErrorMsg(null);
+    const res = submitGuestMemoryContribution(weddingIdKey, {
+      title: memTitle.trim() || 'Celebration Keepsake',
+      authorName: memGuestName.trim(),
+      authorRelation: memGuestRelation.trim() || 'Invited Guest',
+      message: memCaption.trim(),
+      photoUrl: memPhotoUrl.trim(),
+    });
+    if (!res.success) {
+      setMemErrorMsg(res.error || 'Could not submit photo memory.');
+      return;
+    }
+    setMemGuestName('');
+    setMemTitle('');
+    setMemCaption('');
+    setMemPhotoUrl('');
+    setMemSuccessNotice(
+      guestLang === 'hi'
+        ? 'धन्यवाद! आपकी उत्सव तस्वीर जमा हो गई है और मेजबान की स्वीकृति के बाद मेमोरीज़ बुक में दिखाई देगी।'
+        : 'Thank you! Your celebration photo has been submitted and will appear publicly after host approval.'
+    );
+    setTimeout(() => {
+      setMemSuccessNotice(null);
+      setMemoryModalOpen(false);
+    }, 3000);
   };
 
   const feeBreakdown = calculateShagunBreakdown(giftAmount, 0);
@@ -546,17 +977,78 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           '#FFFFFF'
         );
 
-  const headingFontClass =
-    fontPairing === 'editorial-clean'
-      ? 'font-serif-luxury tracking-tight'
-      : fontPairing === 'classic-serif'
-      ? 'font-serif-luxury italic'
-      : 'font-serif-luxury';
+  // Background pattern / texture CSS overlay
+  const backgroundPatternStyle = useMemo<React.CSSProperties>(() => {
+    const bgCfg = resolvedConfig.backgroundConfig;
+    if (!entitlements.canUseCustomBackgrounds || !bgCfg) {
+      return { backgroundColor: canvasBg };
+    }
+    if (bgCfg.styleType === 'custom_image' && sanitizeStudioUrl(bgCfg.customImageUrl)) {
+      const wash = Math.max(60, Math.min(96, 100 - (bgCfg.customImageBrightnessPct ?? 18)));
+      return {
+        backgroundColor: canvasBg,
+        backgroundImage: `linear-gradient(${canvasBg}${Math.round((wash / 100) * 255)
+          .toString(16)
+          .padStart(2, '0')}, ${canvasBg}${Math.round((wash / 100) * 255)
+          .toString(16)
+          .padStart(2, '0')}), url("${sanitizeStudioUrl(bgCfg.customImageUrl)}")`,
+        backgroundSize: 'cover',
+        backgroundAttachment: 'fixed',
+        backgroundPosition: 'center',
+      };
+    }
+    switch (bgCfg.presetId) {
+      case 'silk-grain':
+        return {
+          backgroundColor: canvasBg,
+          backgroundImage: `radial-gradient(${accentColor}1c 1px, transparent 1px)`,
+          backgroundSize: '20px 20px',
+        };
+      case 'zari-weave':
+        return {
+          backgroundColor: canvasBg,
+          backgroundImage: `repeating-linear-gradient(45deg, ${accentColor}12 0, ${accentColor}12 1px, transparent 1px, transparent 18px)`,
+        };
+      case 'lotus-watermark':
+      case 'mandala-border':
+        return {
+          backgroundColor: canvasBg,
+          backgroundImage: `radial-gradient(circle at 20% 20%, ${primaryColor}10 0%, transparent 45%), radial-gradient(circle at 80% 80%, ${accentColor}14 0%, transparent 45%)`,
+        };
+      case 'botanical-vine':
+        return {
+          backgroundColor: canvasBg,
+          backgroundImage: `radial-gradient(circle at 12% 30%, ${primaryColor}0E 0%, transparent 42%)`,
+        };
+      case 'starlit-velvet':
+        return {
+          backgroundColor: canvasBg,
+          backgroundImage: `radial-gradient(${accentColor}30 1px, transparent 1px), radial-gradient(${secondaryAccentColor}20 1px, transparent 1px)`,
+          backgroundSize: '28px 28px',
+          backgroundPosition: '0 0, 14px 14px',
+        };
+      case 'sandstone-arch':
+        return {
+          backgroundColor: canvasBg,
+          backgroundImage: `linear-gradient(180deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`,
+        };
+      default:
+        return { backgroundColor: canvasBg };
+    }
+  }, [
+    resolvedConfig.backgroundConfig,
+    entitlements.canUseCustomBackgrounds,
+    canvasBg,
+    accentColor,
+    primaryColor,
+    secondaryAccentColor,
+    activeTheme.surfaceBg,
+  ]);
 
   // Enforce Super Admin suspension on public wedding websites
   if (
-    demoData.publicationStatus === 'suspended' ||
-    demoData.accountStatus === 'suspended'
+    !isStudioPreview &&
+    (demoData.publicationStatus === 'suspended' || demoData.accountStatus === 'suspended')
   ) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16">
@@ -571,17 +1063,16 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             This Celebration Website Is Temporarily Suspended
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
-            Access to <code>/{routePrefix}/{demoData.slug}</code> has been suspended by ShagunShri Super Admin
-            governance. Platform administrators can restore this website from the{' '}
-            <code>/super-admin</code> control panel.
+            Access to <code>/{routePrefix}/{demoData.slug}</code> has been suspended by ShagunShri
+            Super Admin governance.
           </p>
         </div>
       </div>
     );
   }
 
-  // Check if website is unpublished or private
-  if (demoData.publicationStatus === 'unpublished') {
+  // Check if website is unpublished
+  if (!isStudioPreview && demoData.publicationStatus === 'unpublished') {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16">
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-5">
@@ -592,7 +1083,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             {demoData.coupleNames}’s Celebration Website Is Currently Unpublished
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
-            The host has temporarily unpublished <code>/{routePrefix}/{demoData.slug}</code>. In Demonstration Mode, you can republish it immediately below or manage it from the Host Dashboard.
+            The host has temporarily unpublished <code>/{routePrefix}/{demoData.slug}</code>.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {demoData.id && (
@@ -619,7 +1110,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     );
   }
 
-  if (privacy.visibility === 'private' && !demoOwnerBypassPrivate) {
+  if (!isStudioPreview && privacy.visibility === 'private' && !demoOwnerBypassPrivate) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16">
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-5">
@@ -633,7 +1124,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             {demoData.coupleNames}’s Celebration Page Is Private
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto leading-relaxed">
-            This host has configured their celebration website visibility to <strong>Private</strong>. Only verified celebration owners and invited co-owners can load this page.
+            This host has configured their celebration website visibility to <strong>Private</strong>.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
@@ -658,80 +1149,1426 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     );
   }
 
-  return (
-    <div
-      className={`min-h-screen ${animationsEnabled ? 'transition-all duration-300' : ''}`}
-      style={{ backgroundColor: canvasBg, color: activeTheme.textColor }}
-    >
-      {/* Multi-Tenant Demonstration Control Bar */}
-      <div className="bg-[#262626] text-[#FAF7F2] border-b border-[#B89A5E]/40 py-2.5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Sparkles className="w-4 h-4 text-[#B89A5E] shrink-0" />
-            <span>
-              <strong>{activeProfile.shortTag}:</strong>{' '}
-              <code className="text-[#E4D5C3] font-mono">/{routePrefix}/{demoData.slug}</code>
-            </span>
-            {privacy.visibility === 'unlisted' && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[11px]">
-                <EyeOff className="w-3 h-3" /> Unlisted (noindex)
-              </span>
-            )}
-            <span className="text-[#FAF7F2]/60 hidden sm:inline">| Switch Celebration:</span>
-            <div className="flex flex-wrap items-center gap-1">
-              {weddings.map((w) => {
-                const p = getCelebrationProfile(w.celebrationCategory);
-                const wPrefix = p.slug === 'wedding' ? 'w' : 'c';
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => onSwitchCoupleSlug && onSwitchCoupleSlug(w.slug)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
-                      w.slug === demoData.slug
-                        ? 'bg-[#782F40] text-white font-semibold border border-[#B89A5E]/50'
-                        : 'bg-white/10 text-[#FAF7F2]/80 hover:bg-white/20'
-                    }`}
-                  >
-                    {w.coupleNames} (/{wPrefix}/{w.slug})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+  // Demo UI Passcode Protection Gate (Rajsi / Shahi Demonstration UI Access Gate)
+  const isPasscodeGateActive =
+    !isStudioPreview &&
+    entitlements.canUsePasswordDemo &&
+    Boolean(resolvedConfig.passwordDemo?.enabled) &&
+    Boolean(resolvedConfig.passwordDemo?.passcode) &&
+    !passcodeUnlocked;
 
-          {/* Theme Switcher & Dashboard Button */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 bg-white/10 p-1 rounded-lg flex-wrap">
-              {WEDDING_THEMES.map((theme) => (
-                <button
-                  key={theme.id}
-                  type="button"
-                  onClick={() => handleThemeSwitch(theme.id)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    activeTheme.id === theme.id
-                      ? 'bg-[#B89A5E] text-[#262626] font-semibold'
-                      : 'text-[#FAF7F2]/80 hover:text-white'
-                  }`}
+  if (isPasscodeGateActive) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center px-4 py-16" style={backgroundPatternStyle}>
+        <div
+          className="max-w-md w-full rounded-2xl border p-7 sm:p-9 text-center space-y-4 shadow-lg"
+          style={{
+            backgroundColor: activeTheme.surfaceBg,
+            borderColor: accentColor,
+            color: textColor,
+          }}
+        >
+          <div
+            className="w-12 h-12 rounded-full mx-auto flex items-center justify-center"
+            style={{ backgroundColor: `${primaryColor}15`, color: primaryColor }}
+          >
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: primaryColor }}>
+            Demo Passcode Gate · /{routePrefix}/{demoData.slug}
+          </div>
+          <h1 className={`${headingFontClass} text-3xl font-bold`}>
+            {demoData.coupleNames}
+          </h1>
+          <p className="text-xs opacity-75">
+            Enter the family celebration passcode shared by the host. (Demonstration UI preview gate — server-enforced private auth arrives in pre-launch launch infrastructure.)
+          </p>
+          {resolvedConfig.passwordDemo?.hint && (
+            <div className="text-xs italic opacity-80">Hint: {resolvedConfig.passwordDemo.hint}</div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (passcodeInput.trim() === (resolvedConfig.passwordDemo?.passcode || '')) {
+                setPasscodeUnlocked(true);
+                setPasscodeError(null);
+              } else {
+                setPasscodeError('Passcode did not match. Please verify with your host.');
+              }
+            }}
+            className="space-y-3 pt-2"
+          >
+            <input
+              type="password"
+              value={passcodeInput}
+              onChange={(e) => setPasscodeInput(e.target.value)}
+              placeholder="Enter celebration passcode"
+              className="w-full px-3.5 py-2.5 rounded-lg border text-xs bg-white text-[#1C1412]"
+              style={{ borderColor }}
+              required
+            />
+            {passcodeError && <div className="text-xs text-red-600 font-semibold">{passcodeError}</div>}
+            <button
+              type="submit"
+              className={`w-full py-2.5 text-white text-xs font-semibold cursor-pointer ${buttonRadiusClass}`}
+              style={{ backgroundColor: primaryColor }}
+            >
+              Unlock Celebration Page
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const orderedEnabledSections = (resolvedConfig.sections || []).filter((s) => {
+    if (!s.enabled) return false;
+    if (s.id === 'guestbook' && privacy.disableGuestbook) return false;
+    if (s.id === 'memories' && !entitlements.canUseMemoriesBook && !isStudioPreview) return false;
+    return true;
+  });
+
+  const isCompactPreview = isStudioPreview && studioViewport === 'mobile';
+  const showWhiteLabelFooter =
+    entitlements.canRemoveBranding && Boolean(resolvedConfig.hideShagunShriBranding);
+  const directShagunSectionRendered = orderedEnabledSections.some((s) => s.id === 'direct_shagun');
+
+  const renderSectionBlock = (sectionId: WebsiteSectionId) => {
+    const sectionMeta = orderedEnabledSections.find((s) => s.id === sectionId);
+    const customHeading = sectionMeta?.customHeading;
+    const customSubtitle = sectionMeta?.customSubtitle;
+
+    switch (sectionId) {
+      case 'welcome': {
+        const heroTransform = resolvedConfig.heroImageTransform;
+        const coupleTransform = resolvedConfig.coupleImageTransform;
+        const overlayOpacity = (heroTransform?.overlayOpacityPct ?? 36) / 100;
+        const heroZoom = (heroTransform?.zoomPct ?? 100) / 100;
+        const coupleZoom = (coupleTransform?.zoomPct ?? 100) / 100;
+
+        return (
+          <section
+            key="welcome"
+            className={`border-b relative overflow-hidden ${animationEntranceClass}`}
+            style={{
+              borderColor,
+              background: heroBannerGradient,
+            }}
+          >
+            <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${isCompactPreview ? 'pt-6 pb-8' : 'pt-10 pb-14'}`}>
+              {coverLayout === 'cinematic-monogram' ? (
+                <div
+                  className="rounded-3xl border-2 p-6 sm:p-12 text-center space-y-6 relative overflow-hidden shadow-sm"
+                  style={{
+                    backgroundColor: activeTheme.surfaceBg,
+                    borderColor: accentColor,
+                  }}
                 >
-                  {theme.name}
+                  <div
+                    className="absolute inset-x-0 top-0 h-1.5"
+                    style={{
+                      background: `linear-gradient(90deg, ${primaryColor}, ${accentColor}, ${secondaryAccentColor})`,
+                    }}
+                  />
+                  <div className="flex justify-center">
+                    <ThemeOrnamentMotif
+                      styleType={activeTheme.ornamentStyle}
+                      primaryColor={primaryColor}
+                      accentColor={accentColor}
+                      secondaryAccentColor={secondaryAccentColor}
+                      festiveMoodTag={activeTheme.festiveMoodTag}
+                    />
+                  </div>
+                  <div
+                    className="w-16 h-16 rounded-full border-2 mx-auto flex items-center justify-center font-serif-luxury text-2xl font-bold shadow-xs"
+                    style={{
+                      borderColor: accentColor,
+                      color: activeTheme.isDarkTheme ? '#0F1A36' : '#FFFFFF',
+                      background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
+                    }}
+                  >
+                    {hasSecondPartner
+                      ? `${demoData.partnerOne[0]}&${demoData.partnerTwo[0]}`
+                      : demoData.partnerOne.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold tracking-widest uppercase" style={{ color: primaryColor }}>
+                      {activeProfile.shortTag} · {demoData.hashtag} · {demoData.weddingDate}
+                      {!privacy.hideVenue && ` · ${demoData.venue}`}
+                    </div>
+                    <h1 className={`${headingFontClass} ${isCompactPreview ? 'text-3xl' : 'text-4xl sm:text-6xl'} font-bold tracking-tight`}>
+                      {demoData.coupleNames}
+                    </h1>
+                  </div>
+                  <p className="max-w-2xl mx-auto text-sm sm:text-base opacity-85 leading-relaxed">
+                    {demoData.welcomeNote}
+                  </p>
+                  <div className="max-w-4xl mx-auto rounded-2xl overflow-hidden border aspect-16/9 relative" style={{ borderColor: accentColor }}>
+                    <OptimizedPicture
+                      src={heroImageUrl}
+                      alt={`${demoData.coupleNames} celebration`}
+                      className="w-full h-full object-cover"
+                      style={{
+                        objectPosition: getImageObjectPositionCss(heroTransform?.focalPoint),
+                        transform: `scale(${heroZoom})`,
+                      }}
+                      loading="eager"
+                    />
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{ backgroundColor: `rgba(18, 12, 10, ${overlayOpacity * 0.45})` }}
+                    />
+                  </div>
+                </div>
+              ) : coverLayout === 'editorial-split' ? (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                  <div className="lg:col-span-6 order-2 lg:order-1">
+                    <div className="rounded-xl overflow-hidden border aspect-4/3" style={{ borderColor }}>
+                      <OptimizedPicture
+                        src={coupleImageUrl}
+                        alt={`${demoData.coupleNames} portrait`}
+                        className="w-full h-full object-cover"
+                        style={{
+                          objectPosition: getImageObjectPositionCss(coupleTransform?.focalPoint),
+                          transform: `scale(${coupleZoom})`,
+                        }}
+                        loading="eager"
+                      />
+                    </div>
+                  </div>
+                  <div className="lg:col-span-6 order-1 lg:order-2 space-y-5">
+                    <ThemeOrnamentMotif
+                      styleType={activeTheme.ornamentStyle}
+                      primaryColor={primaryColor}
+                      accentColor={accentColor}
+                      festiveMoodTag={activeTheme.festiveMoodTag}
+                    />
+                    <h1 className={`${headingFontClass} ${isCompactPreview ? 'text-3xl' : 'text-4xl sm:text-5xl lg:text-6xl'} font-bold leading-tight`}>
+                      {hasSecondPartner ? (
+                        <>
+                          {demoData.partnerOne} <br />
+                          <span className="font-normal italic" style={{ color: primaryColor }}>
+                            &amp;
+                          </span>{' '}
+                          {demoData.partnerTwo}
+                        </>
+                      ) : (
+                        demoData.coupleNames
+                      )}
+                    </h1>
+                    <div className="flex flex-wrap items-center gap-3 text-xs font-semibold" style={{ color: primaryColor }}>
+                      <span>{demoData.weddingDate}</span>
+                      <span>·</span>
+                      <span>{privacy.hideVenue ? demoData.city : `${demoData.venue}, ${demoData.city}`}</span>
+                    </div>
+                    <p className="text-sm sm:text-base opacity-80 leading-relaxed">{demoData.welcomeNote}</p>
+                  </div>
+                </div>
+              ) : coverLayout === 'palace-courtyard' ? (
+                <div className="relative rounded-3xl overflow-hidden border-2 shadow-md" style={{ borderColor: accentColor }}>
+                  <div className="aspect-16/9 min-h-[340px] relative">
+                    <OptimizedPicture
+                      src={heroImageUrl}
+                      alt={`${demoData.coupleNames} courtyard banner`}
+                      className="w-full h-full object-cover"
+                      style={{
+                        objectPosition: getImageObjectPositionCss(heroTransform?.focalPoint),
+                        transform: `scale(${heroZoom})`,
+                      }}
+                      loading="eager"
+                    />
+                    <div
+                      className="absolute inset-0 flex flex-col items-center justify-end p-6 sm:p-12 text-center text-white"
+                      style={{
+                        background: `linear-gradient(to top, rgba(16,10,8,${Math.max(0.55, overlayOpacity + 0.35)}) 0%, rgba(16,10,8,0.18) 60%, transparent 100%)`,
+                      }}
+                    >
+                      <span className="text-[11px] uppercase tracking-[0.22em] font-bold text-amber-200 mb-2">
+                        {activeProfile.shortTag} · {demoData.weddingDate}
+                      </span>
+                      <h1 className={`${headingFontClass} text-4xl sm:text-6xl font-bold text-white drop-shadow-sm`}>
+                        {demoData.coupleNames}
+                      </h1>
+                      <p className="max-w-2xl text-xs sm:text-sm text-white/90 mt-2">
+                        {demoData.welcomeNote}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : coverLayout === 'asymmetric-gallery' ? (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                  <div className="lg:col-span-6 space-y-4">
+                    <ThemeOrnamentMotif
+                      styleType={activeTheme.ornamentStyle}
+                      primaryColor={primaryColor}
+                      accentColor={accentColor}
+                      festiveMoodTag={activeTheme.festiveMoodTag}
+                    />
+                    <h1 className={`${headingFontClass} text-4xl sm:text-5xl font-bold leading-tight`}>
+                      {demoData.coupleNames}
+                    </h1>
+                    <p className="text-sm sm:text-base opacity-85 leading-relaxed">{demoData.welcomeNote}</p>
+                    <div className="text-xs font-semibold" style={{ color: primaryColor }}>
+                      {demoData.weddingDate} · {privacy.hideVenue ? demoData.city : demoData.venue}
+                    </div>
+                  </div>
+                  <div className="lg:col-span-6 grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl overflow-hidden border aspect-3/4 translate-y-3" style={{ borderColor: accentColor }}>
+                      <OptimizedPicture
+                        src={coupleImageUrl}
+                        alt={demoData.coupleNames}
+                        className="w-full h-full object-cover"
+                        style={{ objectPosition: getImageObjectPositionCss(coupleTransform?.focalPoint) }}
+                        loading="eager"
+                      />
+                    </div>
+                    <div className="rounded-2xl overflow-hidden border aspect-3/4 -translate-y-2" style={{ borderColor }}>
+                      <OptimizedPicture
+                        src={heroImageUrl}
+                        alt="Celebration highlights"
+                        className="w-full h-full object-cover"
+                        style={{ objectPosition: getImageObjectPositionCss(heroTransform?.focalPoint) }}
+                        loading="eager"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : coverLayout === 'royal-scroll' ? (
+                <div
+                  className="max-w-4xl mx-auto rounded-2xl border-2 p-7 sm:p-12 text-center space-y-5 shadow-md relative"
+                  style={{
+                    backgroundColor: activeTheme.surfaceBg,
+                    borderColor: accentColor,
+                  }}
+                >
+                  <div className="flex justify-center">
+                    <ThemeOrnamentMotif
+                      styleType={activeTheme.ornamentStyle}
+                      primaryColor={primaryColor}
+                      accentColor={accentColor}
+                      festiveMoodTag={activeTheme.festiveMoodTag}
+                    />
+                  </div>
+                  <div className="text-xs uppercase tracking-[0.2em] font-bold" style={{ color: primaryColor }}>
+                    || Shri Ganeshaya Namah || · {activeProfile.shortTag}
+                  </div>
+                  <h1 className={`${headingFontClass} text-4xl sm:text-6xl font-bold`}>
+                    {demoData.coupleNames}
+                  </h1>
+                  <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full mx-auto overflow-hidden border-2 p-1" style={{ borderColor: accentColor }}>
+                    <OptimizedPicture
+                      src={coupleImageUrl}
+                      alt={demoData.coupleNames}
+                      className="w-full h-full object-cover rounded-full"
+                      loading="eager"
+                    />
+                  </div>
+                  <p className="max-w-xl mx-auto text-sm sm:text-base opacity-85 leading-relaxed">
+                    {demoData.welcomeNote}
+                  </p>
+                  <div className="text-xs font-semibold" style={{ color: primaryColor }}>
+                    {demoData.weddingDate} · {privacy.hideVenue ? demoData.city : `${demoData.venue}, ${demoData.city}`}
+                  </div>
+                </div>
+              ) : (
+                /* Default: arch-frame */
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+                  <div className="lg:col-span-7 space-y-5">
+                    <ThemeOrnamentMotif
+                      styleType={activeTheme.ornamentStyle}
+                      primaryColor={primaryColor}
+                      accentColor={accentColor}
+                      festiveMoodTag={activeTheme.festiveMoodTag}
+                    />
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold" style={{ color: primaryColor }}>
+                      <span>{demoData.hashtag}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{demoData.weddingDate}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{privacy.hideVenue ? demoData.city : demoData.venue}</span>
+                    </div>
+                    <h1 className={`${headingFontClass} ${isCompactPreview ? 'text-3xl' : 'text-4xl sm:text-5xl lg:text-6xl'} font-bold tracking-tight leading-tight`}>
+                      {demoData.coupleNames}
+                    </h1>
+                    <p className="text-sm sm:text-base opacity-85 leading-relaxed max-w-2xl">
+                      {demoData.welcomeNote}
+                    </p>
+                    {!privacy.hideContributionProgress && (
+                      <div className="p-5 rounded-xl border" style={cardVariantStyle}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                          <div>
+                            <span className="text-xs font-medium opacity-70">
+                              Collective Dream Wishlist Progress
+                            </span>
+                            <div className="text-xl sm:text-2xl font-bold tabular-nums mt-0.5" style={{ color: primaryColor }}>
+                              {privacy.hideTargetAmounts ? (
+                                <span>{totalContributors} Blessings Received</span>
+                              ) : (
+                                <>
+                                  ₹{formatInr(totalRaised)}{' '}
+                                  <span className="text-sm font-normal opacity-70">
+                                    contributed of ₹{formatInr(totalTarget)} goal
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-xs font-semibold opacity-80 tabular-nums">
+                            {totalContributors} Contributors · {overallProgressPercent}% Complete
+                          </div>
+                        </div>
+                        <div className="w-full h-2.5 bg-black/10 rounded-full overflow-hidden">
+                          <div
+                            className="h-full transition-all duration-500 rounded-full"
+                            style={{ width: `${overallProgressPercent}%`, backgroundColor: primaryColor }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="lg:col-span-5">
+                    <div
+                      className="rounded-t-[140px] rounded-b-2xl overflow-hidden border-2 p-2.5 aspect-4/3 shadow-md"
+                      style={{
+                        borderColor: accentColor,
+                        background: `linear-gradient(145deg, ${primaryColor}, ${accentColor}, ${secondaryAccentColor})`,
+                      }}
+                    >
+                      <div className="w-full h-full rounded-t-[132px] rounded-b-xl overflow-hidden bg-white">
+                        <OptimizedPicture
+                          src={coupleImageUrl}
+                          alt={`${demoData.coupleNames} portrait`}
+                          className="w-full h-full object-cover"
+                          style={{
+                            objectPosition: getImageObjectPositionCss(coupleTransform?.focalPoint),
+                            transform: `scale(${coupleZoom})`,
+                          }}
+                          loading="eager"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      }
+
+      case 'honoree':
+        return (
+          <section
+            key="honoree"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row items-center gap-6" style={cardVariantStyle}>
+              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 shrink-0" style={{ borderColor: accentColor }}>
+                <OptimizedPicture src={coupleImageUrl} alt={demoData.coupleNames} className="w-full h-full object-cover" />
+              </div>
+              <div className="flex-1 text-center md:text-left space-y-1.5">
+                <div className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  {demoData.honoreeRoleLabel || activeProfile.shortTag}
+                </div>
+                <h2 className={`${headingFontClass} text-2xl sm:text-3xl font-bold`}>
+                  {customHeading || (hasSecondPartner ? `Honouring ${demoData.partnerOne} & ${demoData.partnerTwo}` : `Celebrating ${demoData.coupleNames}`)}
+                </h2>
+                <p className="text-xs sm:text-sm opacity-80">
+                  {customSubtitle || `${demoData.city} · ${demoData.weddingDate} · ${demoData.hashtag}`}
+                </p>
+              </div>
+            </div>
+          </section>
+        );
+
+      case 'countdown':
+        return (
+          <section
+            id="sec-countdown"
+            key="countdown"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div
+              className="rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4"
+              style={cardVariantStyle}
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  <Clock className="w-5 h-5" style={{ color: accentColor }} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                    {customHeading ||
+                      (phase5Countdown.phase === 'celebration_day'
+                        ? tLabel(guestLang, 'countdown_title_today')
+                        : phase5Countdown.phase === 'post_celebration'
+                        ? tLabel(guestLang, 'countdown_title_post')
+                        : tLabel(guestLang, 'countdown_title_upcoming'))}
+                  </div>
+                  <div className="text-xs opacity-80">
+                    {customSubtitle ||
+                      (guestLang === 'hi'
+                        ? phase5Countdown.headlineHi
+                        : phase5Countdown.headlineEn)}
+                  </div>
+                  <div className="text-[11px] opacity-65 mt-0.5">
+                    {guestLang === 'hi'
+                      ? phase5Countdown.sublineHi
+                      : phase5Countdown.sublineEn}
+                  </div>
+                </div>
+              </div>
+              {phase5Countdown.phase === 'upcoming' ? (
+                <div className="flex items-center gap-3 tabular-nums">
+                  <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
+                    <div className="text-xl font-bold" style={{ color: primaryColor }}>
+                      {phase5Countdown.days || countdown.days}
+                    </div>
+                    <div className="text-[10px] uppercase tracking-wider opacity-70">
+                      {tLabel(guestLang, 'countdown_days')}
+                    </div>
+                  </div>
+                  <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
+                    <div className="text-xl font-bold" style={{ color: primaryColor }}>
+                      {phase5Countdown.hours || countdown.hours}
+                    </div>
+                    <div className="text-[10px] uppercase tracking-wider opacity-70">
+                      {tLabel(guestLang, 'countdown_hours')}
+                    </div>
+                  </div>
+                  <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
+                    <div className="text-xl font-bold" style={{ color: primaryColor }}>
+                      {phase5Countdown.minutes}
+                    </div>
+                    <div className="text-[10px] uppercase tracking-wider opacity-70">
+                      {tLabel(guestLang, 'countdown_minutes')}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="px-4 py-2 rounded-xl border text-xs font-bold"
+                  style={{ borderColor: accentColor, color: primaryColor, backgroundColor: canvasBg }}
+                >
+                  {phase5Countdown.phase === 'celebration_day'
+                    ? guestLang === 'hi'
+                      ? 'शुभ उत्सव आज है!'
+                      : 'Auspicious Celebration Today!'
+                    : tLabel(guestLang, 'post_celebration_badge')}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+
+      case 'schedule':
+        return (
+          <section
+            id="sec-schedule"
+            key="schedule"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="mb-6">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                <Calendar className="w-3.5 h-3.5" />
+                <span>{tLabel(guestLang, 'section_schedule_kicker')}</span>
+              </div>
+              <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
+                {customHeading ||
+                  (guestLang === 'hi'
+                    ? tLabel(guestLang, 'section_schedule_title')
+                    : activeProfile.slug === 'wedding'
+                    ? 'Wedding Festivities'
+                    : `${activeProfile.shortTag} Itinerary`)}
+              </h2>
+              {customSubtitle && <p className="text-xs opacity-75 mt-1">{customSubtitle}</p>}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {demoData.events.map((evt, index) => (
+                <div key={evt.id} className="p-5 rounded-xl border space-y-2" style={cardVariantStyle}>
+                  <div className="text-xs font-semibold tabular-nums" style={{ color: primaryColor }}>
+                    0{index + 1}. {evt.date} · {evt.time}
+                  </div>
+                  <h3 className={`${headingFontClass} text-xl font-bold`}>{evt.title}</h3>
+                  <p className="text-xs opacity-75 leading-relaxed">{evt.description}</p>
+                  <div className="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-75" style={{ borderColor }}>
+                    {!privacy.hideVenue && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                        {evt.venue}
+                      </span>
+                    )}
+                    <span>Attire: {evt.dressCode}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+
+      case 'story':
+        return (
+          <section
+            key="story"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  {activeProfile.storyKicker}
+                </div>
+                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+                  {customHeading || activeProfile.storyHeading}
+                </h2>
+                <p className="font-serif-luxury italic text-xl sm:text-2xl" style={{ color: primaryColor }}>
+                  “{demoData.storyExcerpt}”
+                </p>
+                <p className="text-sm sm:text-base opacity-80 leading-relaxed">
+                  {demoData.fullStory || demoData.storyExcerpt}
+                </p>
+              </div>
+              {resolvedConfig.sectionVisibility.milestones &&
+                demoData.milestones &&
+                demoData.milestones.length > 0 && (
+                  <div className="lg:col-span-5 p-6 rounded-2xl border space-y-4" style={cardVariantStyle}>
+                    <h3 className={`${headingFontClass} text-2xl font-bold`}>
+                      {activeProfile.milestonesHeading}
+                    </h3>
+                    <div className="space-y-4">
+                      {demoData.milestones.map((ms) => (
+                        <div key={ms.id} className="pb-3.5 border-b last:border-b-0 last:pb-0 space-y-1" style={{ borderColor }}>
+                          <div className="text-xs font-bold tabular-nums" style={{ color: primaryColor }}>
+                            {ms.year}
+                          </div>
+                          <div className="text-sm font-semibold">{ms.title}</div>
+                          <p className="text-xs opacity-75 leading-relaxed">{ms.description}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+            </div>
+          </section>
+        );
+
+      case 'gallery':
+        if (!demoData.gallery || demoData.gallery.length === 0) return null;
+        return (
+          <section
+            key="gallery"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  Celebration Highlights
+                </p>
+                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
+                  {customHeading || 'Photo Gallery'}
+                </h2>
+              </div>
+              <span className="text-xs opacity-70">Click any photograph for fullscreen view</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {demoData.gallery.map((photo) => (
+                <button
+                  key={photo.id}
+                  type="button"
+                  onClick={() => setLightboxPhoto(photo)}
+                  className="group rounded-2xl border overflow-hidden text-left cursor-pointer transition-all"
+                  style={cardVariantStyle}
+                >
+                  <div className="relative aspect-4/3 overflow-hidden">
+                    <OptimizedPicture
+                      src={photo.url}
+                      alt={photo.caption}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                    />
+                    <div className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <div className="p-3.5 space-y-0.5">
+                    <div className="text-[11px] font-semibold" style={{ color: primaryColor }}>
+                      {photo.eventTag}
+                    </div>
+                    <div className="text-xs font-medium truncate">{photo.caption}</div>
+                  </div>
                 </button>
               ))}
             </div>
+          </section>
+        );
 
-            {onOpenDashboard && (
+      case 'venue':
+        return (
+          <section
+            id="sec-venue"
+            key="venue"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6" style={cardVariantStyle}>
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  <Navigation className="w-3.5 h-3.5" />
+                  <span>{customHeading || tLabel(guestLang, 'section_venue_title')}</span>
+                </div>
+                <h3 className={`${headingFontClass} text-2xl sm:text-3xl font-bold`}>
+                  {privacy.hideVenue ? `${demoData.city} (Private Family Venue)` : `${demoData.venue}, ${demoData.city}`}
+                </h3>
+                <p className="text-xs sm:text-sm opacity-80 max-w-2xl">
+                  {privacy.hideVenue
+                    ? 'Exact venue address is shared privately inside personalised family RSVP invitations.'
+                    : resolvedConfig.venueDirectionsNote}
+                </p>
+              </div>
+              {!privacy.hideVenue && (
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    resolvedConfig.venueMapQuery || `${demoData.venue}, ${demoData.city}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`px-5 py-2.5 text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 ${buttonRadiusClass}`}
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  <MapPin className="w-4 h-4" style={{ color: accentColor }} />
+                  <span>Open Venue in Maps</span>
+                </a>
+              )}
+            </div>
+          </section>
+        );
+
+      case 'rsvp':
+        return (
+          <section
+            id="sec-rsvp"
+            key="rsvp"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6" style={cardVariantStyle}>
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{tLabel(guestLang, 'section_rsvp_kicker')}</span>
+                </div>
+                <h3 className={`${headingFontClass} text-2xl sm:text-3xl font-bold`}>
+                  {customHeading ||
+                    resolvedConfig.rsvpSectionTitle ||
+                    tLabel(guestLang, 'section_rsvp_title')}
+                </h3>
+                <p className="text-xs sm:text-sm opacity-80 max-w-2xl">
+                  {isPostCelebrationRsvpClosed
+                    ? tLabel(guestLang, 'post_celebration_rsvp_closed')
+                    : customSubtitle ||
+                      'Each invited family receives a private `/rsvp/:token` invitation link from the hosts with their designated ceremonies and party size.'}
+                </p>
+              </div>
+              <div className="px-4 py-2.5 rounded-xl border text-xs font-semibold shrink-0" style={{ borderColor: accentColor, backgroundColor: canvasBg }}>
+                {isPostCelebrationRsvpClosed
+                  ? tLabel(guestLang, 'post_celebration_rsvp_closed')
+                  : resolvedConfig.rsvpButtonLabel || 'Private /rsvp/:token Invite Enabled'}
+              </div>
+            </div>
+          </section>
+        );
+
+      case 'direct_shagun':
+        if (isPostCelebrationGiftingClosed) {
+          return (
+            <section
+              id="sec-direct_shagun"
+              key="direct_shagun"
+              className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-b ${animationEntranceClass}`}
+              style={{ borderColor }}
+            >
+              <div className="p-5 rounded-2xl border text-center text-xs font-semibold" style={cardVariantStyle}>
+                {tLabel(guestLang, 'post_celebration_gifting_closed')}
+              </div>
+            </section>
+          );
+        }
+        return (
+          <section
+            id="sec-direct_shagun"
+            key="direct_shagun"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            {isPaymentBlocked ? (
+              <div className="p-6 rounded-2xl border-2 border-red-300 bg-red-50 flex flex-col md:flex-row md:items-center justify-between gap-4 text-red-950">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-800">
+                    <Lock className="w-4 h-4" />
+                    <span>
+                      {secureQrStatus === 'error'
+                        ? 'Payment Security Verification Unavailable (Fail-Closed)'
+                        : isGiftingFrozen
+                        ? 'Direct UPI Gifting & Wishlist Contributions Frozen (Secure QR Lock)'
+                        : 'Direct UPI Gifting Verification Required'}
+                    </span>
+                  </div>
+                  <h3 className="font-serif-luxury text-2xl font-bold text-red-950">
+                    Digital Shagun &amp; Wishlist Payments Temporarily Paused
+                  </h3>
+                  <p className="text-xs sm:text-sm text-red-900/90 max-w-2xl">
+                    {secureQrStatus === 'error'
+                      ? 'Unable to verify the latest payment security status with the server. Cached UPI QR codes are never served.'
+                      : secureQrState?.freezeReason ||
+                        'Recipient UPI QR code is hidden and monetary contributions are paused during a security freeze or cooling period.'}
+                  </p>
+                </div>
+                <div className="px-4 py-2.5 rounded-xl bg-white border border-red-300 text-xs font-bold text-red-800 inline-flex items-center gap-2 shrink-0">
+                  <Lock className="w-4 h-4" />
+                  <span>UPI QR Hidden &amp; Gifting Paused</span>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="p-6 rounded-2xl border-2 flex flex-col md:flex-row md:items-center justify-between gap-6"
+                style={{
+                  backgroundColor: activeTheme.surfaceBg,
+                  borderColor: accentColor,
+                }}
+              >
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                    <QrCode className="w-4 h-4" />
+                    <span>{tLabel(guestLang, 'section_gifting_kicker')}</span>
+                  </div>
+                  <h3 className={`${headingFontClass} text-2xl font-bold`}>
+                    {customHeading || tLabel(guestLang, 'section_gifting_title')}
+                  </h3>
+                  <p className="text-xs sm:text-sm opacity-80 max-w-2xl">
+                    Scan {demoData.coupleNames}’s direct UPI QR code (<code>{demoUpiId}</code>) to send any auspicious Shagun amount with zero platform commission.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {PRESET_SHAGUN_AMOUNTS.map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => openContributionSimulator(null, amt, true)}
+                      className={`px-3 py-2 border text-xs font-semibold cursor-pointer tabular-nums hover:opacity-90 ${buttonRadiusClass}`}
+                      style={{ borderColor, backgroundColor: canvasBg }}
+                    >
+                      ₹{formatInr(amt)}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => openContributionSimulator(null, 2101, true)}
+                    className={`px-5 py-2.5 text-xs sm:text-sm font-semibold text-white cursor-pointer flex items-center gap-2 shadow-xs ${buttonRadiusClass}`}
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    <QrCode className="w-4 h-4" style={{ color: accentColor }} />
+                    <span>{tLabel(guestLang, 'hero_SendShagun')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        );
+
+      case 'wishlist':
+        return (
+          <section
+            key="wishlist"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: primaryColor }}>
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>100% Shagun · 0% Commission · Direct UPI Gifting</span>
+                </div>
+                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+                  {customHeading || 'Dedicated Gift Wishlist & Direct UPI Shagun'}
+                </h2>
+              </div>
+              <p className="text-xs opacity-75 max-w-md">
+                {customSubtitle ||
+                  `Send 100% Shagun directly to ${demoData.coupleNames} via UPI QR code with 0% commission.`}
+              </p>
+            </div>
+
+            {!directShagunSectionRendered && isPaymentBlocked && (
+              <div className="mb-8 p-5 rounded-2xl border-2 border-red-300 bg-red-50 text-red-950 text-xs font-semibold flex items-center gap-3">
+                <Lock className="w-5 h-5 text-red-700 shrink-0" />
+                <span>
+                  Digital Shagun &amp; Wishlist Payments Temporarily Paused ({secureQrState?.freezeReason || 'Secure QR Lock Active'}).
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              {activeWishlist.map((goal) => {
+                const percent =
+                  goal.targetAmount > 0
+                    ? Math.min(100, Math.round((goal.raisedAmount / goal.targetAmount) * 100))
+                    : 0;
+                const pendingAmt = goal.pendingReportedAmount || 0;
+                const isFulfilled = Boolean(goal.isFulfilled) || goal.raisedAmount >= goal.targetAmount;
+                const remainingAmt = Math.max(0, goal.targetAmount - goal.raisedAmount);
+                const hideTarget = privacy.hideTargetAmounts || goal.hideTargetPublicly;
+                const hideProgress = privacy.hideContributionProgress || goal.hideProgressPublicly;
+
+                return (
+                  <article
+                    key={goal.id}
+                    className="rounded-2xl border overflow-hidden flex flex-col justify-between transition-all relative"
+                    style={{
+                      ...cardVariantStyle,
+                      borderColor: isFulfilled ? '#10B981' : borderColor,
+                    }}
+                  >
+                    <div>
+                      <div className="relative aspect-4/3 w-full overflow-hidden border-b" style={{ borderColor }}>
+                        <OptimizedPicture src={goal.image} alt={goal.title} className="w-full h-full object-cover" />
+                        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                          <span className="px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-semibold backdrop-blur-xs">
+                            0% Commission · Direct UPI
+                          </span>
+                          {isFulfilled && (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Fulfilled Goal</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="p-6 space-y-3">
+                        <div className="flex items-center justify-between gap-2 text-xs opacity-75">
+                          <span className="font-semibold" style={{ color: primaryColor }}>
+                            {goal.category}
+                          </span>
+                          <span className="tabular-nums">{goal.contributorsCount} confirmed</span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className={`${headingFontClass} text-2xl font-bold`}>{goal.title}</h3>
+                          {goal.externalProductUrl && (
+                            <a
+                              href={goal.externalProductUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 hover:opacity-80"
+                              style={{ borderColor, color: primaryColor }}
+                            >
+                              <span>Product Ref</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                        <p className="text-sm opacity-80 leading-relaxed">{goal.description}</p>
+                        {goal.coupleNote && (
+                          <p className="text-xs italic pt-1" style={{ color: primaryColor }}>
+                            Note from {demoData.coupleNames}: “{goal.coupleNote}”
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-6 pt-0 space-y-4">
+                      {!hideProgress && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-baseline justify-between text-xs tabular-nums">
+                            <div>
+                              <span className="font-bold text-sm" style={{ color: primaryColor }}>
+                                ₹{formatInr(goal.raisedAmount)} confirmed
+                              </span>
+                              {pendingAmt > 0 && (
+                                <span className="ml-2 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                                  + ₹{formatInr(pendingAmt)} pending
+                                </span>
+                              )}
+                            </div>
+                            {!hideTarget && (
+                              <span className="opacity-70">
+                                Target: ₹{formatInr(goal.targetAmount)} ({percent}%)
+                              </span>
+                            )}
+                          </div>
+                          <div className="w-full h-2.5 bg-black/10 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-700"
+                              style={{
+                                width: `${percent}%`,
+                                backgroundColor: isFulfilled ? '#059669' : primaryColor,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {isPaymentBlocked ? (
+                        <button
+                          type="button"
+                          disabled
+                          className={`w-full py-3 px-4 text-xs sm:text-sm font-semibold bg-red-100 text-red-900 border border-red-300 flex items-center justify-center gap-2 cursor-not-allowed ${buttonRadiusClass}`}
+                        >
+                          <Lock className="w-4 h-4 text-red-700" />
+                          <span>Wishlist Contributions Paused (Secure QR Lock)</span>
+                        </button>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            {PRESET_SHAGUN_AMOUNTS.map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => openContributionSimulator(goal, amt, false)}
+                                className={`px-3 py-1.5 border text-xs font-semibold cursor-pointer tabular-nums ${buttonRadiusClass}`}
+                                style={{ borderColor, backgroundColor: canvasBg }}
+                              >
+                                + ₹{formatInr(amt)}
+                              </button>
+                            ))}
+                            {!isFulfilled && remainingAmt > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openContributionSimulator(goal, remainingAmt, false)}
+                                className={`px-3 py-1.5 border text-xs font-bold cursor-pointer tabular-nums ${buttonRadiusClass}`}
+                                style={{ borderColor: primaryColor, color: primaryColor, backgroundColor: canvasBg }}
+                              >
+                                Fulfil Remaining (₹{formatInr(remainingAmt)})
+                              </button>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openContributionSimulator(goal, undefined, false)}
+                            className={`w-full py-3 px-4 text-xs sm:text-sm font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer flex items-center justify-center gap-2 ${buttonRadiusClass}`}
+                            style={{ backgroundColor: isFulfilled ? '#059669' : primaryColor }}
+                          >
+                            <Gift className="w-4 h-4" style={{ color: accentColor }} />
+                            <span>
+                              {isFulfilled
+                                ? 'Goal Fulfilled · Send Additional UPI Blessing'
+                                : 'Contribute via Direct UPI (0% Commission)'}
+                            </span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+
+      case 'guestbook':
+        return (
+          <section
+            id="sec-guestbook"
+            key="guestbook"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  {tLabel(guestLang, 'section_guestbook_kicker')}
+                </p>
+                <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
+                  {customHeading || tLabel(guestLang, 'section_guestbook_title')}
+                </h2>
+                <p className="text-[11px] opacity-70 mt-1">
+                  {tLabel(guestLang, 'section_guestbook_moderation_notice')}
+                </p>
+              </div>
+              {platformSettings.guestbookEnabled !== false && !privacy.disableGuestbook && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWishErrorMsg(null);
+                    setGuestbookModalOpen(true);
+                  }}
+                  className={`px-4 py-2.5 text-white text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer inline-flex items-center gap-2 ${buttonRadiusClass}`}
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  <MessageSquareHeart className="w-4 h-4" style={{ color: accentColor }} />
+                  <span>{tLabel(guestLang, 'section_guestbook_write_btn')}</span>
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {approvedGuestbookEntries.map((entry) => (
+                <div key={entry.id} className="p-5 rounded-xl border space-y-2.5" style={cardVariantStyle}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold">
+                        {privacy.hideContributorNamesPublicly ? 'Loved One & Well-Wisher' : entry.guestName}
+                      </h3>
+                      <div className="text-xs opacity-60">{entry.relation}</div>
+                    </div>
+                    <span className="text-[11px] opacity-60">{entry.displayDate}</span>
+                  </div>
+                  <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
+                    “{entry.message}”
+                  </p>
+                </div>
+              ))}
+              {demoData.recentBlessings.map((b) => (
+                <div key={b.id} className="p-5 rounded-xl border space-y-2.5" style={cardVariantStyle}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold">
+                        {b.isAnonymous || privacy.hideContributorNamesPublicly
+                          ? 'Anonymous Well-Wisher'
+                          : b.guestName}
+                      </h3>
+                      <div className="text-xs opacity-65">
+                        {b.relation} · Blessed <strong>{b.goalTitle}</strong>
+                      </div>
+                    </div>
+                    {!privacy.hideTargetAmounts && (
+                      <div className="text-right tabular-nums">
+                        <div className="text-xs font-bold" style={{ color: primaryColor }}>
+                          ₹{formatInr(b.giftAmount)} Shagun
+                        </div>
+                        <div className="text-[10px] opacity-55">{b.timestamp}</div>
+                      </div>
+                    )}
+                  </div>
+                  <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
+                    “{b.message}”
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+
+      case 'memories': {
+        return (
+          <section
+            id="sec-memories"
+            key="memories"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                  <BookOpen className="w-4 h-4" />
+                  <span>{tLabel(guestLang, 'section_memories_kicker')}</span>
+                </div>
+                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
+                  {customHeading || tLabel(guestLang, 'section_memories_title')}
+                </h2>
+                <p className="text-xs sm:text-sm opacity-75 mt-1">
+                  {customSubtitle || tLabel(guestLang, 'section_memories_moderation_notice')}
+                </p>
+                {guestMemoriesPermission.isChildCelebrationDefaultOff &&
+                  !guestMemoriesPermission.allowed && (
+                    <p className="text-[11px] font-semibold mt-1" style={{ color: primaryColor }}>
+                      {tLabel(guestLang, 'section_memories_child_disabled')}
+                    </p>
+                  )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Sort memories order"
+                  value={memoriesSortOrder}
+                  onChange={(e) =>
+                    setMemoriesSortOrder(e.target.value === 'oldest' ? 'oldest' : 'newest')
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border text-xs bg-white/80 text-[#1C1412]"
+                  style={{ borderColor }}
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Chronological (Oldest First)</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMemoriesLayoutView((v) => (v === 'grid' ? 'chronological' : 'grid'))
+                  }
+                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer"
+                  style={{ borderColor, backgroundColor: canvasBg }}
+                >
+                  {memoriesLayoutView === 'grid' ? 'Timeline View' : 'Grid View'}
+                </button>
+
+                {guestMemoriesPermission.allowed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMemErrorMsg(null);
+                      setMemSuccessNotice(null);
+                      setMemoryModalOpen(true);
+                    }}
+                    className={`px-4 py-2 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                    <span>{tLabel(guestLang, 'section_memories_contribute_btn')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {memoriesLayoutView === 'chronological' ? (
+              <div className="space-y-4 max-w-4xl">
+                {approvedMemoriesList.map((mem, idx) => (
+                  <article
+                    key={mem.id}
+                    className="rounded-2xl border p-5 flex flex-col sm:flex-row gap-5 items-start"
+                    style={cardVariantStyle}
+                  >
+                    {mem.photoUrl && (
+                      <div className="w-full sm:w-48 aspect-4/3 rounded-xl overflow-hidden border shrink-0" style={{ borderColor }}>
+                        <OptimizedPicture src={mem.photoUrl} alt={mem.title} className="w-full h-full object-cover" />
+                      </div>
+                    )}
+                    <div className="space-y-1.5 flex-1">
+                      <div className="text-[11px] font-semibold tabular-nums" style={{ color: primaryColor }}>
+                        #{idx + 1} · {mem.authorRelation} · {mem.createdAtDisplay}
+                      </div>
+                      <h3 className={`${headingFontClass} text-xl font-bold`}>{mem.title}</h3>
+                      <p className="text-xs sm:text-sm opacity-80 leading-relaxed">“{mem.message}”</p>
+                      <div className="text-xs font-semibold pt-1">— {mem.authorName}</div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {approvedMemoriesList.map((mem) => (
+                  <article key={mem.id} className="rounded-2xl border overflow-hidden flex flex-col" style={cardVariantStyle}>
+                    {mem.photoUrl && (
+                      <div className="aspect-4/3 overflow-hidden border-b" style={{ borderColor }}>
+                        <OptimizedPicture src={mem.photoUrl} alt={mem.title} className="w-full h-full object-cover" />
+                      </div>
+                    )}
+                    <div className="p-5 space-y-2 flex-1">
+                      <div className="text-[11px] font-semibold" style={{ color: primaryColor }}>
+                        {mem.authorRelation} · {mem.createdAtDisplay}
+                      </div>
+                      <h3 className={`${headingFontClass} text-xl font-bold`}>{mem.title}</h3>
+                      <p className="text-xs sm:text-sm opacity-80 leading-relaxed">“{mem.message}”</p>
+                      <div className="text-xs font-semibold pt-1">— {mem.authorName}</div>
+                    </div>
+                  </article>
+                ))}
+                {approvedMemoriesList.length === 0 &&
+                  approvedGuestbookEntries.slice(0, 3).map((wish) => (
+                    <article key={`mem_wish_${wish.id}`} className="p-5 rounded-2xl border space-y-2" style={cardVariantStyle}>
+                      <div className="text-[11px] font-semibold" style={{ color: primaryColor }}>
+                        Keepsake Blessing · {wish.displayDate}
+                      </div>
+                      <h3 className={`${headingFontClass} text-xl font-bold`}>
+                        {privacy.hideContributorNamesPublicly ? 'Family Well-Wisher' : wish.guestName}
+                      </h3>
+                      <p className="text-xs sm:text-sm opacity-80 italic leading-relaxed">“{wish.message}”</p>
+                    </article>
+                  ))}
+              </div>
+            )}
+          </section>
+        );
+      }
+
+      case 'thank_you':
+        return (
+          <section
+            key="thank_you"
+            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} text-center space-y-5 ${animationEntranceClass}`}
+          >
+            <Heart className="w-6 h-6 mx-auto" style={{ color: primaryColor }} />
+            <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+              {customHeading || `With Gratitude, ${demoData.coupleNames}`}
+            </h2>
+            <p className="max-w-2xl mx-auto text-sm sm:text-base opacity-80 leading-relaxed font-serif-luxury italic text-xl">
+              “{demoData.thankYouNote ||
+                'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'}”
+            </p>
+          </section>
+        );
+
+      case 'footer':
+        return (
+          <footer
+            key="footer"
+            className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-t text-center text-xs opacity-75 space-y-2"
+            style={{ borderColor }}
+          >
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <span>Celebration Link: {dynamicWeddingUrl}</span>
+              {!showWhiteLabelFooter ? (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={onOpenCreateStudio}
+                    className="underline hover:opacity-100 cursor-pointer font-semibold"
+                    style={{ color: primaryColor }}
+                  >
+                    Crafted with ShagunShri (Shagun se sapno tak...)
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>·</span>
+                  <span className="font-semibold">
+                    {demoData.coupleNames} · Private Celebration Edition
+                  </span>
+                </>
+              )}
+              {!isStudioPreview && (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportSubmittedMsg(null);
+                      setReportModalOpen(true);
+                    }}
+                    className="underline hover:opacity-100 cursor-pointer"
+                  >
+                    Report Inappropriate Content
+                  </button>
+                </>
+              )}
+            </div>
+          </footer>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div
+      data-disable-animations={!effectiveAnimationsEnabled ? 'true' : 'false'}
+      className={`min-h-screen ${bodyFontClass} relative`}
+      style={{ ...backgroundPatternStyle, color: textColor }}
+    >
+      {/* Ceremonial Royal Curtain Entrance (Non-blocking, dismissible, reduced-motion safe) */}
+      {effectiveAnimationsEnabled && activeAnimationId === 'royal-curtain' && !curtainDismissed && !isStudioPreview && (
+        <div
+          className="border-b px-4 py-2 text-center text-xs font-semibold flex items-center justify-center gap-3 animate-soft-reveal"
+          style={{
+            backgroundColor: primaryColor,
+            color: '#FFFFFF',
+            borderColor: accentColor,
+          }}
+        >
+          <Sparkles className="w-3.5 h-3.5" style={{ color: accentColor }} />
+          <span>Shubh Aagman · Welcome to {demoData.coupleNames}’s Celebration Website</span>
+          <button
+            type="button"
+            onClick={() => setCurtainDismissed(true)}
+            className="underline text-amber-200 hover:text-white cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Multi-Tenant Demonstration Control Bar (Hidden inside Website Studio Preview) */}
+      {!isStudioPreview && (
+        <div className="bg-[#262626] text-[#FAF7F2] border-b border-[#B89A5E]/40 py-2.5 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Sparkles className="w-4 h-4 text-[#B89A5E] shrink-0" />
+              <span>
+                <strong>{activeProfile.shortTag}:</strong>{' '}
+                <code className="text-[#E4D5C3] font-mono">/{routePrefix}/{demoData.slug}</code>
+              </span>
+              {privacy.visibility === 'unlisted' && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[11px]">
+                  <EyeOff className="w-3 h-3" /> Unlisted
+                </span>
+              )}
+              <div className="flex flex-wrap items-center gap-1 ml-1">
+                {weddings.map((w) => {
+                  const p = getCelebrationProfile(w.celebrationCategory);
+                  const wPrefix = p.slug === 'wedding' ? 'w' : 'c';
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => onSwitchCoupleSlug && onSwitchCoupleSlug(w.slug)}
+                      className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                        w.slug === demoData.slug
+                          ? 'bg-[#782F40] text-white font-semibold border border-[#B89A5E]/50'
+                          : 'bg-white/10 text-[#FAF7F2]/80 hover:bg-white/20'
+                      }`}
+                    >
+                      {w.coupleNames} (/{wPrefix}/{w.slug})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Preview celebration website theme"
+                value={activeTheme.id}
+                onChange={(e) => handleThemeSwitch(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs text-white cursor-pointer"
+              >
+                {managedThemes
+                  .filter((t) => t.isEnabled !== false)
+                  .slice(0, entitlements.unlockedThemesLimit)
+                  .map((theme) => (
+                    <option key={theme.id} value={theme.id} className="text-[#1C1412]">
+                      {theme.name} ({theme.tierCategory || 'Theme'})
+                    </option>
+                  ))}
+              </select>
+
               <button
                 type="button"
-                onClick={onOpenDashboard}
-                className="px-3 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold border border-[#B89A5E]/40 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                onClick={() => setVisitorReduceAnimations((v) => !v)}
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-white/90 cursor-pointer"
               >
-                <LayoutDashboard className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                <span>Manage in Dashboard</span>
+                {visitorReduceAnimations ? 'Animations Paused' : 'Reduce Animations'}
               </button>
-            )}
+
+              {onOpenDashboard && (
+                <button
+                  type="button"
+                  onClick={onOpenDashboard}
+                  className="px-3 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold border border-[#B89A5E]/40 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 text-[#E4D5C3]" />
+                  <span>Customise &amp; Manage</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Subtle Studio Draft Indicator when previewed inside Studio */}
+      {isStudioPreview && (
+        <div className="px-4 py-1.5 text-[11px] font-semibold flex items-center justify-between border-b" style={{ backgroundColor: activeTheme.surfaceBg, borderColor }}>
+          <span className="inline-flex items-center gap-1.5" style={{ color: primaryColor }}>
+            <Eye className="w-3.5 h-3.5" />
+            <span>Studio Live Preview · {activeTheme.name}</span>
+          </span>
+          <span className="opacity-70">{demoData.hasUnpublishedDraft ? 'Unpublished Draft Active' : 'Synced with Published'}</span>
+        </div>
+      )}
 
       {/* Festive Top Ribbon Accent */}
       <div
@@ -741,863 +2578,193 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         }}
       />
 
-      {/* SECTION 1: WEDDING COVER (3 Distinct Cover Architectures with Vibrant Festive Gradients) */}
-      <section
-        className="border-b relative overflow-hidden"
+      {/* PHASE 5: RESPONSIVE GUEST MOBILE & DESKTOP QUICK-JUMP NAVIGATION + LANGUAGE SWITCHER */}
+      <nav
+        aria-label="Celebration website quick navigation"
+        className="sticky top-0 z-30 border-b px-4 sm:px-6 lg:px-8 py-2 backdrop-blur-md"
         style={{
-          borderColor: activeTheme.borderColor,
-          background: heroBannerGradient,
+          backgroundColor: `${activeTheme.surfaceBg}EB`,
+          borderColor,
         }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14">
-        {coverLayout === 'cinematic-monogram' ? (
-          /* Centered Couture Monogram Layout (Champagne Luxury & Starlit Sangeet style) */
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+            <a
+              href="#sec-schedule"
+              className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+              style={{ color: primaryColor }}
+            >
+              {tLabel(guestLang, 'nav_schedule')}
+            </a>
+            <a
+              href="#sec-venue"
+              className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+            >
+              {tLabel(guestLang, 'nav_venue')}
+            </a>
+            <a
+              href="#sec-rsvp"
+              className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+            >
+              {tLabel(guestLang, 'nav_rsvp')}
+            </a>
+            {!privacy.disableGuestbook && (
+              <a
+                href="#sec-guestbook"
+                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+              >
+                {tLabel(guestLang, 'nav_guestbook')}
+              </a>
+            )}
+            {(entitlements.canUseMemoriesBook || isStudioPreview) && (
+              <a
+                href="#sec-memories"
+                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+              >
+                {tLabel(guestLang, 'nav_memories')}
+              </a>
+            )}
+            {!isPostCelebrationGiftingClosed && (
+              <a
+                href="#sec-direct_shagun"
+                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                style={{ color: primaryColor }}
+              >
+                {tLabel(guestLang, 'nav_gifting')}
+              </a>
+            )}
+          </div>
+
+          {platformSettings.multilingualSupportEnabled !== false &&
+            resolvedConfig.allowGuestLanguageSwitch !== false && (
+              <div
+                className="inline-flex items-center rounded-lg border p-0.5 text-[11px] shrink-0"
+                style={{ borderColor, backgroundColor: canvasBg }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setGuestLang('en')}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    guestLang === 'en' ? 'text-white' : 'opacity-75'
+                  }`}
+                  style={guestLang === 'en' ? { backgroundColor: primaryColor } : undefined}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGuestLang('hi')}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    guestLang === 'hi' ? 'text-white' : 'opacity-75'
+                  }`}
+                  style={guestLang === 'hi' ? { backgroundColor: primaryColor } : undefined}
+                >
+                  हिंदी
+                </button>
+              </div>
+            )}
+        </div>
+      </nav>
+
+      {/* PHASE 5: POST-CELEBRATION SHOWCASE BANNER (When enabled by host) */}
+      {isPostCelebrationActive && (
+        <section
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6"
+          aria-label="Post-Celebration Thank You Showcase"
+        >
           <div
-            className="rounded-3xl border-2 p-6 sm:p-12 text-center space-y-6 relative overflow-hidden shadow-sm"
+            className="rounded-2xl border-2 p-6 sm:p-8 space-y-3"
             style={{
               backgroundColor: activeTheme.surfaceBg,
               borderColor: accentColor,
             }}
           >
             <div
-              className="absolute inset-x-0 top-0 h-1.5"
-              style={{
-                background: `linear-gradient(90deg, ${primaryColor}, ${accentColor}, ${secondaryAccentColor})`,
-              }}
-            />
-            <div className="flex justify-center">
-              <ThemeOrnamentMotif
-                styleType={activeTheme.ornamentStyle}
-                primaryColor={primaryColor}
-                accentColor={accentColor}
-                secondaryAccentColor={secondaryAccentColor}
-                festiveMoodTag={activeTheme.festiveMoodTag}
-              />
-            </div>
-
-            <div
-              className="w-16 h-16 rounded-full border-2 mx-auto flex items-center justify-center font-serif-luxury text-2xl font-bold shadow-xs"
-              style={{
-                borderColor: accentColor,
-                color: activeTheme.isDarkTheme ? '#0F1A36' : '#FFFFFF',
-                background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
-              }}
+              className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider"
+              style={{ color: primaryColor }}
             >
-              {hasSecondPartner
-                ? `${demoData.partnerOne[0]}&${demoData.partnerTwo[0]}`
-                : demoData.partnerOne.slice(0, 2).toUpperCase()}
+              <Sparkles className="w-4 h-4" />
+              <span>{tLabel(guestLang, 'post_celebration_badge')}</span>
             </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-bold tracking-widest uppercase" style={{ color: primaryColor }}>
-                {activeProfile.shortTag} · {demoData.hashtag} · {demoData.weddingDate}
-                {!privacy.hideVenue && ` · ${demoData.venue}`}
-              </div>
-              <h1 className={`${headingFontClass} text-4xl sm:text-6xl font-bold tracking-tight`}>
-                {demoData.coupleNames}
-              </h1>
-            </div>
-
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg border text-xs font-semibold tabular-nums" style={{ borderColor: activeTheme.borderColor, color: primaryColor }}>
-              <Clock className="w-3.5 h-3.5" />
-              <span>{countdown.label}</span>
-            </div>
-
-            <p className="max-w-2xl mx-auto text-sm sm:text-base opacity-85 leading-relaxed">
-              {demoData.welcomeNote}
+            <h2 className={`${headingFontClass} text-2xl sm:text-4xl font-bold`}>
+              {resolvedConfig.postCelebrationMode?.headline ||
+                (guestLang === 'hi'
+                  ? `${demoData.coupleNames} के परिवार की ओर से हार्दिक आभार`
+                  : `With Heartfelt Gratitude from ${demoData.coupleNames}`)}
+            </h2>
+            <p className="text-xs sm:text-sm opacity-85 max-w-3xl leading-relaxed">
+              {resolvedConfig.postCelebrationMode?.thankYouNote ||
+                demoData.thankYouNote ||
+                phase5Countdown.headlineEn}
             </p>
-
-            <div className="max-w-4xl mx-auto rounded-2xl overflow-hidden border aspect-16/9" style={{ borderColor: accentColor }}>
-              <OptimizedPicture
-                src={demoData.heroImage || demoData.coupleImage}
-                alt={`${demoData.coupleNames} ${activeProfile.shortTag.toLowerCase()} celebration`}
-                className="w-full h-full object-cover"
-                loading="eager"
-              />
-            </div>
-          </div>
-        ) : coverLayout === 'editorial-split' ? (
-          /* Asymmetric Editorial Split Layout (Modern Minimal & Elegant Sage style) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-6 order-2 lg:order-1">
-              <div
-                className="rounded-xl overflow-hidden border aspect-4/3"
-                style={{ borderColor: activeTheme.borderColor }}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <a
+                href="#sec-memories"
+                className={`px-4 py-2 text-white text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                style={{ backgroundColor: primaryColor }}
               >
-                <OptimizedPicture
-                  src={demoData.coupleImage}
-                  alt={`${demoData.coupleNames} portrait`}
-                  className="w-full h-full object-cover"
-                  loading="eager"
-                />
-              </div>
-            </div>
-
-            <div className="lg:col-span-6 order-1 lg:order-2 space-y-5">
-              <ThemeOrnamentMotif
-                styleType={activeTheme.ornamentStyle}
-                primaryColor={primaryColor}
-                accentColor={accentColor}
-              />
-
-              <h1 className={`${headingFontClass} text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight`}>
-                {hasSecondPartner ? (
-                  <>
-                    {demoData.partnerOne} <br />
-                    <span className="font-normal italic" style={{ color: primaryColor }}>
-                      &amp;
-                    </span>{' '}
-                    {demoData.partnerTwo}
-                  </>
-                ) : (
-                  demoData.coupleNames
-                )}
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold" style={{ color: primaryColor }}>
-                <span>{demoData.weddingDate}</span>
-                <span>·</span>
-                <span>{privacy.hideVenue ? demoData.city : `${demoData.venue}, ${demoData.city}`}</span>
-                <span>·</span>
-                <span className="tabular-nums">{countdown.days} Days to Go</span>
-              </div>
-
-              <p className="text-sm sm:text-base opacity-80 leading-relaxed">
-                {demoData.welcomeNote}
-              </p>
-
-              {!privacy.hideContributionProgress && (
-                <div
-                  className="p-5 rounded-xl border space-y-2"
-                  style={{
-                    backgroundColor: activeTheme.surfaceBg,
-                    borderColor: activeTheme.borderColor,
-                  }}
-                >
-                  <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="font-semibold" style={{ color: primaryColor }}>
-                      {privacy.hideTargetAmounts
-                        ? `${totalContributors} Loved Ones Have Sent Their Blessings`
-                        : `₹${formatInr(totalRaised)} contributed across ${activeWishlist.length} dreams`}
-                    </span>
-                    {!privacy.hideTargetAmounts && (
-                      <span className="opacity-70">{overallProgressPercent}% Funded</span>
-                    )}
-                  </div>
-                  <div className="w-full h-2 rounded-full overflow-hidden bg-black/10">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${overallProgressPercent}%`,
-                        backgroundColor: primaryColor,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          /* Default: Royal Arch-Framed Heritage Layout (Royal Heritage & Floral Romance style) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-            <div className="lg:col-span-7 space-y-5">
-              <ThemeOrnamentMotif
-                styleType={activeTheme.ornamentStyle}
-                primaryColor={primaryColor}
-                accentColor={accentColor}
-              />
-
-              <div
-                className="flex flex-wrap items-center gap-2 text-xs font-semibold"
-                style={{ color: primaryColor }}
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{tLabel(guestLang, 'nav_memories')}</span>
+              </a>
+              <a
+                href="#sec-guestbook"
+                className={`px-4 py-2 border text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                style={{ borderColor, backgroundColor: canvasBg }}
               >
-                <span>{demoData.hashtag}</span>
-                <span aria-hidden="true">·</span>
-                <span>{demoData.weddingDate}</span>
-                <span aria-hidden="true">·</span>
-                <span>{privacy.hideVenue ? demoData.city : demoData.venue}</span>
-              </div>
-
-              <h1 className={`${headingFontClass} text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-tight`}>
-                {demoData.coupleNames}
-              </h1>
-
-              {/* Live Wedding Countdown Strip */}
-              <div
-                className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl border text-xs font-semibold tabular-nums"
-                style={{
-                  backgroundColor: activeTheme.surfaceBg,
-                  borderColor: activeTheme.borderColor,
-                  color: primaryColor,
-                }}
-              >
-                <Clock className="w-4 h-4" style={{ color: accentColor }} />
-                <span>{countdown.label}</span>
-              </div>
-
-              <p className="text-sm sm:text-base opacity-85 leading-relaxed max-w-2xl">
-                {demoData.welcomeNote}
-              </p>
-
-              {/* Collective Wishlist Progress Summary */}
-              {!privacy.hideContributionProgress && (
-                <div
-                  className="p-5 sm:p-6 rounded-xl border"
-                  style={{
-                    backgroundColor: activeTheme.surfaceBg,
-                    borderColor: activeTheme.borderColor,
-                  }}
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-                    <div>
-                      <span className="text-xs font-medium opacity-70">
-                        Collective Dream Wishlist Progress
-                      </span>
-                      <div
-                        className="text-xl sm:text-2xl font-bold tabular-nums mt-0.5"
-                        style={{ color: primaryColor }}
-                      >
-                        {privacy.hideTargetAmounts ? (
-                          <span>{totalContributors} Blessings Received</span>
-                        ) : (
-                          <>
-                            ₹{formatInr(totalRaised)}{' '}
-                            <span className="text-sm font-normal opacity-70">
-                              contributed of ₹{formatInr(totalTarget)} goal
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="text-xs font-semibold opacity-80 tabular-nums">
-                      {totalContributors} Contributors · {overallProgressPercent}% Complete
-                    </div>
-                  </div>
-
-                  <div className="w-full h-2.5 bg-[#E4D5C3]/60 rounded-full overflow-hidden">
-                    <div
-                      className="h-full transition-all duration-500 rounded-full"
-                      style={{
-                        width: `${overallProgressPercent}%`,
-                        backgroundColor: primaryColor,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
+                <MessageSquareHeart className="w-3.5 h-3.5" style={{ color: primaryColor }} />
+                <span>{tLabel(guestLang, 'nav_guestbook')}</span>
+              </a>
             </div>
-
-            <div className="lg:col-span-5">
-              <div
-                className="rounded-t-[140px] rounded-b-2xl overflow-hidden border-2 p-2.5 aspect-4/3 shadow-md"
-                style={{
-                  borderColor: accentColor,
-                  background: `linear-gradient(145deg, ${primaryColor}, ${accentColor}, ${secondaryAccentColor})`,
-                }}
-              >
-                <div className="w-full h-full rounded-t-[132px] rounded-b-xl overflow-hidden bg-white">
-                  <OptimizedPicture
-                    src={demoData.coupleImage}
-                    alt={`${demoData.coupleNames} wedding portrait`}
-                    className="w-full h-full object-cover"
-                    loading="eager"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-        </div>
-      </section>
-
-      {/* SECTION 2: OCCASION STORY & MILESTONES */}
-      {sectionVisibility.story && (
-        <section
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b"
-          style={{ borderColor: activeTheme.borderColor }}
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-7 space-y-4">
-              <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
-                {activeProfile.storyKicker}
-              </div>
-              <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
-                {activeProfile.storyHeading}
-              </h2>
-              <p className="font-serif-luxury italic text-xl sm:text-2xl" style={{ color: primaryColor }}>
-                “{demoData.storyExcerpt}”
-              </p>
-              <p className="text-sm sm:text-base opacity-80 leading-relaxed">
-                {demoData.fullStory || demoData.storyExcerpt}
-              </p>
-            </div>
-
-            {sectionVisibility.milestones && demoData.milestones && demoData.milestones.length > 0 && (
-              <div
-                className="lg:col-span-5 p-6 rounded-2xl border space-y-4"
-                style={{
-                  backgroundColor: activeTheme.surfaceBg,
-                  borderColor: activeTheme.borderColor,
-                }}
-              >
-                <h3 className={`${headingFontClass} text-2xl font-bold`}>
-                  {activeProfile.milestonesHeading}
-                </h3>
-                <div className="space-y-4">
-                  {demoData.milestones.map((ms) => (
-                    <div
-                      key={ms.id}
-                      className="pb-3.5 border-b last:border-b-0 last:pb-0 space-y-1"
-                      style={{ borderColor: `${activeTheme.borderColor}` }}
-                    >
-                      <div className="text-xs font-bold tabular-nums" style={{ color: primaryColor }}>
-                        {ms.year}
-                      </div>
-                      <div className="text-sm font-semibold">{ms.title}</div>
-                      <p className="text-xs opacity-75 leading-relaxed">{ms.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </section>
       )}
 
-      {/* SECTION 3: DIRECT UPI GIFTING (0% COMMISSION) & DEDICATED GIFT WISHLIST (Sections 13 & 14) */}
-      {sectionVisibility.wishlist && (
-        <section
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b"
-          style={{ borderColor: activeTheme.borderColor }}
+      {/* ORDERED 14-SECTION CELEBRATION RENDERER */}
+      <main>
+        {orderedEnabledSections.map((sec) => renderSectionBlock(sec.id))}
+      </main>
+
+      {/* FLOATING VISITOR-CONSENTED BACKGROUND MUSIC WIDGET */}
+      {isMusicFeatureEligible && !isStudioPreview && (
+        <div
+          className="fixed bottom-4 right-4 z-40 rounded-2xl border px-3.5 py-2.5 shadow-lg flex items-center gap-3 text-xs backdrop-blur-sm"
+          style={{
+            backgroundColor: activeTheme.surfaceBg,
+            borderColor: accentColor,
+            color: textColor,
+          }}
         >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: primaryColor }}>
-                <ShieldCheck className="w-4 h-4" />
-                <span>100% Shagun · 0% Commission · Direct UPI Gifting</span>
-              </div>
-              <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
-                Dedicated Gift Wishlist &amp; Direct UPI Shagun
-              </h2>
+          <Music2 className="w-4 h-4 shrink-0" style={{ color: primaryColor }} />
+          <div className="min-w-0">
+            <div className="font-semibold truncate max-w-[140px]">{currentMusicTrack.title}</div>
+            <div className="text-[10px] opacity-70">
+              {isMusicPlaying ? 'Playing ambient loop' : isMusicMuted ? 'Muted' : 'Click play to listen'}
             </div>
-            <p className="text-xs opacity-75 max-w-md">
-              Send 100% Shagun directly to <strong>{demoData.coupleNames}</strong> via UPI QR code with{' '}
-              <strong>0% commission</strong>—either as a Direct Shagun blessing or towards any Gift Wishlist item below.
-            </p>
           </div>
-
-          {/* Direct UPI Shagun Banner (Section 13 — Strict Fail-Closed Check) */}
-          {isPaymentBlocked ? (
-            <div className="mb-10 p-6 rounded-2xl border-2 border-red-300 bg-red-50 flex flex-col md:flex-row md:items-center justify-between gap-4 text-red-950">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-800">
-                  <Lock className="w-4 h-4" />
-                  <span>
-                    {secureQrStatus === 'error'
-                      ? 'Payment Security Verification Unavailable (Fail-Closed)'
-                      : isGiftingFrozen
-                      ? 'Direct UPI Gifting & Wishlist Contributions Frozen (Secure QR Lock)'
-                      : 'Direct UPI Gifting Verification Required'}
-                  </span>
-                </div>
-                <h3 className="font-serif-luxury text-2xl font-bold text-red-950">
-                  Digital Shagun &amp; Wishlist Payments Temporarily Paused
-                </h3>
-                <p className="text-xs sm:text-sm text-red-900/90 max-w-2xl">
-                  {secureQrStatus === 'error'
-                    ? 'Unable to verify the latest payment security status with the server. For guest safety, cached UPI QR codes are never served when live verification is unavailable.'
-                    : secureQrState?.freezeReason ||
-                      'For guest and host protection, the recipient UPI QR code is hidden and monetary contributions are paused during an active security freeze or 24-hour cooling period.'}
-                </p>
-              </div>
-              <div className="px-4 py-2.5 rounded-xl bg-white border border-red-300 text-xs font-bold text-red-800 inline-flex items-center gap-2 shrink-0">
-                <Lock className="w-4 h-4" />
-                <span>UPI QR Hidden &amp; Gifting Paused</span>
-              </div>
-            </div>
-          ) : (
-            <div
-              className="mb-10 p-6 rounded-2xl border-2 flex flex-col md:flex-row md:items-center justify-between gap-6"
-              style={{
-                backgroundColor: activeTheme.surfaceBg,
-                borderColor: accentColor,
-              }}
-            >
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
-                  <QrCode className="w-4 h-4" />
-                  <span>Direct UPI Shagun Envelope · 0% Commission</span>
-                </div>
-                <h3 className={`${headingFontClass} text-2xl font-bold`}>
-                  Prefer Sending a Traditional Shagun Blessing Directly?
-                </h3>
-                <p className="text-xs sm:text-sm opacity-80 max-w-2xl">
-                  Scan {demoData.coupleNames}’s direct UPI QR code (<code>{demoUpiId}</code>) to send any auspicious Shagun amount (₹501, ₹1,001, ₹2,101, ₹5,001) with zero platform fee, and record your blessing note for their Digital Bahi-Khata.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {PRESET_SHAGUN_AMOUNTS.map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => openContributionSimulator(null, amt, true)}
-                    className="px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer tabular-nums hover:opacity-90"
-                    style={{
-                      borderColor: activeTheme.borderColor,
-                      backgroundColor: canvasBg,
-                    }}
-                  >
-                    ₹{formatInr(amt)}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => openContributionSimulator(null, 2101, true)}
-                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer flex items-center gap-2 shadow-xs"
-                  style={{ backgroundColor: primaryColor }}
-                >
-                  <QrCode className="w-4 h-4" style={{ color: accentColor }} />
-                  <span>Send Direct UPI Shagun</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {activeWishlist.map((goal) => {
-              const percent =
-                goal.targetAmount > 0
-                  ? Math.min(100, Math.round((goal.raisedAmount / goal.targetAmount) * 100))
-                  : 0;
-              const pendingAmt = goal.pendingReportedAmount || 0;
-              const isFulfilled = Boolean(goal.isFulfilled) || goal.raisedAmount >= goal.targetAmount;
-              const remainingAmt = Math.max(0, goal.targetAmount - goal.raisedAmount);
-              const hideTarget = privacy.hideTargetAmounts || goal.hideTargetPublicly;
-              const hideProgress = privacy.hideContributionProgress || goal.hideProgressPublicly;
-
-              return (
-                <article
-                  key={goal.id}
-                  className="rounded-2xl border overflow-hidden flex flex-col justify-between transition-all relative"
-                  style={{
-                    backgroundColor: activeTheme.surfaceBg,
-                    borderColor: isFulfilled ? '#10B981' : activeTheme.borderColor,
-                  }}
-                >
-                  <div>
-                    <div
-                      className="relative aspect-4/3 w-full overflow-hidden border-b"
-                      style={{ borderColor: activeTheme.borderColor }}
-                    >
-                      <OptimizedPicture
-                        src={goal.image}
-                        alt={goal.title}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                        <span className="px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-semibold backdrop-blur-xs">
-                          0% Commission · Direct UPI
-                        </span>
-                        {isFulfilled && (
-                          <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Fulfilled Goal</span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="p-6 space-y-3">
-                      <div className="flex items-center justify-between gap-2 text-xs opacity-75">
-                        <span className="font-semibold" style={{ color: primaryColor }}>
-                          {goal.category}
-                        </span>
-                        <span className="tabular-nums">
-                          {goal.contributorsCount} confirmed
-                          {goal.pendingContributorsCount
-                            ? ` · ${goal.pendingContributorsCount} pending verification`
-                            : ''}
-                        </span>
-                      </div>
-
-                      <div className="flex items-start justify-between gap-3">
-                        <h3 className={`${headingFontClass} text-2xl font-bold`}>
-                          {goal.title}
-                        </h3>
-                        {goal.externalProductUrl && (
-                          <a
-                            href={goal.externalProductUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 hover:opacity-80"
-                            style={{
-                              borderColor: activeTheme.borderColor,
-                              color: primaryColor,
-                            }}
-                            title="View external product reference"
-                          >
-                            <span>Product Ref</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-
-                      <p className="text-sm opacity-80 leading-relaxed">
-                        {goal.description}
-                      </p>
-
-                      {goal.coupleNote && (
-                        <p className="text-xs italic pt-1" style={{ color: primaryColor }}>
-                          Note from {demoData.coupleNames}: “{goal.coupleNote}”
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="p-6 pt-0 space-y-4">
-                    {!hideProgress && (
-                      <div className="space-y-1.5">
-                        <div className="flex items-baseline justify-between text-xs tabular-nums">
-                          <div>
-                            <span className="font-bold text-sm" style={{ color: primaryColor }}>
-                              ₹{formatInr(goal.raisedAmount)} confirmed
-                            </span>
-                            {pendingAmt > 0 && (
-                              <span className="ml-2 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
-                                + ₹{formatInr(pendingAmt)} pending Bahi-Khata check
-                              </span>
-                            )}
-                          </div>
-                          {!hideTarget && (
-                            <span className="opacity-70">
-                              Target: ₹{formatInr(goal.targetAmount)} ({percent}%)
-                            </span>
-                          )}
-                        </div>
-                        <div className="w-full h-2.5 bg-[#E4D5C3]/50 rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-700"
-                            style={{
-                              width: `${percent}%`,
-                              backgroundColor: isFulfilled ? '#059669' : primaryColor,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {isPaymentBlocked ? (
-                      <button
-                        type="button"
-                        disabled
-                        className="w-full py-3 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-red-100 text-red-900 border border-red-300 flex items-center justify-center gap-2 cursor-not-allowed"
-                      >
-                        <Lock className="w-4 h-4 text-red-700" />
-                        <span>
-                          {secureQrStatus === 'error'
-                            ? 'Wishlist Contributions Paused (Verification Unavailable)'
-                            : 'Wishlist Contributions Paused (Gifting Frozen)'}
-                        </span>
-                      </button>
-                    ) : (
-                      <>
-                        {/* Preset Partial & Full Gift Amount Quick Buttons */}
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {PRESET_SHAGUN_AMOUNTS.map((amt) => (
-                            <button
-                              key={amt}
-                              type="button"
-                              onClick={() => openContributionSimulator(goal, amt, false)}
-                              className="px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer tabular-nums hover:opacity-90"
-                              style={{
-                                borderColor: activeTheme.borderColor,
-                                backgroundColor: canvasBg,
-                              }}
-                            >
-                              + ₹{formatInr(amt)}
-                            </button>
-                          ))}
-                          {!isFulfilled && remainingAmt > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => openContributionSimulator(goal, remainingAmt, false)}
-                              className="px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer tabular-nums"
-                              style={{
-                                borderColor: primaryColor,
-                                color: primaryColor,
-                                backgroundColor: canvasBg,
-                              }}
-                            >
-                              Fulfil Remaining (₹{formatInr(remainingAmt)})
-                            </button>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => openContributionSimulator(goal, undefined, false)}
-                          className="w-full py-3 px-4 rounded-lg text-xs sm:text-sm font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer flex items-center justify-center gap-2"
-                          style={{ backgroundColor: isFulfilled ? '#059669' : primaryColor }}
-                        >
-                          <Gift className="w-4 h-4" style={{ color: accentColor }} />
-                          <span>
-                            {isFulfilled
-                              ? 'Goal Fulfilled · Send Additional UPI Blessing'
-                              : 'Contribute via Direct UPI (0% Commission)'}
-                          </span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* SECTION 4: PHOTO GALLERY WITH FULLSCREEN PREVIEW */}
-      {sectionVisibility.gallery && demoData.gallery && demoData.gallery.length > 0 && (
-        <section
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-b"
-          style={{ borderColor: activeTheme.borderColor }}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
-                Celebration Memories
-              </p>
-              <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
-                Photo Gallery
-              </h2>
-            </div>
-            <span className="text-xs opacity-70">Click any photograph for fullscreen view</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {demoData.gallery.map((photo) => (
-              <button
-                key={photo.id}
-                type="button"
-                onClick={() => setLightboxPhoto(photo)}
-                className="group rounded-2xl border overflow-hidden text-left cursor-pointer transition-all"
-                style={{
-                  backgroundColor: activeTheme.surfaceBg,
-                  borderColor: activeTheme.borderColor,
-                }}
-              >
-                <div className="relative aspect-4/3 overflow-hidden">
-                  <OptimizedPicture
-                    src={photo.url}
-                    alt={photo.caption}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
-                  <div className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Maximize2 className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-                <div className="p-3.5 space-y-0.5">
-                  <div className="text-[11px] font-semibold" style={{ color: primaryColor }}>
-                    {photo.eventTag}
-                  </div>
-                  <div className="text-xs font-medium truncate">{photo.caption}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* SECTION 5: CELEBRATION ITINERARY & DIGITAL GUESTBOOK */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-          {/* Left 5 Cols: Celebration Events Schedule */}
-          {sectionVisibility.events && (
-            <div className="lg:col-span-5 space-y-6">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
-                  Celebration Schedule
-                </p>
-                <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
-                  {activeProfile.slug === 'wedding' ? 'Wedding Festivities' : `${activeProfile.shortTag} Events`}
-                </h2>
-              </div>
-
-              <div className="space-y-4">
-                {demoData.events.map((evt, index) => (
-                  <div
-                    key={evt.id}
-                    className="p-5 rounded-xl border space-y-2"
-                    style={{
-                      backgroundColor: activeTheme.surfaceBg,
-                      borderColor: activeTheme.borderColor,
-                    }}
-                  >
-                    <div className="text-xs font-semibold" style={{ color: primaryColor }}>
-                      0{index + 1}. {evt.date} · {evt.time}
-                    </div>
-                    <h3 className={`${headingFontClass} text-xl font-bold`}>
-                      {evt.title}
-                    </h3>
-                    <p className="text-xs opacity-75 leading-relaxed">
-                      {evt.description}
-                    </p>
-                    <div
-                      className="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-75"
-                      style={{ borderColor: activeTheme.borderColor }}
-                    >
-                      {!privacy.hideVenue && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                          {evt.venue}
-                        </span>
-                      )}
-                      <span>Attire: {evt.dressCode}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Right 7 Cols: Digital Guestbook & Blessings Wall */}
-          {sectionVisibility.guestbook && !privacy.disableGuestbook && (
-            <div className={sectionVisibility.events ? 'lg:col-span-7 space-y-6' : 'lg:col-span-12 space-y-6'}>
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
-                    Digital Guestbook &amp; Aashirwad
-                  </p>
-                  <h2 className={`${headingFontClass} text-3xl font-bold mt-1`}>
-                    Celebration Wishes &amp; Blessings
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGuestbookModalOpen(true)}
-                  className="px-4 py-2.5 rounded-lg text-white text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer inline-flex items-center gap-2"
-                  style={{ backgroundColor: primaryColor }}
-                >
-                  <MessageSquareHeart className="w-4 h-4" style={{ color: accentColor }} />
-                  <span>Leave a Wish</span>
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                {approvedGuestbookEntries.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="p-5 rounded-xl border space-y-2.5"
-                    style={{
-                      backgroundColor: activeTheme.surfaceBg,
-                      borderColor: activeTheme.borderColor,
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold">
-                          {privacy.hideContributorNamesPublicly ? 'Loved One & Well-Wisher' : entry.guestName}
-                        </h3>
-                        <div className="text-xs opacity-60">{entry.relation}</div>
-                      </div>
-                      <span className="text-[11px] opacity-60">{entry.displayDate}</span>
-                    </div>
-                    <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
-                      “{entry.message}”
-                    </p>
-                  </div>
-                ))}
-
-                {demoData.recentBlessings.map((b) => (
-                  <div
-                    key={b.id}
-                    className="p-5 rounded-xl border space-y-2.5"
-                    style={{
-                      backgroundColor: activeTheme.surfaceBg,
-                      borderColor: activeTheme.borderColor,
-                    }}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold">
-                          {b.isAnonymous || privacy.hideContributorNamesPublicly
-                            ? 'Anonymous Well-Wisher'
-                            : b.guestName}
-                        </h3>
-                        <div className="text-xs opacity-65">
-                          {b.relation} · Blessed <strong>{b.goalTitle}</strong>
-                        </div>
-                      </div>
-                      {!privacy.hideTargetAmounts && (
-                        <div className="text-right tabular-nums">
-                          <div className="text-xs font-bold" style={{ color: primaryColor }}>
-                            ₹{formatInr(b.giftAmount)} Shagun
-                          </div>
-                          <div className="text-[10px] opacity-55">{b.timestamp}</div>
-                        </div>
-                      )}
-                    </div>
-                    <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
-                      “{b.message}”
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* SECTION 6: PERSONALISED THANK-YOU SECTION & SUBTLE SHAGUNSHRI BRANDING */}
-      {sectionVisibility.thankYou && (
-        <section
-          className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 text-center space-y-5 border-t"
-          style={{ borderColor: activeTheme.borderColor }}
-        >
-          <Heart className="w-6 h-6 mx-auto" style={{ color: primaryColor }} />
-          <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
-            With Gratitude, {demoData.coupleNames}
-          </h2>
-          <p className="max-w-2xl mx-auto text-sm sm:text-base opacity-80 leading-relaxed font-serif-luxury italic text-xl">
-            “{demoData.thankYouNote ||
-              'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'}”
-          </p>
-          <div className="pt-4 flex flex-wrap items-center justify-center gap-4 text-xs opacity-65">
-            <span>Personalised Celebration Link: {dynamicWeddingUrl}</span>
-            {!hostMembership.removeBrandingEntitled ? (
-              <>
-                <span>·</span>
-                <button
-                  type="button"
-                  onClick={onOpenCreateStudio}
-                  className="underline hover:opacity-100 cursor-pointer font-semibold"
-                  style={{ color: primaryColor }}
-                >
-                  Crafted with ShagunShri (Shagun se sapno tak...) — Create Your Free Celebration Page
-                </button>
-              </>
+          <button
+            type="button"
+            onClick={handleToggleVisitorMusic}
+            className={`px-2.5 py-1.5 text-white font-semibold inline-flex items-center gap-1 cursor-pointer ${buttonRadiusClass}`}
+            style={{ backgroundColor: primaryColor }}
+            aria-label={isMusicPlaying ? 'Pause celebration music' : 'Play celebration music'}
+          >
+            {isMusicPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            <span>{isMusicPlaying ? 'Pause' : 'Play'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleMuteMusic}
+            className="p-1.5 rounded-lg border cursor-pointer opacity-75 hover:opacity-100"
+            style={{ borderColor }}
+            title="Mute audio"
+          >
+            {isMusicMuted || !isMusicPlaying ? (
+              <VolumeX className="w-3.5 h-3.5" />
             ) : (
-              <>
-                <span>·</span>
-                <span className="font-semibold">
-                  White-Label Celebration Edition ({hostMembership.planName})
-                </span>
-              </>
+              <Volume2 className="w-3.5 h-3.5" />
             )}
-            <span>·</span>
-            <button
-              type="button"
-              onClick={() => {
-                setReportSubmittedMsg(null);
-                setReportModalOpen(true);
-              }}
-              className="underline hover:opacity-100 cursor-pointer"
-            >
-              Report Inappropriate Content
-            </button>
-          </div>
-        </section>
+          </button>
+        </div>
       )}
 
       {/* REPORT INAPPROPRIATE CONTENT MODAL (Step 3 Section 17) */}
@@ -1772,7 +2939,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Relation to Couple</label>
+                  <label className="block text-xs font-semibold mb-1">Relation to Host</label>
                   <input
                     type="text"
                     value={wishRelation}
@@ -1782,7 +2949,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Your Wedding Blessing *</label>
+                  <label className="block text-xs font-semibold mb-1">Your Celebration Wish *</label>
                   <textarea
                     rows={3}
                     required
@@ -1791,12 +2958,20 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     placeholder={`Write your heartfelt wishes for ${demoData.coupleNames}...`}
                     className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
                   />
+                  <p className="text-[10px] text-[#262626]/60 mt-1">
+                    {tLabel(guestLang, 'section_guestbook_moderation_notice')}
+                  </p>
                 </div>
+                {wishErrorMsg && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 font-medium">
+                    {wishErrorMsg}
+                  </div>
+                )}
                 <button
                   type="submit"
                   className="w-full py-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Post Wedding Blessing
+                  {tLabel(guestLang, 'section_guestbook_write_btn')}
                 </button>
               </form>
             )}
@@ -1804,17 +2979,144 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       )}
 
-      {/* DIRECT UPI GIFTING & WISHLIST CONTRIBUTION MODAL (Sections 13 & 14 — 0% Commission) */}
+      {/* PHASE 5: CELEBRATION MEMORIES BOOK GUEST PHOTO CONTRIBUTION MODAL */}
+      {memoryModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 sm:p-7 text-[#262626] space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="text-xs font-semibold text-[#782F40]">
+                  {tLabel(guestLang, 'section_memories_title')}
+                </span>
+                <h3 className="font-serif-luxury text-2xl font-bold">
+                  {tLabel(guestLang, 'section_memories_contribute_btn')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMemoryModalOpen(false)}
+                className="p-1.5 rounded-lg text-[#262626]/60 hover:text-[#262626] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {memSuccessNotice ? (
+              <div className="p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold text-center space-y-2">
+                <CheckCircle2 className="w-6 h-6 text-emerald-700 mx-auto" />
+                <div>{memSuccessNotice}</div>
+              </div>
+            ) : (
+              <form onSubmit={handleGuestMemorySubmit} className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Your Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={memGuestName}
+                      onChange={(e) => setMemGuestName(e.target.value)}
+                      placeholder="e.g. Rohan & Aditi"
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Relation</label>
+                    <input
+                      type="text"
+                      value={memGuestRelation}
+                      onChange={(e) => setMemGuestRelation(e.target.value)}
+                      placeholder="e.g. College Friends"
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Memory Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={memTitle}
+                    onChange={(e) => setMemTitle(e.target.value)}
+                    placeholder="e.g. Sangeet Night Laughter"
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Celebration Photograph (JPG, PNG, WebP · Max 5 MB) *
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleGuestMemoryFileUpload}
+                    className="w-full text-xs file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-[#782F40] file:text-white file:text-xs file:font-semibold"
+                  />
+                  {memUploadingPhoto && (
+                    <div className="text-[11px] text-[#782F40] mt-1">
+                      Validating &amp; optimising photograph via isolated media pipeline...
+                    </div>
+                  )}
+                  {memPhotoUrl && (
+                    <div className="mt-2 rounded-lg overflow-hidden border border-[#E4D5C3] h-28 bg-white">
+                      <img
+                        src={memPhotoUrl}
+                        alt="Memory preview"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Memory Caption &amp; Note *
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={memCaption}
+                    onChange={(e) => setMemCaption(e.target.value)}
+                    placeholder="Share the story behind this photograph..."
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                  />
+                </div>
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                  {tLabel(guestLang, 'section_memories_moderation_notice')}
+                </div>
+                {memErrorMsg && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 font-medium">
+                    {memErrorMsg}
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={memUploadingPhoto}
+                  className="w-full py-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Submit Photo for Host Approval
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PHASE 6: PROVIDER-INDEPENDENT DIGITAL GIFTING & WISHLIST CONTRIBUTION MODAL (0% Commission) */}
       {selectedGoal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto">
-          <div className="relative w-full max-w-lg rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 sm:p-8 shadow-2xl text-[#262626] my-8">
+          <div className="relative w-full max-w-2xl rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 sm:p-8 shadow-2xl text-[#262626] my-8">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E4D5C3]">
               <div>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Direct UPI Gifting · 100% Shagun · 0% Commission</span>
-                </span>
-                <h3 className="font-serif-luxury text-2xl font-bold text-[#262626] mt-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{tLabel(guestLang, 'hero_ZeroCommission')}</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 text-[10px] font-bold uppercase">
+                    Isolated Development Simulation · No Real Payment
+                  </span>
+                </div>
+                <h3 className="font-serif-luxury text-2xl font-bold text-[#262626] mt-1">
                   {selectedGoal.title}
                 </h3>
               </div>
@@ -1830,8 +3132,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
 
             {contributionReceipt ? (
               <div className="py-6 space-y-5 text-center">
-                <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-7 h-7" />
+                <div className="w-14 h-14 rounded-full bg-amber-100 text-amber-900 flex items-center justify-center mx-auto">
+                  <Clock className="w-7 h-7" />
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-xs font-mono font-bold text-[#782F40]">
@@ -1839,45 +3141,48 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     {contributionReceipt.upiTransactionRef}
                   </div>
                   <h4 className="font-serif-luxury text-3xl font-bold text-[#262626]">
-                    Direct UPI Contribution Reported!
+                    {tLabel(guestLang, 'gifting_pending_verification')}
                   </h4>
                   <p className="text-xs text-[#262626]/75 max-w-md mx-auto leading-relaxed">
-                    Thank you, <strong>{contributionReceipt.contributorName}</strong>. Your Direct
-                    UPI contribution has been recorded as a{' '}
-                    <strong>Pending Reported Contribution</strong> in{' '}
-                    <strong>{demoData.coupleNames}</strong>’s Digital Bahi-Khata. Once verified by
-                    the host, it will automatically add to their Confirmed Wishlist Progress.
+                    {tLabel(guestLang, 'gifting_thank_you_message')}{' '}
+                    <strong>{contributionReceipt.contributorName}</strong>, your contribution of{' '}
+                    <strong>₹{formatInr(contributionReceipt.giftAmountInr)}</strong> has been logged
+                    as <strong>Pending Verification</strong> in{' '}
+                    <strong>{demoData.coupleNames}</strong>’s Digital Bahi-Khata. Clicking “I Have
+                    Paid” never automatically marks a payment as verified; confirmed wishlist
+                    funding increases only after host verification or a verified provider
+                    notification.
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-white border border-[#E4D5C3] text-left text-xs space-y-2 tabular-nums">
                   <div className="flex justify-between">
-                    <span className="text-[#262626]/70">Bahi-Khata Reconciliation Status</span>
+                    <span className="text-[#262626]/70">Payment Lifecycle State</span>
                     <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] uppercase">
-                      Pending Host Verification
+                      {contributionReceipt.lifecycleState || 'pending_verification'}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#262626]/70">
-                      Direct UPI Recipient ({demoUpiId})
+                      Locked Recipient ({demoUpiId})
                     </span>
                     <span className="font-semibold text-[#262626]">
                       ₹{formatInr(contributionReceipt.giftAmountInr)} (100%)
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#262626]/70">ShagunShri Commission / Service Fee</span>
+                    <span className="text-[#262626]/70">ShagunShri Gift Commission (0%)</span>
                     <span className="font-semibold text-emerald-800">₹0 (0% Commission)</span>
                   </div>
                   <div className="pt-2 border-t border-[#E4D5C3] flex justify-between text-sm font-bold text-[#782F40]">
-                    <span>Total Direct UPI Amount Reported</span>
+                    <span>{tLabel(guestLang, 'gifting_contribution_amount')}</span>
                     <span>₹{formatInr(contributionReceipt.totalPayableInr)}</span>
                   </div>
                 </div>
 
                 <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
-                  Phase 1 Demonstration Notice: The UPI QR code is an event-specific demonstration
-                  QR. No real banking transaction is processed.
+                  Phase 6 Security Notice: Payment screenshots and guest self-reports are never
+                  treated as proof of payment. No real banking transaction is processed.
                 </div>
 
                 <button
@@ -1892,10 +3197,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               <div className="py-10 text-center space-y-3">
                 <ShieldCheck className="w-8 h-8 text-[#782F40] mx-auto animate-pulse" />
                 <div className="text-sm font-bold text-[#262626]">
-                  Verifying Live Secure QR Lock Status...
+                  Verifying Live Secure QR Lock &amp; Payment Governance...
                 </div>
                 <p className="text-xs text-[#262626]/70 max-w-sm mx-auto">
-                  Fetching the latest server payment security state before displaying recipient UPI details.
+                  Fetching the latest payment security state before displaying recipient UPI details.
                 </p>
               </div>
             ) : isPaymentBlocked || modalSecurityError ? (
@@ -1904,13 +3209,14 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   <div className="flex items-center gap-2 text-sm font-bold text-red-900">
                     <Lock className="w-5 h-5 text-red-700 shrink-0" />
                     <span>
-                      Direct UPI Gifting Unavailable or Paused by ShagunShri Secure QR Lock
+                      {tLabel(guestLang, 'gifting_unavailable')} —{' '}
+                      {giftingAvailability.blockReasonTitle}
                     </span>
                   </div>
                   <p className="text-xs text-red-900 leading-relaxed">
                     {modalSecurityError ||
-                      secureQrState?.freezeReason ||
-                      'For guest and host payment security, Direct UPI QR display and monetary wishlist contributions are paused when gifting is frozen or security status cannot be verified.'}
+                      giftingAvailability.blockReasonDetail ||
+                      secureQrState?.freezeReason}
                   </p>
                   <div className="text-[11px] text-red-800 pt-1 border-t border-red-200">
                     You can still leave a heartfelt blessing for {demoData.coupleNames} in their Digital Guestbook.
@@ -1925,48 +3231,132 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleSimulateSubmit} className="pt-5 space-y-4">
-                {/* Event-Specific Demonstration Direct UPI QR Code (Authoritative Secure QR Lock) */}
-                <div className="p-4 rounded-xl bg-white border border-[#E4D5C3] flex flex-col sm:flex-row items-center gap-4">
-                  <img
-                    src={demoUpiQrDataUrl}
-                    alt={`Direct UPI QR for ${demoData.coupleNames}`}
-                    className="w-28 h-28 rounded-xl border border-[#E4D5C3] p-1.5 bg-white shrink-0"
-                  />
-                  <div className="space-y-1 text-center sm:text-left">
-                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
-                        Step 1: Scan Event-Specific Direct UPI QR (Demo)
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold inline-flex items-center gap-1">
-                        <Lock className="w-2.5 h-2.5" />
-                        <span>Secure QR Lock v{secureQrState?.activeConfig?.version || 1}</span>
-                      </span>
-                    </div>
-                    <div className="text-sm font-bold text-[#262626]">
-                      {lockedRecipientName}
-                    </div>
-                    <div className="text-xs font-mono text-[#782F40] bg-[#FAF7F2] px-2.5 py-1 rounded border border-[#E4D5C3] inline-block">
-                      UPI ID: {demoUpiId}
-                    </div>
-                    <p className="text-[11px] text-[#262626]/65 leading-snug">
-                      100% of ₹{formatInr(giftAmount)} goes directly to the recipient with 0%
-                      ShagunShri commission.
-                    </p>
+              <form onSubmit={handleSimulateSubmit} className="pt-4 space-y-4">
+                {/* Phase 6: Two Independent Gifting Modes Selector (Development Sandbox) */}
+                <div className="p-3.5 rounded-xl bg-white border border-[#E4D5C3] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#782F40]">
+                      Phase 6 Gifting Architecture Mode (Isolated Sandbox)
+                    </span>
+                    <span className="text-[10px] font-mono text-[#262626]/70">
+                      Adapter: {paymentGovernanceConfig.selectedProviderAdapterId}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalGiftingMode('direct_upi_mode');
+                        setActivePaymentRequest(null);
+                        setWebhookSimulationBanner(null);
+                      }}
+                      className={`p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer ${
+                        modalGiftingMode === 'direct_upi_mode'
+                          ? 'bg-[#782F40] text-white border-[#782F40]'
+                          : 'bg-[#FAF7F2] text-[#262626] border-[#E4D5C3]'
+                      }`}
+                    >
+                      <div className="font-bold">
+                        1. {tLabel(guestLang, 'gifting_mode_direct_upi')}
+                      </div>
+                      <div className="text-[10px] opacity-85 mt-0.5">
+                        Direct recipient UPI QR · Manual host verification in Bahi-Khata
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalGiftingMode('third_party_verified_mode');
+                        setActivePaymentRequest(null);
+                        setWebhookSimulationBanner(null);
+                      }}
+                      className={`p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer ${
+                        modalGiftingMode === 'third_party_verified_mode'
+                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                          : 'bg-[#FAF7F2] text-[#262626] border-[#E4D5C3]'
+                      }`}
+                    >
+                      <div className="font-bold">
+                        2. {tLabel(guestLang, 'gifting_mode_third_party')}
+                      </div>
+                      <div className="text-[10px] opacity-85 mt-0.5">
+                        Provider dynamic QR demo · Simulated webhook auto-reconciliation
+                      </div>
+                    </button>
                   </div>
                 </div>
+
+                {/* Wishlist Partial vs Full Contribution Progress Preview (When contributing to a Wishlist Goal) */}
+                {!isDirectUpiShagunModal && selectedGoal.targetAmount > 0 && (
+                  <div className="p-3.5 rounded-xl bg-white border border-[#E4D5C3] space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#262626]">
+                        Wishlist Funding Preview ({selectedGoal.title})
+                      </span>
+                      <span className="font-mono text-[11px] text-[#782F40] font-semibold">
+                        Confirmed: ₹{formatInr(selectedGoal.raisedAmount)} / ₹
+                        {formatInr(selectedGoal.targetAmount)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGiftAmount(
+                            Math.max(501, Math.round((selectedGoal.targetAmount - selectedGoal.raisedAmount) / 2))
+                          );
+                          setActivePaymentRequest(null);
+                        }}
+                        className="px-2.5 py-1 rounded-md border border-[#E4D5C3] bg-[#FAF7F2] text-[11px] font-semibold cursor-pointer"
+                      >
+                        Preview Partial Contribution (50% Remaining)
+                      </button>
+                      {selectedGoal.targetAmount > selectedGoal.raisedAmount && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGiftAmount(selectedGoal.targetAmount - selectedGoal.raisedAmount);
+                            setActivePaymentRequest(null);
+                          }}
+                          className="px-2.5 py-1 rounded-md border border-emerald-300 bg-emerald-50 text-emerald-900 text-[11px] font-bold cursor-pointer"
+                        >
+                          Preview Full Remaining Balance (₹
+                          {formatInr(selectedGoal.targetAmount - selectedGoal.raisedAmount)})
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#262626]/70">
+                      Projected confirmed progress after verification:{' '}
+                      <strong>
+                        ₹{formatInr(selectedGoal.raisedAmount + giftAmount)} (
+                        {Math.min(
+                          100,
+                          Math.round(
+                            ((selectedGoal.raisedAmount + giftAmount) / selectedGoal.targetAmount) *
+                              100
+                          )
+                        )}
+                        %)
+                      </strong>{' '}
+                      · Unverified guest reports remain separate until confirmed.
+                    </div>
+                  </div>
+                )}
 
                 {/* Preset Gift Amounts: ₹501, ₹1,001, ₹2,101 and ₹5,001 + Custom */}
                 <div>
                   <label className="block text-xs font-semibold text-[#262626] mb-2">
-                    Step 2: Select or Enter Direct UPI Shagun Amount (INR)
+                    Step 1: {tLabel(guestLang, 'gifting_contribution_amount')} (INR)
                   </label>
                   <div className="grid grid-cols-4 gap-2 mb-2.5">
                     {PRESET_SHAGUN_AMOUNTS.map((amt) => (
                       <button
                         key={amt}
                         type="button"
-                        onClick={() => setGiftAmount(amt)}
+                        onClick={() => {
+                          setGiftAmount(amt);
+                          setActivePaymentRequest(null);
+                        }}
                         className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                           giftAmount === amt
                             ? 'bg-[#782F40] text-white border-[#782F40]'
@@ -1982,33 +3372,25 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     min={101}
                     max={1000000}
                     value={giftAmount}
-                    onChange={(e) => setGiftAmount(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) => {
+                      setGiftAmount(Math.max(0, Number(e.target.value) || 0));
+                      setActivePaymentRequest(null);
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E4D5C3] text-sm font-semibold text-[#262626] tabular-nums focus:outline-2 focus:outline-[#782F40]"
                     placeholder="Enter custom gift amount (₹)"
                     required
                   />
                 </div>
 
-                {/* 0% Commission Direct UPI Summary Box */}
-                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5 text-xs tabular-nums">
-                  <div className="flex items-center justify-between text-[#262626]">
-                    <span>Direct UPI Amount to {demoData.coupleNames} (100%)</span>
-                    <span className="font-bold">₹{formatInr(feeBreakdown.coupleAllocation)}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-emerald-800 font-semibold">
-                    <span>ShagunShri Gift Commission / Service Fee (0%)</span>
-                    <span>₹0 (0% Commission)</span>
-                  </div>
-                </div>
-
+                {/* Contributor Details */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#262626] mb-1">
-                      Guest Name *
+                      Contributor Name (Optional if Anonymous)
                     </label>
                     <input
                       type="text"
-                      required
+                      required={!isAnonymousGift}
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
                       placeholder="e.g. Priya & Rahul Verma"
@@ -2032,7 +3414,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#262626] mb-1">
-                      Optional UPI Ref / Last 4 Digits of UTR
+                      Optional UPI Ref / UTR (For Host Reconciliation)
                     </label>
                     <input
                       type="text"
@@ -2050,14 +3432,14 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                         onChange={(e) => setIsAnonymousGift(e.target.checked)}
                         className="rounded border-[#E4D5C3] text-[#782F40]"
                       />
-                      <span>Hide my name on public page</span>
+                      <span>Contribute anonymously on public page</span>
                     </label>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-[#262626] mb-1">
-                    Blessing Note for Digital Bahi-Khata
+                    Optional Blessing Message
                   </label>
                   <textarea
                     rows={2}
@@ -2068,12 +3450,167 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   />
                 </div>
 
+                {/* Step 2: Dynamic QR & 9-State Payment Lifecycle Demonstration Box */}
+                <div className="p-4 rounded-xl bg-white border-2 border-[#E4D5C3] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <QrCode className="w-4 h-4 text-[#782F40]" />
+                      <span className="text-xs font-bold text-[#262626]">
+                        Step 2: Dynamic QR &amp; Isolated Payment Lifecycle State Machine
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleGeneratePaymentRequest}
+                      className="px-3 py-1.5 rounded-lg bg-[#782F40] text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      {activePaymentRequest
+                        ? 'Regenerate Dynamic QR Request'
+                        : 'Generate Amount-Specific Dynamic QR'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                    <img
+                      src={
+                        activePaymentRequest
+                          ? activePaymentRequest.dynamicQrMetadata.qrSvgDataUrl
+                          : demoUpiQrDataUrl
+                      }
+                      alt={`Dynamic QR Demo for ${demoData.coupleNames}`}
+                      className="w-32 h-32 rounded-xl border border-[#E4D5C3] p-1 bg-white shrink-0"
+                    />
+                    <div className="space-y-1.5 text-xs flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold inline-flex items-center gap-1">
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>
+                            Secure QR Lock v{secureQrState?.activeConfig?.version || 1} (
+                            {demoUpiId})
+                          </span>
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-900 text-[10px] font-mono font-bold">
+                          State:{' '}
+                          {activePaymentRequest
+                            ? activePaymentRequest.lifecycleState.toUpperCase()
+                            : 'CREATED / READY'}
+                        </span>
+                      </div>
+                      <div className="font-bold text-[#262626]">
+                        Recipient: {lockedRecipientName} · Amount: ₹{formatInr(giftAmount)}
+                      </div>
+                      {activePaymentRequest && (
+                        <div className="text-[11px] font-mono text-[#782F40] space-y-0.5">
+                          <div>
+                            Request Ref: {activePaymentRequest.paymentRequestId} · Order:{' '}
+                            {activePaymentRequest.providerOrderReference}
+                          </div>
+                          <div>
+                            QR Ref: {activePaymentRequest.dynamicQrMetadata.qrReferenceId} ·
+                            Expires:{' '}
+                            {new Date(activePaymentRequest.expiresAtIso).toLocaleTimeString()}
+                          </div>
+                        </div>
+                      )}
+                      <p className="text-[11px] text-[#262626]/70">
+                        {modalGiftingMode === 'third_party_verified_mode'
+                          ? 'Third-Party Verified Mode (Simulated): Unique payment request reference generated. Use the sandbox webhook simulator below to test automatic verification or duplicate/mismatch protection.'
+                          : 'Direct UPI Mode (Simulated): Amount-specific QR bound to locked recipient UPI ID. Requires manual host verification in Digital Bahi-Khata.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Interactive Sandbox Webhook Notification Controls when a Payment Request is active */}
+                  {activePaymentRequest && (
+                    <div className="pt-3 border-t border-[#E4D5C3] space-y-2">
+                      <div className="text-[11px] font-bold text-[#1E3A8A]">
+                        Sandbox Payment Notification Simulator (Test Lifecycle Transitions):
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerModalWebhookScenario('valid_verified')}
+                          className="px-2.5 py-1 rounded bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Simulate Provider Verified Webhook
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerModalWebhookScenario('duplicate_event')}
+                          className="px-2.5 py-1 rounded bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Simulate Duplicate Notification (No Double Credit)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerModalWebhookScenario('wrong_amount')}
+                          className="px-2.5 py-1 rounded bg-rose-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Simulate Amount Mismatch
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerModalWebhookScenario('wrong_recipient')}
+                          className="px-2.5 py-1 rounded bg-rose-800 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Simulate Recipient Hash Mismatch
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerModalWebhookScenario('failed')}
+                          className="px-2.5 py-1 rounded bg-slate-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Simulate Payment Failure
+                        </button>
+                      </div>
+                      {webhookSimulationBanner && (
+                        <div
+                          className={`p-2.5 rounded-lg border text-[11px] font-medium ${
+                            webhookSimulationBanner.accepted &&
+                            webhookSimulationBanner.resultingState === 'verified'
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                              : 'bg-amber-50 border-amber-300 text-amber-950'
+                          }`}
+                        >
+                          <div className="font-bold">
+                            Lifecycle State →{' '}
+                            {webhookSimulationBanner.resultingState.toUpperCase()} (Code:{' '}
+                            {webhookSimulationBanner.rejectionCode})
+                          </div>
+                          <div>{webhookSimulationBanner.summaryMessage}</div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Section 11: Transaction Fee Transparency Box */}
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1 text-xs tabular-nums">
+                  <div className="flex items-center justify-between text-[#262626]">
+                    <span>Intended Recipient Gift Amount (100% Host Allocation)</span>
+                    <span className="font-bold">₹{formatInr(feeBreakdown.coupleAllocation)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-emerald-800 font-semibold">
+                    <span>ShagunShri Platform Gift Commission (0%)</span>
+                    <span>₹0 (0% Commission)</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#262626]/70 pt-1 border-t border-emerald-200/70">
+                    <span>Third-Party Provider Transaction Charges &amp; Taxes</span>
+                    <span>
+                      {modalGiftingMode === 'direct_upi_mode'
+                        ? 'Direct Bank-to-Bank UPI (NPCI Rules)'
+                        : 'TBD Pending Final Provider Selection'}
+                    </span>
+                  </div>
+                </div>
+
                 <div className="p-3 rounded-lg bg-[#E4D5C3]/35 text-[11px] text-[#262626]/80 flex items-start gap-2">
                   <Info className="w-4 h-4 text-[#782F40] shrink-0 mt-0.5" />
                   <span>
-                    Digital Bahi-Khata Accuracy: Guest-reported UPI contributions are recorded as{' '}
-                    <strong>Pending Reported Contributions</strong> and only increase confirmed
-                    wishlist progress once verified by the host.
+                    <strong>Section 7 Safety Rule:</strong> Clicking “I Have Paid” below records a{' '}
+                    <strong>Pending Verification</strong> entry in Digital Bahi-Khata and{' '}
+                    <strong>never</strong> automatically marks a payment as verified. Payment
+                    screenshots are not accepted as proof of payment.
                   </span>
                 </div>
 
@@ -2089,7 +3626,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     type="submit"
                     className="px-6 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer tabular-nums"
                   >
-                    Report Direct UPI Payment (₹{formatInr(giftAmount)})
+                    I Have Paid · Report for Verification (₹{formatInr(giftAmount)})
                   </button>
                 </div>
               </form>

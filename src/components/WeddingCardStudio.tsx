@@ -76,8 +76,13 @@ import {
 import {
   getGuestInvitedAttendees,
   normalizeGuestRecord,
+  evaluateWebsiteStudioEntitlements,
 } from '../data/membershipArchitecture';
 import { buildGuestSpecificRsvpUrl } from '../utils/phase3QuotaEngine';
+import {
+  buildResolvedWebsiteStudioConfig,
+  syncWebsiteThemeToWeddingCard,
+} from '../utils/websiteStudioEngine';
 
 type StudioSubTab =
   | 'create'
@@ -110,6 +115,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     upgradePolicy,
     activeCoupleCards,
     cardTemplates,
+    managedThemes,
     managedShagunMessages,
     managedQrCaptions,
     saveWeddingCard,
@@ -118,6 +124,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     deleteWeddingCard,
     recordCardDownload,
     markGuestInvitationSharedManual,
+    syncWebsiteThemeToCoupleCards,
   } = useTenant();
 
   const [studioTab, setStudioTab] = useState<StudioSubTab>('editor');
@@ -1732,8 +1739,38 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             {/* Section 4: Colours, Fonts, Borders & Ornaments */}
             {leftSection === 'styling' && (
               <div className="space-y-4">
-                <div className="text-xs font-semibold text-[#782F40]">
-                  Colours, Mobile Typography Scale &amp; Ornaments
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#782F40]">
+                    Colours, Mobile Typography Scale &amp; Ornaments
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!activeWedding.id) return;
+                      const { theme, config } = buildResolvedWebsiteStudioConfig(
+                        activeWedding,
+                        managedThemes
+                      );
+                      const studioEntitlements = evaluateWebsiteStudioEntitlements(activeMembership);
+                      updateCardWithHistory((prev) =>
+                        syncWebsiteThemeToWeddingCard({
+                          card: prev,
+                          wedding: activeWedding,
+                          themeSpec: theme,
+                          themeConfig: config,
+                          canRemoveBranding: studioEntitlements.canRemoveBranding,
+                        })
+                      );
+                      syncWebsiteThemeToCoupleCards(activeWedding.id, workingCard.id);
+                      onNotify(
+                        `Matched "${workingCard.cardTitle}" colours & fonts to your active "${theme.name}" Website Theme!`
+                      );
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Wand2 className="w-3 h-3 text-[#E4D5C3]" />
+                    <span>Match Active Website Theme</span>
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

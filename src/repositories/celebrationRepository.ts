@@ -33,7 +33,12 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { SHAGUNLY_IMAGES, type DemoWeddingData, type WishlistGoal } from '../data/shagunlyData';
+import {
+  SHAGUNLY_IMAGES,
+  type DemoWeddingData,
+  type WishlistGoal,
+  type WeddingThemeSpec,
+} from '../data/shagunlyData';
 import type { SavedWeddingCard, WeddingCardTemplateSpec } from '../data/weddingCardData';
 import {
   type MembershipPlanSpec,
@@ -50,6 +55,7 @@ import {
   normalizeGuestRsvpForDisplay,
 } from '../data/membershipArchitecture';
 import { normalizeCoupleSlug, sanitizeUserText } from '../utils/slugEngine';
+import { serializeCompactWebsiteConfigSummary } from '../utils/websiteStudioEngine';
 
 export enum FirestoreOperationType {
   CREATE = 'create',
@@ -186,6 +192,10 @@ export interface ShagunShriDataRepository {
   ): Promise<void>;
   syncCardTemplate(
     template: WeddingCardTemplateSpec,
+    callbacks?: RepositorySyncMetricsCallbacks
+  ): Promise<void>;
+  syncWebsiteThemeSpec(
+    theme: WeddingThemeSpec,
     callbacks?: RepositorySyncMetricsCallbacks
   ): Promise<void>;
   syncMembershipActivation(
@@ -350,6 +360,7 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
       const uid = auth.currentUser.uid;
       const cleanCategory = sanitizeUserText(String(wedding.celebrationCategory || 'wedding'), 64);
       const cleanHonoreeLabel = sanitizeUserText(String(wedding.honoreeRoleLabel || ''), 80);
+      const websiteConfigSummary = serializeCompactWebsiteConfigSummary(wedding);
 
       await setDoc(doc(db, 'weddings', wedding.id), {
         id: wedding.id,
@@ -374,6 +385,7 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
           ? SHAGUNLY_IMAGES.demoCouple
           : wedding.coupleImage,
         themeId: wedding.themeId,
+        websiteConfigSummary,
         publicationStatus: wedding.publicationStatus || 'published',
         visibility: wedding.privacy?.visibility || 'public',
         createdAt: Date.now(),
@@ -403,6 +415,7 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
           ? SHAGUNLY_IMAGES.demoCouple
           : wedding.coupleImage,
         themeId: wedding.themeId,
+        websiteConfigSummary,
         publicationStatus:
           wedding.publicationStatus === 'draft'
             ? 'unpublished'
@@ -413,6 +426,34 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
       callbacks?.onWrite?.(2);
     } catch {
       // Ignore if rules block demo owner mismatch or unverified tenant
+    }
+  }
+
+  async syncWebsiteThemeSpec(
+    theme: WeddingThemeSpec,
+    callbacks?: RepositorySyncMetricsCallbacks
+  ): Promise<void> {
+    if (!hasVerifiedFirebaseClientSession()) return;
+    try {
+      await setDoc(doc(db, 'themes', theme.id), {
+        id: theme.id,
+        name: sanitizeUserText(theme.name, 100),
+        tier: theme.tier,
+        tierCategory: theme.tierCategory || 'Standard',
+        minTierOrder: Number(theme.minTierOrder ?? 0),
+        orderIndex: Number(theme.orderIndex ?? 0),
+        version: Number(theme.version ?? 1),
+        defaultAnimationId: theme.defaultAnimationId || 'soft-reveal',
+        defaultFontPairing: theme.defaultFontPairing || 'cormorant-jakarta',
+        isEnabled: Boolean(theme.isEnabled ?? true),
+        primaryColor: theme.primaryColor,
+        accentColor: theme.accentColor,
+        canvasBg: theme.canvasBg,
+        updatedAt: Date.now(),
+      });
+      callbacks?.onWrite?.(1);
+    } catch {
+      // Ignore client write guard on Starter Tier / non-admin demo sessions
     }
   }
 

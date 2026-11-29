@@ -471,4 +471,72 @@ describe('ShagunShri Hardened Firestore Security Rules', () => {
       })
     );
   });
+
+  it('Phase 4: protects websiteConfigSummary from XSS/Base64 blobs and restricts theme mutations to Super Admin', async () => {
+    const hostADb = testEnv
+      .authenticatedContext('hostA', { email: 'hosta@example.com', email_verified: true })
+      .firestore();
+    const adminDb = testEnv
+      .authenticatedContext('admin_uid', {
+        email: 'adityaa.451485@gmail.com',
+        email_verified: true,
+      })
+      .firestore();
+
+    // Host A can save compact clean websiteConfigSummary
+    await assertSucceeds(
+      updateDoc(doc(hostADb, 'weddings', 'wedA'), {
+        themeId: 'maharani-palace',
+        websiteConfigSummary: '{"t":"maharani-palace","v":1,"p":"#641220"}',
+        updatedAt: 1700000002000,
+      })
+    );
+
+    // Base64 or script payloads in websiteConfigSummary are blocked by rules
+    await assertFails(
+      updateDoc(doc(hostADb, 'weddings', 'wedA'), {
+        websiteConfigSummary: '{"bg":"data:image/png;base64,AAAA"}',
+        updatedAt: 1700000003000,
+      })
+    );
+    await assertFails(
+      updateDoc(doc(hostADb, 'weddings', 'wedA'), {
+        websiteConfigSummary: '<script>alert(1)</script>',
+        updatedAt: 1700000004000,
+      })
+    );
+
+    // Non-admin host cannot mutate theme catalog
+    await assertFails(
+      setDoc(doc(hostADb, 'themes', 'maharani-palace'), {
+        id: 'maharani-palace',
+        name: 'Maharani Palace',
+        tier: 'Future Premium Preview',
+        tierCategory: 'Shahi Exclusive',
+        minTierOrder: 0,
+        isEnabled: true,
+      })
+    );
+
+    // Super Admin can manage versioned themes
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'themes', 'maharani-palace'), {
+        id: 'maharani-palace',
+        name: 'Maharani Palace',
+        tier: 'Future Premium Preview',
+        tierCategory: 'Shahi Exclusive',
+        minTierOrder: 6,
+        orderIndex: 20,
+        version: 1,
+        defaultAnimationId: 'royal-curtain',
+        defaultFontPairing: 'cormorant-jakarta',
+        isEnabled: true,
+        primaryColor: '#641220',
+        accentColor: '#D4AF37',
+        canvasBg: '#FCF7F0',
+        updatedAt: 1700000005000,
+      })
+    );
+  });
 });
+
