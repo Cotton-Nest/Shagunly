@@ -295,6 +295,21 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#262626] font-sans">
+      {/* Mandatory Preview Deployment Notice Banner */}
+      <div
+        role="status"
+        aria-label="Preview Version — Payments Disabled"
+        className="bg-[#1F1A1C] text-[#FAF7F2] border-b border-[#B89A5E]/40 px-4 py-2 text-xs text-center flex flex-wrap items-center justify-center gap-2"
+      >
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#782F40] text-[#FAF7F2] font-bold tracking-wide uppercase text-[11px]">
+          <AlertTriangle className="w-3.5 h-3.5 text-[#E9D7B9] shrink-0" />
+          <span>Preview Version — Payments Disabled</span>
+        </span>
+        <span className="text-[#E5DDD0]">
+          Real UPI payments, membership purchases, and production QR modifications are disabled. Synthetic demonstration records use non-payable simulated QR codes for testing only.
+        </span>
+      </div>
+
       {/* Platform Maintenance Mode Banner (Configured from /super-admin) */}
       {platformSettings.maintenanceMode && (
         <div className="bg-amber-900 text-amber-50 px-4 py-2 text-xs text-center flex items-center justify-center gap-2">

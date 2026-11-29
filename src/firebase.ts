@@ -21,15 +21,35 @@ import firebaseConfig from '../firebase-applet-config.json';
  * - Zero reuse of Cotton Nest credentials, domains, or storage.
  */
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const envApiKey = (import.meta.env?.VITE_SHAGUNLY_FIREBASE_API_KEY || '').trim();
+const envAuthDomain = (import.meta.env?.VITE_SHAGUNLY_FIREBASE_AUTH_DOMAIN || '').trim();
+const envProjectId = (import.meta.env?.VITE_SHAGUNLY_FIREBASE_PROJECT_ID || '').trim();
+const envAppId = (import.meta.env?.VITE_SHAGUNLY_FIREBASE_APP_ID || '').trim();
+const envDatabaseId = (import.meta.env?.VITE_SHAGUNLY_FIRESTORE_DATABASE_ID || '').trim();
+const envMessagingSenderId = (
+  import.meta.env?.VITE_SHAGUNLY_FIREBASE_MESSAGING_SENDER_ID || ''
+).trim();
+
+const resolvedFirebaseConfig = {
+  ...firebaseConfig,
+  apiKey: envApiKey || firebaseConfig.apiKey,
+  authDomain: envAuthDomain || firebaseConfig.authDomain,
+  projectId: envProjectId || firebaseConfig.projectId,
+  appId: envAppId || firebaseConfig.appId,
+  messagingSenderId: envMessagingSenderId || firebaseConfig.messagingSenderId,
+};
+
+const resolvedFirestoreDatabaseId = envDatabaseId || firebaseConfig.firestoreDatabaseId;
+
+const app = initializeApp(resolvedFirebaseConfig);
+export const db = getFirestore(app, resolvedFirestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const FIREBASE_ENABLED = true;
-export const SHAGUNLY_FIREBASE_PROJECT_ID = firebaseConfig.projectId;
-export const SHAGUNLY_FIRESTORE_DB_ID = firebaseConfig.firestoreDatabaseId;
+export const SHAGUNLY_FIREBASE_PROJECT_ID = resolvedFirebaseConfig.projectId;
+export const SHAGUNLY_FIRESTORE_DB_ID = resolvedFirestoreDatabaseId;
 
 setPersistence(auth, browserLocalPersistence).catch(() => {
   // Ignore persistence restriction in cross-origin preview frames

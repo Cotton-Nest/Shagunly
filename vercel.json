@@ -1,6 +1,16 @@
 {
   "version": 2,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive, nosnippet" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    },
     {
       "source": "/sitemap.xml",
       "headers": [
@@ -28,6 +38,12 @@
       ]
     },
     {
+      "source": "/src/assets/images/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
       "source": "/assets/([^/]+-[A-Za-z0-9_-]{8}\\.js)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
@@ -41,10 +57,18 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/c/:slug*", "destination": "/index.html" },
+    { "source": "/w/:slug*", "destination": "/index.html" },
+    { "source": "/rsvp/:token*", "destination": "/index.html" },
+    { "source": "/card/:slug*", "destination": "/index.html" },
+    { "source": "/invite/:slug*", "destination": "/index.html" },
     { "source": "/how-it-works", "destination": "/how-it-works/index.html" },
     { "source": "/how-it-works/", "destination": "/how-it-works/index.html" },
     { "source": "/themes", "destination": "/themes/index.html" },
     { "source": "/themes/", "destination": "/themes/index.html" },
+    { "source": "/pricing", "destination": "/pricing/index.html" },
+    { "source": "/pricing/", "destination": "/pricing/index.html" },
     { "source": "/demo", "destination": "/demo/index.html" },
     { "source": "/demo/", "destination": "/demo/index.html" },
     { "source": "/faqs", "destination": "/faqs/index.html" },
@@ -53,8 +77,12 @@
     { "source": "/login/", "destination": "/login/index.html" },
     { "source": "/create", "destination": "/create/index.html" },
     { "source": "/create/", "destination": "/create/index.html" },
+    { "source": "/dashboard", "destination": "/dashboard/index.html" },
+    { "source": "/dashboard/", "destination": "/dashboard/index.html" },
+    { "source": "/super-admin", "destination": "/super-admin/index.html" },
+    { "source": "/super-admin/", "destination": "/super-admin/index.html" },
     {
-      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|manifest\\.json|manifest\\.webmanifest|sw\\.js|registerSW\\.js|workbox-|icon\\.svg|apple-touch-icon\\.png|pwa-|images/|assets/|uploads/|how-it-works/index\\.html|themes/index\\.html|demo/index\\.html|faqs/index\\.html|login/index\\.html|create/index\\.html).*)",
+      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|manifest\\.json|manifest\\.webmanifest|sw\\.js|registerSW\\.js|workbox-|favicon\\.svg|icon\\.svg|logo-shagunshri-|apple-touch-icon\\.png|pwa-|images/|src/assets/images/|assets/|uploads/|how-it-works/index\\.html|themes/index\\.html|pricing/index\\.html|demo/index\\.html|faqs/index\\.html|login/index\\.html|create/index\\.html|dashboard/index\\.html|super-admin/index\\.html).*)",
       "destination": "/index.html"
     }
   ]

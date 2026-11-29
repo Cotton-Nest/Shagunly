@@ -3627,14 +3627,19 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const targetWedding = weddings.find((w) => w.id === targetWeddingId) || activeWedding;
     const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
 
-    // Block simulated paid membership/add-on checkout on genuine verified production Firebase accounts
-    const isGenuineVerifiedProductionAccount =
-      Boolean(auth.currentUser && auth.currentUser.emailVerified) && !import.meta.env.DEV;
-    if (isGenuineVerifiedProductionAccount && params.planId !== 'shubh') {
+    // Block simulated paid membership/add-on checkout in preview deployments and on genuine verified accounts
+    const isSyntheticDemoRecord = INITIAL_SEEDED_WEDDINGS.some(
+      (w) => (w.id || 'wedding_aarav_ananya') === targetWeddingId
+    );
+    const isPreviewOrGenuineAccount =
+      !import.meta.env.DEV ||
+      !isSyntheticDemoRecord ||
+      Boolean(auth.currentUser && auth.currentUser.emailVerified);
+    if (isPreviewOrGenuineAccount && (params.planId !== 'shubh' || Object.values(params.selectedAddOnQuantities).some((q) => q > 0))) {
       return {
         success: false,
         error:
-          'Simulated membership & add-on purchases are strictly restricted to development/demo mode and disabled for verified production accounts until payment gateway integration is authorised.',
+          'Preview Version — Payments Disabled: Paid membership and add-on purchases are disabled in this preview deployment.',
       };
     }
 
@@ -5305,6 +5310,16 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   } => {
     const targetWedding = weddings.find((w) => w.id === params.weddingId) || activeWedding;
     const weddingIdKey = targetWedding.id || 'wedding_aarav_ananya';
+    const isSyntheticDemoRecord = INITIAL_SEEDED_WEDDINGS.some(
+      (w) => (w.id || 'wedding_aarav_ananya') === weddingIdKey
+    );
+    if (!isSyntheticDemoRecord) {
+      return {
+        success: false,
+        error:
+          'Preview Version — Payments Disabled: Payment testing is restricted exclusively to synthetic demonstration records.',
+      };
+    }
     const secState = secureQrStateByWedding[weddingIdKey];
     const fetchStatus = secureQrFetchStatusByWedding[weddingIdKey] || 'idle';
 

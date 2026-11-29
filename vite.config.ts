@@ -64,6 +64,22 @@ function shagunShriRouteHtmlPlugin(): Plugin {
         fs.mkdirSync(routeDir, { recursive: true });
         fs.writeFileSync(path.join(routeDir, 'index.html'), routeHtml, 'utf-8');
       }
+
+      // Copy curated ShagunShri static images into dist/src/assets/images and dist/images for Vercel static hosting
+      const srcImagesDir = path.resolve(import.meta.dirname, 'src', 'assets', 'images');
+      if (fs.existsSync(srcImagesDir)) {
+        const distSrcImagesDir = path.join(distRoot, 'src', 'assets', 'images');
+        const distPublicImagesDir = path.join(distRoot, 'images');
+        fs.mkdirSync(distSrcImagesDir, { recursive: true });
+        fs.mkdirSync(distPublicImagesDir, { recursive: true });
+        for (const fileName of fs.readdirSync(srcImagesDir)) {
+          const srcFile = path.join(srcImagesDir, fileName);
+          if (fs.statSync(srcFile).isFile()) {
+            fs.copyFileSync(srcFile, path.join(distSrcImagesDir, fileName));
+            fs.copyFileSync(srcFile, path.join(distPublicImagesDir, fileName));
+          }
+        }
+      }
     },
   };
 }
@@ -135,8 +151,7 @@ export default defineConfig(() => {
             /^\/api\//,
             /^\/sitemap\.xml$/i,
             /^\/robots\.txt$/i,
-            new RegExp(`^\\/(?:${PUBLIC_SUBROUTES.join('|')})(?:\\/.*)?$`, 'i'),
-            /\/[^/?]+\.[^/]+$/,
+            /\/[^/?]+\.(?:js|css|png|jpg|jpeg|webp|svg|ico|json|webmanifest|woff|woff2|xml|txt)$/i,
           ],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [

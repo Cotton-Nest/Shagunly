@@ -12,7 +12,7 @@ import {
   SHAGUNLY_BRAND,
   SHAGUNLY_FAQS,
   WEDDING_THEMES,
-} from './src/data/shagunlyData.ts';
+} from './src/data/shagunlyData';
 import {
   SecureQrConfigState,
   SecurityOtpActionType,
@@ -23,22 +23,31 @@ import {
   parseAndValidateUpiQrPayload,
   buildShagunShriOtpEmailTemplate,
   computeRecipientConfigHashClient,
-} from './src/data/secureQrLock.ts';
+} from './src/data/secureQrLock';
+import { calculatePackageBuilderSummary } from './src/data/membershipArchitecture';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
-const FIREBASE_PROJECT_ID = 'gen-lang-client-0838797128';
-const FIRESTORE_DATABASE_ID = 'ai-studio-shugunly-2c225eb2-965b-40b1-9f37-63b5c34d431a';
+const FIREBASE_PROJECT_ID =
+  (process.env.VITE_SHAGUNLY_FIREBASE_PROJECT_ID || '').trim() || 'gen-lang-client-0838797128';
+const FIRESTORE_DATABASE_ID =
+  (process.env.VITE_SHAGUNLY_FIRESTORE_DATABASE_ID || '').trim() ||
+  'ai-studio-shugunly-2c225eb2-965b-40b1-9f37-63b5c34d431a';
+const isServerlessRuntime = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const isProduction =
-  process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+  process.env.NODE_ENV === 'production' ||
+  process.env.VERCEL_ENV === 'production' ||
+  isServerlessRuntime;
 
-// Explicit non-production dev sandbox toggle — NEVER enabled in production
+// Explicit non-production dev sandbox toggle — NEVER enabled in production or serverless memory
 const isDemoSandboxEnabled =
-  !isProduction && process.env.SHAGUNSHRI_ALLOW_DEMO_SANDBOX !== 'false';
+  !isProduction &&
+  !isServerlessRuntime &&
+  process.env.SHAGUNSHRI_ALLOW_DEMO_SANDBOX !== 'false';
 
-// Fixed, isolated demo fixture IDs permitted ONLY in the non-production dev sandbox
+// Fixed, isolated synthetic demonstration fixture IDs
 const DEMO_WEDDING_FIXTURE_IDS = new Set<string>(
   INITIAL_SEEDED_WEDDINGS.map((w) => w.id || 'wedding_aarav_ananya')
 );
@@ -196,14 +205,12 @@ function initializeAuthoritativeSecureQrStore() {
   for (const w of INITIAL_SEEDED_WEDDINGS) {
     const weddingId = w.id || 'wedding_aarav_ananya';
     const ownerEmail = (w.ownerEmail || 'aarav.ananya@demo.shagunly.in').toLowerCase();
-    const upiId = (w.recipientUpiId || `${w.slug.replace(/-/g, '.')}@okicici`).toLowerCase();
-    const recipientName = w.recipientAccountHolder || w.coupleNames;
+    const upiId = `simulated.nonpayable.${w.slug.replace(/-/g, '.')}@shagunshri-demo`;
+    const recipientName = `${w.recipientAccountHolder || w.coupleNames} (Synthetic Demo — Non-Payable)`;
     const configHash = computeRecipientConfigHashClient(upiId, recipientName);
-    const demoQrPayload = `upi://pay?pa=${encodeURIComponent(
-      upiId
-    )}&pn=${encodeURIComponent(recipientName)}&cu=INR&tn=${encodeURIComponent(
-      'ShagunShri Protected Demo QR Lock'
-    )}`;
+    const demoQrPayload = `shagunshri-sim-nonpayable://demo-qr?weddingId=${encodeURIComponent(
+      weddingId
+    )}&configHash=${encodeURIComponent(configHash)}&payable=false`;
     const defaultSecurityEmail = `security.${w.slug.replace(/-/g, '.')}@shagunshri-vault.in`;
 
     const initialState: SecureQrConfigState = {
@@ -762,11 +769,63 @@ function authorizeDemoOwnerAction(params: {
   };
 }
 
-async function startServer() {
+export function buildStatelessSyntheticDemoQrState(weddingId: string): SecureQrConfigState | null {
+  const w = INITIAL_SEEDED_WEDDINGS.find((item) => (item.id || 'wedding_aarav_ananya') === weddingId);
+  if (!w) return null;
+  const fixedLockedAtMs = Date.UTC(2026, 10, 25, 10, 0, 0);
+  const fixedLockedAtIso = new Date(fixedLockedAtMs).toISOString();
+  const upiId = `simulated.nonpayable.${w.slug.replace(/-/g, '.')}@shagunshri-demo`;
+  const recipientName = `${w.recipientAccountHolder || w.coupleNames} (Synthetic Demo — Non-Payable)`;
+  const configHash = computeRecipientConfigHashClient(upiId, recipientName);
+  const demoQrPayload = `shagunshri-sim-nonpayable://demo-qr?weddingId=${encodeURIComponent(
+    weddingId
+  )}&configHash=${encodeURIComponent(configHash)}&payable=false`;
+
+  return {
+    weddingId,
+    coupleNames: w.coupleNames,
+    slug: w.slug,
+    ownerUserId: '',
+    ownerEmail: '',
+    securityEmail: null,
+    securityEmailVerified: true,
+    securityEmailVerifiedAtIso: fixedLockedAtIso,
+    isSecurityEmailSameAsGoogleLogin: false,
+    pendingSecurityEmailChange: null,
+    lockStatus: 'locked_active',
+    giftingFrozen: false,
+    activeConfig: {
+      version: 1,
+      recipientName,
+      upiId,
+      configHash,
+      demoQrPayload,
+      lockedAtMs: fixedLockedAtMs,
+      lockedAtIso: fixedLockedAtIso,
+      lockedAtDisplay: formatDisplayTime(fixedLockedAtMs),
+      approvedByEmail: '',
+      approvedViaSecurityEmail: '',
+    },
+    pendingReplacement: null,
+    configHistory: [],
+    securityAuditTrail: [],
+    freshGoogleAuthValidUntilMs: 0,
+    updatedAtMs: fixedLockedAtMs,
+    updatedAtIso: fixedLockedAtIso,
+  };
+}
+
+export function createShagunShriApiApp() {
   const app = express();
 
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+  // Prevent search engine indexing of all API responses in preview deployment
+  app.use((_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+    next();
+  });
 
   const IMAGES_DIR = path.join(__dirname, 'public', 'images');
   const ASSETS_IMAGES_DIR = path.join(__dirname, 'src', 'assets', 'images');
@@ -790,18 +849,24 @@ async function startServer() {
     !shagunlyCloudinaryCloudName.toLowerCase().includes('cotton') &&
     !shagunlyCloudinaryPreset.toLowerCase().includes('cotton');
 
-  // ShagunShri App Configuration (Option A Starter Tier Security Mode)
+  // ShagunShri App Configuration (Option A Starter Tier Security Mode — Preview Deployment Ready)
   app.get('/api/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       brand: SHAGUNLY_BRAND.name,
       mode: 'option-a-starter-tier-hardened',
+      deploymentNotice: 'Preview Version — Payments Disabled',
+      previewDeployment: true,
+      statelessServerlessSecurity: isServerlessRuntime || isProduction,
       firebaseConnected: true,
       firebaseProjectId: FIREBASE_PROJECT_ID,
       firestoreDatabaseId: FIRESTORE_DATABASE_ID,
       cloudinaryConnected: isCloudinaryIsolatedAndConfigured,
       paymentsActive: false,
       livePaymentsEnabled: false,
+      membershipPurchasesEnabled: false,
       productionQrMutationsEnabled: false,
+      syntheticDemoPaymentTestingOnly: true,
       demoSandboxEnabled: isDemoSandboxEnabled,
       defaultServiceFeePercent: SHAGUNLY_BRAND.defaultServiceFeePercent,
       appUrl: process.env.APP_URL || '',
@@ -943,8 +1008,8 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-store');
     const weddingId = String(req.params.weddingId || 'wedding_aarav_ananya').trim();
 
-    // Production or non-demo fixtures fail closed: real gifting & production QR displays remain disabled
-    if (isProduction || !DEMO_WEDDING_FIXTURE_IDS.has(weddingId)) {
+    // Non-demo / user-created celebrations ALWAYS fail closed: real payments & production QR displays are disabled
+    if (!DEMO_WEDDING_FIXTURE_IDS.has(weddingId)) {
       res.json({
         state: {
           weddingId,
@@ -958,9 +1023,8 @@ async function startServer() {
           pendingSecurityEmailChange: null,
           lockStatus: 'admin_security_frozen',
           giftingFrozen: true,
-          freezeReason: isProduction
-            ? 'Live gifting and production UPI QR displays are disabled on AI Studio Starter Tier.'
-            : 'Authoritative backend QR state for user-created celebrations requires Option C migration.',
+          freezeReason:
+            'Preview Version — Payments Disabled. Payment simulation is restricted exclusively to synthetic demonstration records. Production QR Lock and live gifting require Option C migration.',
           activeConfig: null,
           pendingReplacement: null,
           configHistory: [],
@@ -972,6 +1036,22 @@ async function startServer() {
         emailQuota: getEmailQuotaMetrics(),
         serverNowMs: Date.now(),
         failClosed: true,
+        syntheticDemoRecord: false,
+      });
+      return;
+    }
+
+    // In serverless / production preview mode, NEVER rely on persistent serverless memory.
+    // Serve a deterministic, stateless, read-only non-payable synthetic demonstration state.
+    if (isServerlessRuntime || isProduction) {
+      const statelessDemoState = buildStatelessSyntheticDemoQrState(weddingId);
+      res.json({
+        state: statelessDemoState,
+        emailQuota: getEmailQuotaMetrics(),
+        serverNowMs: Date.now(),
+        statelessServerlessMode: true,
+        syntheticDemoRecord: true,
+        productionQrMutationsDisabled: true,
       });
       return;
     }
@@ -2577,7 +2657,7 @@ async function startServer() {
   });
 
   // V2.0 Server-Side Promotional Code & Package Calculation Verification Endpoint
-  app.post('/api/v2/validate-promo', async (req, res) => {
+  app.post('/api/v2/validate-promo', (req, res) => {
     try {
       const {
         selectedPlanId,
@@ -2586,9 +2666,6 @@ async function startServer() {
         currentMembership,
         promotions,
       } = req.body || {};
-      const { calculatePackageBuilderSummary } = await import(
-        './src/data/membershipArchitecture.ts'
-      );
       const summary = calculatePackageBuilderSummary({
         selectedPlanId: String(selectedPlanId || 'saubhagya'),
         selectedAddOnQuantities:
@@ -2668,6 +2745,12 @@ async function startServer() {
     });
   });
 
+  return app;
+}
+
+export const app = createShagunShriApiApp();
+
+async function startLocalServer() {
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -2688,6 +2771,10 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start ShagunShri server:', err);
-});
+if (!isServerlessRuntime) {
+  startLocalServer().catch((err) => {
+    console.error('Failed to start ShagunShri server:', err);
+  });
+}
+
+export default app;

@@ -216,14 +216,22 @@ export function applyDocumentSeoMetadata(
   }
   canonicalEl.setAttribute('href', dynamicCanonical);
 
+  const allowSearchIndexing =
+    typeof import.meta !== 'undefined' &&
+    import.meta.env?.VITE_ALLOW_SEARCH_INDEXING === 'true';
+
   const shouldNoIndex =
+    !allowSearchIndexing ||
     tab === 'super-admin' ||
     tab === 'dashboard' ||
     tab === 'guest-rsvp' ||
     (isWeddingPage && !customOptions?.explicitPublicIndexing);
 
-  const robotsPolicy = shouldNoIndex ? 'noindex, nofollow' : 'index, follow';
+  const robotsPolicy = shouldNoIndex
+    ? 'noindex, nofollow, noarchive, nosnippet'
+    : 'index, follow';
   setMetaTagContent('meta[name="robots"]', 'name', 'robots', robotsPolicy);
+  setMetaTagContent('meta[name="googlebot"]', 'name', 'googlebot', robotsPolicy);
 
   setMetaTagContent('meta[name="description"]', 'name', 'description', description);
   setMetaTagContent('meta[property="og:title"]', 'property', 'og:title', title);

@@ -336,8 +336,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthNotice(`Signed in with Google as ${email}`);
       return profile;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In could not be completed.';
-      setAuthError(msg);
+      const rawMsg = err instanceof Error ? err.message : 'Google Sign-In could not be completed.';
+      const currentHost =
+        typeof window !== 'undefined' ? window.location.hostname : 'your-vercel-domain.vercel.app';
+      if (rawMsg.includes('auth/unauthorized-domain')) {
+        setAuthError(
+          `Google Sign-In domain authorization required: Add "${currentHost}" to Firebase Console → Authentication → Settings → Authorized domains for project "gen-lang-client-0838797128".`
+        );
+      } else {
+        setAuthError(rawMsg);
+      }
       return null;
     } finally {
       setIsLoading(false);

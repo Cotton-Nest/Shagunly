@@ -52,8 +52,7 @@ self.addEventListener('fetch', (event) => {
 
   if (
     url.pathname === '/sitemap.xml' ||
-    url.pathname === '/robots.txt' ||
-    /\.[a-z0-9]+$/i.test(url.pathname)
+    url.pathname === '/robots.txt'
   ) {
     return;
   }
@@ -62,6 +61,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request).catch(() => caches.match('/index.html'))
     );
+    return;
+  }
+
+  if (/\.[a-z0-9]+$/i.test(url.pathname)) {
     return;
   }
 
