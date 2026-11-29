@@ -402,6 +402,16 @@ export function drawQrCodeOnCanvas(
   ctx.restore();
 }
 
+export function generateSvgQrCodeDataUrl(
+  url: string,
+  primaryColor = '#782F40',
+  bgColor = '#FFFFFF',
+  accentColor = '#B89A5E'
+): string {
+  const svg = buildQrSvgMarkup(url, primaryColor, bgColor, accentColor);
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export function downloadSvgFile(svgMarkup: string, filename: string): void {
   if (typeof window === 'undefined') return;
   const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
@@ -414,3 +424,4 @@ export function downloadSvgFile(svgMarkup: string, filename: string): void {
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+

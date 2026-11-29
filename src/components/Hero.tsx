@@ -8,9 +8,14 @@ import { ShagunShriCircularLogo } from './ShagunShriLogo';
 interface HeroProps {
   onCreatePage: () => void;
   onExploreDemo: () => void;
+  onExplorePricing?: () => void;
 }
 
-export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
+export const Hero: React.FC<HeroProps> = ({
+  onCreatePage,
+  onExploreDemo,
+  onExplorePricing,
+}) => {
   return (
     <section className="relative overflow-hidden bg-[#FAF7F2] border-b border-[#E4D5C3] py-12 sm:py-16 lg:py-22">
       {/* Subtle architectural botanical motif in corner */}
@@ -31,7 +36,7 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-          {/* Left Column: ShagunShri Brand Identity & Editorial Value Proposition */}
+          {/* Left Column: ShagunShri Brand Identity & V2.0 Positioning */}
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
             <div className="flex items-center gap-5">
               <ShagunShriCircularLogo
@@ -40,10 +45,10 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
               />
               <div className="space-y-1.5">
                 <div className="text-xs sm:text-sm font-semibold text-[#782F40]">
-                  Indian Wedding Gift Registry &amp; Dream Wishlist Platform
+                  {BRAND_CONFIG.primaryPositioning}
                 </div>
-                <div className="text-xs text-[#262626]/75">
-                  Royal Maroon &amp; Muted Gold · Culturally Rooted Indian Wedding Celebrations
+                <div className="text-xs font-semibold text-[#9C6A2C]">
+                  {BRAND_CONFIG.marketingHeadline} · {BRAND_CONFIG.coreMarketingMessage}
                 </div>
               </div>
             </div>
@@ -56,9 +61,15 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
                 {BRAND_CONFIG.brandName}
               </h1>
 
-              <p className="shagunshri-tagline-fade font-serif-luxury font-semibold italic text-[26px] sm:text-[32px] text-[#9C6A2C] tracking-[0.025em] leading-snug">
+              <p className="shagunshri-tagline-fade font-serif-luxury font-semibold italic text-[24px] sm:text-[30px] text-[#9C6A2C] tracking-[0.025em] leading-snug">
                 {BRAND_CONFIG.officialTagline}
               </p>
+
+              <div className="pt-1 flex flex-wrap items-center gap-2 text-sm sm:text-base font-semibold text-[#262626]">
+                <span className="text-[#782F40]">{BRAND_CONFIG.marketingHeadline}</span>
+                <span className="text-[#B89A5E]">•</span>
+                <span className="text-emerald-800">{BRAND_CONFIG.coreMarketingMessage}</span>
+              </div>
             </div>
 
             <p className="text-base sm:text-lg text-[#262626]/85 leading-relaxed max-w-xl">
@@ -66,32 +77,44 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
             </p>
 
             {/* Primary & Secondary CTAs */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={onCreatePage}
-                className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <span>Create Your Wedding Page</span>
+                <span>Create Free Celebration Page</span>
                 <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
               </button>
+
+              {onExplorePricing && (
+                <button
+                  type="button"
+                  onClick={onExplorePricing}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-white hover:bg-[#E4D5C3]/25 text-[#782F40] border border-[#782F40]/40 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <span>Explore 7 Memberships (From ₹0)</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={onExploreDemo}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-white hover:bg-[#E4D5C3]/25 text-[#262626] border border-[#E4D5C3] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-white hover:bg-[#E4D5C3]/25 text-[#262626] border border-[#E4D5C3] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <span>Explore Demo Wedding</span>
+                <span>Explore Live Demo</span>
               </button>
             </div>
 
             {/* Quiet Unboxed Metadata Highlights (Zero-Pill Discipline) */}
-            <div className="pt-4 border-t border-[#E4D5C3] flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#262626]/70">
-              <span>Free wedding website creation</span>
+            <div className="pt-4 border-t border-[#E4D5C3] flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#262626]/75 font-medium">
+              <span>100% Shagun via Direct UPI</span>
               <span aria-hidden="true">·</span>
-              <span>Transparent 3% guest service fee</span>
+              <span>0% Gift Commission</span>
               <span aria-hidden="true">·</span>
-              <span>100% intended gift allocation to couple</span>
+              <span>No Monthly Subscription</span>
+              <span aria-hidden="true">·</span>
+              <span>13 Celebration Categories</span>
             </div>
           </div>
 
@@ -100,7 +123,7 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
             <div className="relative rounded-2xl overflow-hidden border border-[#E4D5C3] bg-white h-full min-h-[340px] sm:min-h-[420px] flex flex-col justify-end">
               <OptimizedPicture
                 src={SHAGUNLY_IMAGES.heroWedding}
-                alt="Aarav and Ananya luxury Indian palace courtyard wedding celebration on ShagunShri"
+                alt="Aarav and Ananya luxury Indian celebration website and direct UPI wishlist on ShagunShri"
                 className="absolute inset-0 w-full h-full object-cover"
                 loading="eager"
                 fetchPriority="high"
@@ -110,7 +133,7 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
 
               <div className="relative z-10 p-6 sm:p-8 text-[#FAF7F2] space-y-4">
                 <div className="flex items-center justify-between gap-4 text-xs text-[#E4D5C3]">
-                  <span>Featured ShagunShri Celebration · Udaipur, Rajasthan</span>
+                  <span>Featured Celebration · Direct UPI (0% Commission)</span>
                   <span className="tabular-nums">14 Feb 2027</span>
                 </div>
 
@@ -120,7 +143,7 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
                       “{BRAND_CONFIG.officialTagline}”
                     </p>
                     <h2 className="font-serif-luxury text-2xl sm:text-3xl font-semibold text-white mt-0.5">
-                      Aarav &amp; Ananya’s Dream Wishlist
+                      Aarav &amp; Ananya’s Gift Wishlist
                     </h2>
                   </div>
 
@@ -137,10 +160,10 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
                 <div className="pt-3 border-t border-white/20 flex items-center justify-between text-xs text-[#FAF7F2]/90 tabular-nums">
                   <div className="flex items-center gap-2">
                     <Heart className="w-3.5 h-3.5 text-[#B89A5E]" />
-                    <span>First Home &amp; Honeymoon Milestones</span>
+                    <span>Confirmed Bahi-Khata Progress</span>
                   </div>
                   <span className="font-semibold text-[#E4D5C3]">
-                    ₹{formatInr(495000)} of ₹{formatInr(685000)} blessed (72%)
+                    ₹{formatInr(508000)} confirmed · 100% Direct to Host
                   </span>
                 </div>
               </div>
@@ -151,27 +174,35 @@ export const Hero: React.FC<HeroProps> = ({ onCreatePage, onExploreDemo }) => {
         {/* Full-Width 4-Column Architectural Value Strip Below Hero Split */}
         <div className="mt-12 pt-8 border-t border-[#E4D5C3] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div>
-            <div className="text-xs text-[#782F40] font-semibold">01. Personalised Wedding Website</div>
+            <div className="text-xs text-[#782F40] font-semibold">
+              01. Every Occasion. Every Celebration.
+            </div>
             <p className="text-sm text-[#262626]/75 mt-1 leading-relaxed">
-              Share your love story, multi-day celebration itinerary, and dress codes in one timeless ShagunShri link.
+              Built for Weddings, Engagements, Griha Pravesh, Birthdays, Anniversaries, Baby Showers, Naming Ceremonies, and all 13 family milestones.
             </p>
           </div>
           <div>
-            <div className="text-xs text-[#782F40] font-semibold">02. Dream Wishlist Milestones</div>
+            <div className="text-xs text-[#782F40] font-semibold">
+              02. 100% Shagun. 0% Commission.
+            </div>
             <p className="text-sm text-[#262626]/75 mt-1 leading-relaxed">
-              Replace duplicate physical gifts with meaningful contributions toward your home, honeymoon, or passions.
+              Guests scan your direct UPI QR code to send Shagun or wishlist contributions straight to your account—with zero platform deduction.
             </p>
           </div>
           <div>
-            <div className="text-xs text-[#782F40] font-semibold">03. Auspicious Shagun Amounts</div>
+            <div className="text-xs text-[#782F40] font-semibold">
+              03. Dedicated Gift Wishlist &amp; Bahi-Khata
+            </div>
             <p className="text-sm text-[#262626]/75 mt-1 leading-relaxed">
-              Guests choose traditional shagun presets like ₹501, ₹1,001, ₹2,101, or ₹5,001 paired with a personal blessing note.
+              Curate meaningful wishlist items with full or partial UPI contributions, separating pending guest reports from confirmed Bahi-Khata receipts.
             </p>
           </div>
           <div>
-            <div className="text-xs text-[#782F40] font-semibold">04. Transparent 3% Service Fee</div>
+            <div className="text-xs text-[#782F40] font-semibold">
+              04. One-Time Memberships (Starts at ₹0)
+            </div>
             <p className="text-sm text-[#262626]/75 mt-1 leading-relaxed">
-              Free for couples. The 3% platform service fee is shown separately to guests so couples receive their full gift.
+              Start free with Shubh (₹0), and choose from 7 one-time memberships or flexible guest/event add-ons with no monthly subscription.
             </p>
           </div>
         </div>

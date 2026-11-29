@@ -326,6 +326,185 @@ service cloud.firestore {
         data.isEnabled is bool;
     }
 
+    function isValidMembershipPlan(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'name', 'version', 'isActive', 'pricePaise',
+          'allowedGuests', 'allowedEvents', 'validityDays', 'wishlistItemsLimit'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'name', 'version', 'isActive', 'isRecommended',
+          'pricePaise', 'allowedGuests', 'allowedEvents', 'validityDays',
+          'wishlistItemsLimit', 'removePlatformBranding', 'orderIndex', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+        data.slug in ['shubh', 'samriddhi', 'saubhagya', 'utsav', 'maharaja', 'rajsi', 'shahi'] &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+        data.version is int && data.version >= 1 &&
+        data.isActive is bool &&
+        data.pricePaise is int && data.pricePaise >= 0 &&
+        data.allowedGuests is int && data.allowedGuests >= 1 &&
+        data.allowedEvents is int && data.allowedEvents >= 1 &&
+        data.validityDays is int && data.validityDays >= 1 &&
+        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= 1;
+    }
+
+    function isValidMembershipPlanVersion(data) {
+      return data.keys().hasAll([
+          'id', 'planId', 'version', 'pricePaise', 'allowedGuests',
+          'allowedEvents', 'validityDays', 'wishlistItemsLimit', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'planId', 'version', 'pricePaise', 'allowedGuests',
+          'allowedEvents', 'validityDays', 'wishlistItemsLimit',
+          'createdByAdminEmail', 'changeReason', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.planId is string && data.planId.size() > 0 && data.planId.size() <= 64 &&
+        data.version is int && data.version >= 1 &&
+        data.pricePaise is int && data.pricePaise >= 0 &&
+        data.allowedGuests is int && data.allowedGuests >= 1 &&
+        data.allowedEvents is int && data.allowedEvents >= 1 &&
+        data.validityDays is int && data.validityDays >= 1 &&
+        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= 1 &&
+        data.createdAt is int;
+    }
+
+    function isValidUserMembership(data) {
+      return data.keys().hasAll([
+          'id', 'weddingId', 'ownerUserId', 'planId', 'planSlug', 'planName',
+          'planVersion', 'status', 'totalAllowedGuests', 'totalAllowedEvents',
+          'totalValidityDays', 'wishlistItemsLimit', 'totalPaidPaise'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'weddingId', 'ownerUserId', 'ownerEmail', 'planId', 'planSlug',
+          'planName', 'planVersion', 'status', 'isComplimentary',
+          'baseAllowedGuests', 'addOnGuests', 'totalAllowedGuests',
+          'baseAllowedEvents', 'addOnEvents', 'totalAllowedEvents',
+          'baseValidityDays', 'addOnValidityDays', 'totalValidityDays',
+          'wishlistItemsLimit', 'removePlatformBranding',
+          'purchasedAtIso', 'expiresAtIso', 'totalPaidPaise', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128 &&
+        data.planId is string && data.planId.size() > 0 && data.planId.size() <= 64 &&
+        data.planSlug in ['shubh', 'samriddhi', 'saubhagya', 'utsav', 'maharaja', 'rajsi', 'shahi'] &&
+        data.planName is string && data.planName.size() > 0 && data.planName.size() <= 80 &&
+        data.planVersion is int && data.planVersion >= 1 &&
+        data.status in ['active', 'expired_readonly', 'complimentary', 'upgraded'] &&
+        data.totalAllowedGuests is int && data.totalAllowedGuests >= 1 &&
+        data.totalAllowedEvents is int && data.totalAllowedEvents >= 1 &&
+        data.totalValidityDays is int && data.totalValidityDays >= 1 &&
+        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= 1 &&
+        data.totalPaidPaise is int && data.totalPaidPaise >= 0;
+    }
+
+    function isValidAddOnPackage(data) {
+      return data.keys().hasAll(['id', 'code', 'category', 'name', 'pricePaise', 'isActive']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'category', 'name', 'description', 'pricePaise',
+          'isActive', 'guestsAdded', 'eventsAdded', 'validityDaysAdded', 'orderIndex'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+        data.code is string && data.code.size() > 0 && data.code.size() <= 64 &&
+        data.category in ['guests', 'events', 'premium'] &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        data.pricePaise is int && data.pricePaise >= 0 &&
+        data.isActive is bool;
+    }
+
+    function isValidMembershipOrder(data) {
+      return data.keys().hasAll([
+          'id', 'orderRef', 'weddingId', 'ownerUserId', 'orderType',
+          'planId', 'planName', 'planVersion', 'planBasePricePaise',
+          'addOnsTotalPaise', 'netPayablePaise', 'paymentMode',
+          'paymentStatus', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderRef', 'weddingId', 'ownerUserId', 'ownerEmail', 'coupleNames',
+          'orderType', 'planId', 'planName', 'planVersion', 'planBasePricePaise',
+          'upgradeCreditPaise', 'addOnsTotalPaise', 'promoDiscountPaise',
+          'netPayablePaise', 'paymentMode', 'paymentStatus', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.orderRef is string && data.orderRef.size() > 0 && data.orderRef.size() <= 64 &&
+        data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128 &&
+        data.orderType in ['membership_purchase', 'membership_upgrade', 'addon_purchase', 'complimentary_grant'] &&
+        data.planId is string && data.planId.size() > 0 && data.planId.size() <= 64 &&
+        data.planName is string && data.planName.size() > 0 && data.planName.size() <= 80 &&
+        data.planVersion is int && data.planVersion >= 1 &&
+        data.planBasePricePaise is int && data.planBasePricePaise >= 0 &&
+        data.addOnsTotalPaise is int && data.addOnsTotalPaise >= 0 &&
+        data.netPayablePaise is int && data.netPayablePaise >= 0 &&
+        data.paymentMode in ['test_mode_simulated', 'complimentary_admin'] &&
+        data.paymentStatus in ['succeeded_test_mode', 'refunded_test_mode'] &&
+        data.createdAt is int;
+    }
+
+    function isValidPromotion(data) {
+      return data.keys().hasAll(['id', 'code', 'title', 'discountType', 'discountValue', 'minOrderPaise', 'isActive']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'title', 'discountType', 'discountValue', 'minOrderPaise',
+          'isActive', 'validUntilIso', 'usageCount', 'maxRedemptions'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+        data.code is string && data.code.size() > 0 && data.code.size() <= 32 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
+        data.discountType in ['percentage', 'flat_paise'] &&
+        data.discountValue is int && data.discountValue >= 0 &&
+        data.minOrderPaise is int && data.minOrderPaise >= 0 &&
+        data.isActive is bool;
+    }
+
+    function isValidFeatureEntitlement(data) {
+      return data.keys().hasAll(['key', 'label', 'category', 'minPlanSlug', 'implementationStatus']) &&
+        data.keys().hasOnly(['key', 'label', 'category', 'minPlanSlug', 'implementationStatus']) &&
+        data.key is string && data.key.size() > 0 && data.key.size() <= 64 &&
+        data.label is string && data.label.size() > 0 && data.label.size() <= 120 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 64 &&
+        data.minPlanSlug in ['shubh', 'samriddhi', 'saubhagya', 'utsav', 'maharaja', 'rajsi', 'shahi'] &&
+        data.implementationStatus in ['active', 'coming_soon'];
+    }
+
+    function isValidSecureQrConfig(data) {
+      return data.keys().hasAll(['weddingId', 'ownerUserId', 'lockStatus', 'giftingFrozen', 'activeVersion', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'weddingId', 'ownerUserId', 'lockStatus', 'giftingFrozen', 'freezeReason',
+          'activeRecipientName', 'activeUpiId', 'activeVersion', 'activeConfigHash',
+          'lockedAt', 'updatedAt'
+        ]) &&
+        data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128 &&
+        data.lockStatus in [
+          'unregistered', 'locked_active', 'cooling_replacement_frozen',
+          'emergency_frozen', 'cancelled_frozen', 'admin_security_frozen'
+        ] &&
+        data.giftingFrozen is bool &&
+        data.activeVersion is int && data.activeVersion >= 0 &&
+        data.updatedAt is int &&
+        (!('freezeReason' in data) || (data.freezeReason is string && data.freezeReason.size() <= 400)) &&
+        (!('activeRecipientName' in data) || (data.activeRecipientName is string && data.activeRecipientName.size() <= 100)) &&
+        (!('activeUpiId' in data) || (data.activeUpiId is string && data.activeUpiId.size() <= 100)) &&
+        (!('activeConfigHash' in data) || (data.activeConfigHash is string && data.activeConfigHash.size() <= 64));
+    }
+
+    function isValidSecurityAuditLog(data) {
+      return data.keys().hasAll(['id', 'weddingId', 'ownerUserId', 'actorEmail', 'actorRole', 'eventType', 'summary', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'weddingId', 'ownerUserId', 'actorEmail', 'actorRole',
+          'eventType', 'summary', 'configVersion', 'configHash', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+        data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128 &&
+        data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
+        data.actorRole in ['wedding_owner', 'platform_admin', 'platform_owner'] &&
+        data.eventType is string && data.eventType.size() > 0 && data.eventType.size() <= 80 &&
+        data.summary is string && data.summary.size() > 0 && data.summary.size() <= 500 &&
+        data.createdAt is int;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Match Blocks
     // -------------------------------------------------------------------------
@@ -516,6 +695,7 @@ service cloud.firestore {
       allow create: if isValidId(contributionId) &&
         isValidContribution(incoming()) &&
         incoming().id == contributionId &&
+        incoming().paymentStatus == 'pending' &&
         exists(/databases/$(database)/documents/weddings/$(incoming().weddingId));
       allow update, delete: if false;
     }
@@ -681,6 +861,190 @@ service cloud.firestore {
           'backgroundColor', 'primaryTextColor', 'accentGoldColor', 'updatedAt'
         ]);
       allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    // 19. membershipPlans/{planId} — Super Admin Managed One-Time Membership Plans
+    match /membershipPlans/{planId} {
+      allow get: if isValidId(planId);
+      allow list: if existing().isActive == true;
+      allow create: if isValidId(planId) && isValidMembershipPlan(incoming()) && isAdmin();
+      allow update: if isValidId(planId) && isValidMembershipPlan(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().slug == existing().slug &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'version', 'isActive', 'isRecommended', 'pricePaise',
+          'allowedGuests', 'allowedEvents', 'validityDays', 'wishlistItemsLimit',
+          'removePlatformBranding', 'orderIndex', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 20. membershipPlanVersions/{versionId} — Immutable Plan Version Snapshots
+    match /membershipPlanVersions/{versionId} {
+      allow get: if isValidId(versionId);
+      allow list: if false;
+      allow create: if isValidId(versionId) && isValidMembershipPlanVersion(incoming()) && isAdmin();
+      allow update, delete: if false;
+    }
+
+    // 21. userMemberships/{weddingId} — Locked Tenant Membership Entitlements Snapshot
+    match /userMemberships/{weddingId} {
+      allow get: if isValidId(weddingId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(weddingId) && isValidUserMembership(incoming()) && (
+        isAdmin() ||
+        (
+          isVerifiedUser() &&
+          incoming().ownerUserId == request.auth.uid &&
+          incoming().weddingId == weddingId &&
+          incoming().planSlug == 'shubh' &&
+          incoming().status == 'active' &&
+          incoming().isComplimentary == false &&
+          incoming().removePlatformBranding == false &&
+          incoming().baseAllowedGuests == 5 &&
+          incoming().addOnGuests == 0 &&
+          incoming().totalAllowedGuests == 5 &&
+          incoming().baseAllowedEvents == 1 &&
+          incoming().addOnEvents == 0 &&
+          incoming().totalAllowedEvents == 1 &&
+          incoming().baseValidityDays == 15 &&
+          incoming().addOnValidityDays == 0 &&
+          incoming().totalValidityDays == 15 &&
+          incoming().wishlistItemsLimit == 3 &&
+          incoming().totalPaidPaise == 0
+        )
+      );
+      allow update: if isValidId(weddingId) && isValidUserMembership(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'planId', 'planSlug', 'planName', 'planVersion', 'status', 'isComplimentary',
+          'baseAllowedGuests', 'addOnGuests', 'totalAllowedGuests',
+          'baseAllowedEvents', 'addOnEvents', 'totalAllowedEvents',
+          'baseValidityDays', 'addOnValidityDays', 'totalValidityDays',
+          'wishlistItemsLimit', 'removePlatformBranding',
+          'purchasedAtIso', 'expiresAtIso', 'totalPaidPaise', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 22. addOnPackages/{addOnId} — Configurable Guest, Event & Premium Add-On Packages
+    match /addOnPackages/{addOnId} {
+      allow get: if isValidId(addOnId);
+      allow list: if existing().isActive == true;
+      allow create: if isValidId(addOnId) && isValidAddOnPackage(incoming()) && isAdmin();
+      allow update: if isValidId(addOnId) && isValidAddOnPackage(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'pricePaise', 'isActive',
+          'guestsAdded', 'eventsAdded', 'validityDaysAdded', 'orderIndex'
+        ]);
+      allow delete: if false;
+    }
+
+    // 23. membershipOrders/{orderId} — Immutable Test-Mode Membership Order Ledger
+    match /membershipOrders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(orderId) && isValidMembershipOrder(incoming()) && (
+        isAdmin() ||
+        (
+          isVerifiedUser() &&
+          incoming().id == orderId &&
+          incoming().ownerUserId == request.auth.uid &&
+          incoming().paymentMode == 'test_mode_simulated'
+        )
+      );
+      allow update, delete: if false;
+    }
+
+    // 24. promotions/{promoId} — Super Admin Promotional Discount Codes
+    match /promotions/{promoId} {
+      allow get: if isValidId(promoId);
+      allow list: if existing().isActive == true;
+      allow create: if isValidId(promoId) && isValidPromotion(incoming()) && isAdmin();
+      allow update: if isValidId(promoId) && isValidPromotion(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'discountType', 'discountValue', 'minOrderPaise',
+          'isActive', 'validUntilIso', 'usageCount', 'maxRedemptions'
+        ]);
+      allow delete: if isValidId(promoId) && isAdmin();
+    }
+
+    // 25. featureEntitlements/{featureKey} — Feature Entitlement Catalog
+    match /featureEntitlements/{featureKey} {
+      allow get: if isValidId(featureKey);
+      allow list: if existing().implementationStatus in ['active', 'coming_soon'];
+      allow create: if isValidId(featureKey) && isValidFeatureEntitlement(incoming()) && isAdmin();
+      allow update: if isValidId(featureKey) && isValidFeatureEntitlement(incoming()) && isAdmin() &&
+        incoming().key == existing().key &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'category', 'minPlanSlug', 'implementationStatus'
+        ]);
+      allow delete: if false;
+    }
+
+    // 26. secureQrConfigs/{weddingId} — Protected Authoritative Secure QR Lock State
+    // Ordinary website editing, guests, co-owners, and other hosts cannot modify recipient payment destination.
+    // Super Admin can only freeze gifting for security protection (never replace activeUpiId or activeRecipientName).
+    match /secureQrConfigs/{weddingId} {
+      allow get: if isValidId(weddingId) && (
+        existing().giftingFrozen == false ||
+        (isSignedIn() && existing().ownerUserId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(weddingId) && isVerifiedUser() &&
+        isValidSecureQrConfig(incoming()) &&
+        incoming().weddingId == weddingId &&
+        incoming().ownerUserId == request.auth.uid;
+      allow update: if isValidId(weddingId) && isValidSecureQrConfig(incoming()) &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId && (
+          // Authorised primary host can update or emergency-freeze their own celebration's Secure QR Lock
+          (isVerifiedUser() && existing().ownerUserId == request.auth.uid) ||
+          // Super Admin can ONLY freeze gifting for security reasons — NEVER replace recipient UPI ID or name!
+          (
+            isAdmin() &&
+            incoming().activeUpiId == existing().activeUpiId &&
+            incoming().activeRecipientName == existing().activeRecipientName &&
+            incoming().activeConfigHash == existing().activeConfigHash &&
+            incoming().activeVersion == existing().activeVersion &&
+            incoming().giftingFrozen == true &&
+            incoming().lockStatus == 'admin_security_frozen' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lockStatus', 'giftingFrozen', 'freezeReason', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 27. securityAuditLogs/{logId} — Append-Only Security Audit Trail
+    match /securityAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isValidId(logId) && isValidSecurityAuditLog(incoming()) &&
+        incoming().id == logId && (
+          (
+            isVerifiedUser() &&
+            incoming().ownerUserId == request.auth.uid &&
+            exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+            get(/databases/$(database)/documents/weddings/$(incoming().weddingId)).data.ownerUserId == request.auth.uid
+          ) ||
+          isAdmin()
+        );
+      allow update, delete: if false;
     }
   }
 }

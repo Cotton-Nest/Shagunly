@@ -21,7 +21,8 @@ interface NavbarProps {
 const NAV_ITEMS: Array<{ id: AppRouteTab; label: string }> = [
   { id: 'home', label: 'Home' },
   { id: 'how-it-works', label: 'How It Works' },
-  { id: 'themes', label: 'Wedding Themes' },
+  { id: 'pricing', label: 'Memberships & Pricing' },
+  { id: 'themes', label: 'Celebration Themes' },
   { id: 'demo', label: 'View Demo' },
   { id: 'faqs', label: 'FAQs' },
 ];

@@ -4,6 +4,7 @@ export type AppRouteTab =
   | 'home'
   | 'how-it-works'
   | 'themes'
+  | 'pricing'
   | 'demo'
   | 'faqs'
   | 'login'
@@ -17,6 +18,7 @@ export type PublicRouteSlug =
   | 'home'
   | 'how-it-works'
   | 'themes'
+  | 'pricing'
   | 'demo'
   | 'faqs'
   | 'login'
@@ -34,6 +36,7 @@ export interface RouteSeoMetadata {
 export const PUBLIC_SUBROUTES: ReadonlyArray<Exclude<PublicRouteSlug, 'home'>> = [
   'how-it-works',
   'themes',
+  'pricing',
   'demo',
   'faqs',
   'login',
@@ -46,78 +49,86 @@ export const ROUTE_SEO_MAP: Record<AppRouteTab, RouteSeoMetadata> = {
   home: {
     tab: 'home',
     path: '/',
-    title: BRAND_CONFIG.seo.defaultTitle,
-    description: BRAND_CONFIG.seo.defaultDescription,
+    title: `${BRAND_CONFIG.brandName} — ${BRAND_CONFIG.officialTagline} | ${BRAND_CONFIG.primaryPositioning}`,
+    description:
+      'Every Occasion. Every Celebration. 100% Shagun. 0% Commission. Create personalised celebration websites, digital invitations, and direct UPI gift wishlists on ShagunShri.',
   },
   'how-it-works': {
     tab: 'how-it-works',
     path: '/how-it-works',
-    title: `How ${BRAND_CONFIG.brandName} Works — ${BRAND_CONFIG.officialTagline}`,
+    title: `How ${BRAND_CONFIG.brandName} Works — 100% Shagun. 0% Commission.`,
     description:
-      'Discover how couples create personalised wedding websites and dream wishlists on ShagunShri, and how guests contribute with transparent 3% service fee clarity.',
+      'Discover how families create personalised celebration websites and dedicated gift wishlists on ShagunShri, and receive 100% direct UPI Shagun with 0% commission.',
   },
   themes: {
     tab: 'themes',
     path: '/themes',
-    title: `Luxury Indian Wedding Website Themes | ${BRAND_CONFIG.brandName}`,
+    title: `Luxury Indian Celebration & Wedding Themes | ${BRAND_CONFIG.brandName}`,
     description:
-      'Explore curated luxury Indian wedding website themes on ShagunShri crafted in Royal Heritage, Modern Minimal, Floral Romance, Elegant Sage, and Champagne Luxury styles.',
+      'Explore curated luxury Indian celebration website themes on ShagunShri crafted in Royal Heritage, Modern Minimal, Floral Romance, Elegant Sage, and Champagne Luxury styles.',
+  },
+  pricing: {
+    tab: 'pricing',
+    path: '/pricing',
+    title: `One-Time Memberships & Package Builder — 0% Commission | ${BRAND_CONFIG.brandName}`,
+    description:
+      'Compare 7 transparent one-time ShagunShri memberships starting with Free Shubh (₹0). No monthly subscription, 100% Shagun, 0% commission, and configurable guest/event add-ons.',
   },
   demo: {
     tab: 'demo',
     path: '/w/aarav-ananya',
-    title: `Aarav & Ananya Wedding Celebration — Live ${BRAND_CONFIG.brandName} Website`,
+    title: `Aarav & Ananya Celebration — Live ${BRAND_CONFIG.brandName} Website`,
     description:
-      'Experience Aarav & Ananya’s interactive demonstration wedding website, itinerary, photo gallery, guestbook, and dream wishlist on ShagunShri.',
+      'Experience Aarav & Ananya’s interactive demonstration celebration website, itinerary, photo gallery, guestbook, direct UPI Shagun, and gift wishlist on ShagunShri.',
   },
   faqs: {
     tab: 'faqs',
     path: '/faqs',
-    title: `Frequently Asked Questions & Service Fee Transparency | ${BRAND_CONFIG.brandName}`,
+    title: `Frequently Asked Questions — 100% Shagun & One-Time Memberships | ${BRAND_CONFIG.brandName}`,
     description:
-      'Answers to common questions for Indian couples and wedding guests about ShagunShri wishlists, privacy, blessings, and transparent 3% guest service fees.',
+      'Answers to common questions about ShagunShri 0% commission direct UPI gifting, Dedicated Gift Wishlists, Digital Bahi-Khata, and 7 one-time membership plans.',
   },
   login: {
     tab: 'login',
     path: '/login',
-    title: `Couple & Super Admin Authentication | ${BRAND_CONFIG.brandName}`,
+    title: `Host & Super Admin Authentication | ${BRAND_CONFIG.brandName}`,
     description:
-      'Sign in with Firebase Authentication or switch between independent couple accounts and the authorized Super Admin test account on ShagunShri.',
+      'Sign in with Firebase Authentication or switch between independent celebration host accounts and the authorized Super Admin test account on ShagunShri.',
   },
   create: {
     tab: 'create',
     path: '/create',
-    title: `10-Step Wedding Onboarding Wizard — Create Your Page | ${BRAND_CONFIG.brandName}`,
+    title: `10-Step Celebration Onboarding Wizard — Create Your Page | ${BRAND_CONFIG.brandName}`,
     description:
-      'Build your personalised Indian wedding website (/w/your-names) and dream wishlist on ShagunShri for free with our guided 10-step onboarding wizard.',
+      'Build your personalised Indian celebration website (/w/your-slug) and dedicated gift wishlist on ShagunShri for free with our guided onboarding wizard.',
   },
   dashboard: {
     tab: 'dashboard',
     path: '/dashboard',
-    title: `Couple Dashboard & Wedding Card Studio | ${BRAND_CONFIG.brandName}`,
+    title: `Celebration Host Dashboard, Digital Bahi-Khata & Card Studio | ${BRAND_CONFIG.brandName}`,
     description:
-      'Manage your personalised ShagunShri wedding website, Digital Wedding Card Studio, dream wishlist goals, 5 luxury themes, photo gallery, contributions ledger, and QR code sharing.',
+      'Manage your personalised ShagunShri celebration website, Digital Invitation Card Studio, gift wishlist, Digital Bahi-Khata UPI reconciliation, and membership limits.',
   },
   'wedding-page': {
     tab: 'wedding-page',
     path: '/w/aarav-ananya',
-    title: `Personalised Wedding Celebration | ${BRAND_CONFIG.brandName}`,
+    title: `Personalised Celebration Website | ${BRAND_CONFIG.brandName}`,
     description:
-      'Celebrate our wedding and explore our story, ceremony schedule, photo gallery, guestbook, and dream wishlist on ShagunShri.',
+      'Celebrate our special occasion and explore our story, schedule, photo gallery, guestbook, direct UPI Shagun, and gift wishlist on ShagunShri.',
   },
   'wedding-card-view': {
     tab: 'wedding-card-view',
     path: '/card/aarav-ananya-main-wedding',
-    title: `Digital Wedding Invitation — ${BRAND_CONFIG.brandName}`,
+    title: `Digital Celebration Invitation — ${BRAND_CONFIG.brandName}`,
     description:
-      'View our personalised digital wedding invitation card and explore our wedding wishlist on ShagunShri — Shagun se sapno tak...',
+      'View our personalised digital invitation card and explore our celebration wishlist on ShagunShri — Shagun se sapno tak...',
   },
   'super-admin': {
     tab: 'super-admin',
     path: '/super-admin',
-    title: `${BRAND_CONFIG.brandName} Super Admin — Platform Governance & Commission Control`,
+    title: `${BRAND_CONFIG.brandName} Super Admin — Membership, Add-On & Governance Control`,
     description:
-      'Dedicated ShagunShri Super Admin dashboard for multi-tenant governance, 3% commission management, wedding card template management, revenue reporting, and audit logs.',
+      'Dedicated ShagunShri Super Admin dashboard for multi-tenant governance, 7 membership plan management, add-on packages, promotions, revenue reporting, and audit logs.',
   },
 };
 

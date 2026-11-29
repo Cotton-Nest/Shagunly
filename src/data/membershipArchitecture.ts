@@ -1,0 +1,2227 @@
+/**
+ * ShagunShri V2.0 — Phase 1: Business Model Migration & Membership Architecture
+ *
+ * Brand Name: ShagunShri
+ * Official Tagline: Shagun se sapno tak...
+ * Primary Positioning: Celebration Management & Digital Gifting Platform
+ * Marketing Headline: Every Occasion. Every Celebration.
+ * Core Marketing Message: 100% Shagun. 0% Commission.
+ *
+ * CRITICAL FINANCIAL & SECURITY RULES:
+ * - All monetary values are stored and calculated in integer paise (1 INR = 100 paise)
+ *   to prevent floating-point calculation errors.
+ * - Direct UPI Gifting has 0% platform commission and ₹0 guest service fee across all plans.
+ * - Higher membership plans inherit all lower-plan feature entitlements, with higher
+ *   numerical limits replacing lower limits.
+ * - Unimplemented roadmap features are explicitly marked with `implementationStatus: 'coming_soon'`
+ *   so the UI never displays misleading working-looking buttons for planned features.
+ */
+
+export type CelebrationCategorySlug =
+  | 'wedding'
+  | 'engagement'
+  | 'birthday'
+  | 'anniversary'
+  | 'housewarming'
+  | 'naming_ceremony'
+  | 'baby_shower'
+  | 'farewell'
+  | 'graduation'
+  | 'retirement'
+  | 'business_inauguration'
+  | 'religious_celebration'
+  | 'custom_celebration'
+  | 'Wedding'
+  | 'Engagement'
+  | 'Birthday'
+  | 'Anniversary'
+  | 'Housewarming / Griha Pravesh'
+  | 'Naming ceremony'
+  | 'Baby shower'
+  | 'Farewell'
+  | 'Graduation'
+  | 'Retirement'
+  | 'Business inauguration'
+  | 'Religious celebrations'
+  | 'Custom celebration'
+  | string;
+
+export type CelebrationCategoryType = CelebrationCategorySlug;
+
+export interface CelebrationCategoryMeta {
+  id: string;
+  slug: CelebrationCategorySlug;
+  label: string;
+  title: string;
+  hindiSubtitle: string;
+  description: string;
+  defaultIcon: string;
+}
+
+export const CELEBRATION_CATEGORIES: CelebrationCategoryMeta[] = [
+  {
+    id: 'cat_wedding',
+    slug: 'wedding',
+    label: 'Wedding',
+    title: 'Wedding',
+    hindiSubtitle: 'शुभ विवाह समारोह',
+    description: 'Complete multi-event Indian wedding website, invitation card studio, wishlist & Digital Bahi-Khata.',
+    defaultIcon: 'sparkles',
+  },
+  {
+    id: 'cat_engagement',
+    slug: 'engagement',
+    label: 'Engagement',
+    title: 'Engagement',
+    hindiSubtitle: 'सगाई / रोका समारोह',
+    description: 'Ring ceremony & Roka celebration page with RSVP, Digital Invitation Card & Direct UPI Shagun.',
+    defaultIcon: 'heart',
+  },
+  {
+    id: 'cat_birthday',
+    slug: 'birthday',
+    label: 'Birthday',
+    title: 'Birthday',
+    hindiSubtitle: 'जन्मदिन उत्सव',
+    description: 'First birthday, milestone 50th/60th birthday celebrations, curated gift wishlist & guest blessings.',
+    defaultIcon: 'cake',
+  },
+  {
+    id: 'cat_anniversary',
+    slug: 'anniversary',
+    label: 'Anniversary',
+    title: 'Anniversary',
+    hindiSubtitle: 'विवाह वर्षगांठ',
+    description: 'Silver & Golden Jubilee anniversary celebrations, family story timeline & Direct UPI gifting.',
+    defaultIcon: 'crown',
+  },
+  {
+    id: 'cat_housewarming',
+    slug: 'housewarming',
+    label: 'Housewarming / Griha Pravesh',
+    title: 'Housewarming / Griha Pravesh',
+    hindiSubtitle: 'गृह प्रवेश समारोह',
+    description: 'Auspicious new home Griha Pravesh invitation, home appliance/furniture wishlist & Bahi-Khata.',
+    defaultIcon: 'home',
+  },
+  {
+    id: 'cat_naming_ceremony',
+    slug: 'naming_ceremony',
+    label: 'Naming ceremony',
+    title: 'Naming ceremony',
+    hindiSubtitle: 'नामकरण संस्कार',
+    description: 'Naamkaran Sanskar & cradle ceremony invitation with baby milestone wishlist & blessings ledger.',
+    defaultIcon: 'star',
+  },
+  {
+    id: 'cat_baby_shower',
+    slug: 'baby_shower',
+    label: 'Baby shower',
+    title: 'Baby shower',
+    hindiSubtitle: 'गोद भराई समारोह',
+    description: 'Godh Bharai & baby shower celebration page with nursery gift registry and 0% commission UPI shagun.',
+    defaultIcon: 'gift',
+  },
+  {
+    id: 'cat_farewell',
+    slug: 'farewell',
+    label: 'Farewell',
+    title: 'Farewell',
+    hindiSubtitle: 'विदाई एवं शुभकामना समारोह',
+    description: 'Bon voyage, relocation, or team farewell celebration with group gift wishlist & guestbook.',
+    defaultIcon: 'compass',
+  },
+  {
+    id: 'cat_graduation',
+    slug: 'graduation',
+    label: 'Graduation',
+    title: 'Graduation',
+    hindiSubtitle: 'दीक्षांत समारोह',
+    description: 'Convocation & academic milestone celebration with future dreams fund and family blessings.',
+    defaultIcon: 'award',
+  },
+  {
+    id: 'cat_retirement',
+    slug: 'retirement',
+    label: 'Retirement',
+    title: 'Retirement',
+    hindiSubtitle: 'सेवानिवृत्ति सम्मान समारोह',
+    description: 'Honour a distinguished career with a tribute timeline, memories book, and retirement travel wishlist.',
+    defaultIcon: 'sun',
+  },
+  {
+    id: 'cat_business_inauguration',
+    slug: 'business_inauguration',
+    label: 'Business inauguration',
+    title: 'Business inauguration',
+    hindiSubtitle: 'शुभारंभ / उद्घाटन समारोह',
+    description: 'New office, showroom, or clinic Shubharambh invitation with RSVP and auspicious digital blessings.',
+    defaultIcon: 'briefcase',
+  },
+  {
+    id: 'cat_religious_celebration',
+    slug: 'religious_celebration',
+    label: 'Religious celebrations',
+    title: 'Religious celebrations',
+    hindiSubtitle: 'धार्मिक अनुष्ठान एवं पूजा',
+    description: 'Mata Ki Chowki, Satyanarayan Katha, Upanayan Sanskar, or community festive gathering.',
+    defaultIcon: 'flame',
+  },
+  {
+    id: 'cat_custom_celebration',
+    slug: 'custom_celebration',
+    label: 'Custom celebration',
+    title: 'Custom celebration',
+    hindiSubtitle: 'विशेष पारिवारिक उत्सव',
+    description: 'Design a bespoke celebration page and Direct UPI gift wishlist for any special family occasion.',
+    defaultIcon: 'sparkles',
+  },
+];
+
+export type MembershipPlanId =
+  | 'shubh'
+  | 'samriddhi'
+  | 'saubhagya'
+  | 'utsav'
+  | 'maharaja'
+  | 'rajsi'
+  | 'shahi'
+  | string;
+
+export type FeatureEntitlementKey =
+  // Shubh (Free)
+  | 'celebration_countdown'
+  | 'direct_upi_gifting'
+  | 'dedicated_gift_wishlist'
+  | 'basic_website_customisation'
+  | 'basic_invitation_card'
+  | 'basic_digital_bahi_khata'
+  | 'shagunshri_branding'
+  // Samriddhi (₹399)
+  | 'custom_website_colours'
+  | 'photo_gallery'
+  | 'venue_and_location_details'
+  | 'rsvp_management'
+  | 'invitation_studio'
+  // Saubhagya (₹649)
+  | 'custom_fonts'
+  | 'story_timeline'
+  | 'personalised_guest_invitations'
+  | 'smart_bahi_khata_reconciliation'
+  | 'bulk_gift_confirmation'
+  | 'bahi_khata_bulk_confirm'
+  | 'thank_you_card_studio'
+  // Utsav (₹1,099)
+  | 'animated_website_entrance'
+  | 'optional_background_music'
+  | 'custom_section_arrangements'
+  | 'authorised_family_dashboard_access'
+  | 'event_wise_invitations'
+  // Maharaja (₹1,699)
+  | 'premium_animations'
+  | 'video_invitations'
+  | 'custom_website_backgrounds'
+  | 'celebration_memories_book'
+  | 'advanced_reports'
+  // Rajsi (₹2,099)
+  | 'remove_shagunshri_branding'
+  | 'custom_website_layouts'
+  | 'password_protected_celebration_websites'
+  | 'advanced_guest_management'
+  | 'custom_domain_support'
+  | 'custom_domain_integration'
+  // Shahi (₹4,299)
+  | 'exclusive_luxury_website_themes'
+  | 'seating_arrangement_management'
+  | 'guest_accommodation_management'
+  | 'multiple_authorised_family_administrators'
+  | 'priority_support';
+
+export interface FeatureEntitlementDefinition {
+  key: FeatureEntitlementKey;
+  label: string;
+  description: string;
+  introducedInPlanId: MembershipPlanId;
+  tierOrder: number;
+  implementationStatus: 'active' | 'coming_soon';
+  canBePurchasedAsAddOn?: boolean;
+  linkedAddOnId?: string;
+}
+
+export const FEATURE_ENTITLEMENTS_CATALOG: FeatureEntitlementDefinition[] = [
+  // Tier 0: Shubh (Free)
+  {
+    key: 'celebration_countdown',
+    label: 'Celebration countdown',
+    description: 'Live countdown timer to your celebration date and muhurat.',
+    introducedInPlanId: 'shubh',
+    tierOrder: 0,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'direct_upi_gifting',
+    label: 'Direct UPI gifting (0% commission)',
+    description: 'Event-specific recipient UPI QR code so 100% of shagun goes directly to the host.',
+    introducedInPlanId: 'shubh',
+    tierOrder: 0,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'dedicated_gift_wishlist',
+    label: 'Dedicated Gift Wishlist',
+    description: 'Curate dream milestones with full or partial UPI contribution tracking.',
+    introducedInPlanId: 'shubh',
+    tierOrder: 0,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'basic_website_customisation',
+    label: 'Basic website customisation',
+    description: 'Personalised celebration URL, welcome note, and cover story.',
+    introducedInPlanId: 'shubh',
+    tierOrder: 0,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'basic_invitation_card',
+    label: 'Basic invitation card',
+    description: 'Standard digital invitation card with QR code and celebration link.',
+    introducedInPlanId: 'shubh',
+    tierOrder: 0,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'basic_digital_bahi_khata',
+    label: 'Basic Digital Bahi-Khata',
+    description: 'Digital ledger of reported guest contributions and blessings.',
+    introducedInPlanId: 'shubh',
+    tierOrder: 0,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'shagunshri_branding',
+    label: 'ShagunShri branding',
+    description: 'Standard ShagunShri footer signature on websites and invitations.',
+    introducedInPlanId: 'shubh',
+    tierOrder: 0,
+    implementationStatus: 'active',
+  },
+
+  // Tier 1: Samriddhi (₹399)
+  {
+    key: 'custom_website_colours',
+    label: 'Custom website colours',
+    description: 'Personalise primary, accent, and canvas colours on your celebration website.',
+    introducedInPlanId: 'samriddhi',
+    tierOrder: 1,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'photo_gallery',
+    label: 'Photo gallery',
+    description: 'Curated celebration photo gallery with lightbox view and event tags.',
+    introducedInPlanId: 'samriddhi',
+    tierOrder: 1,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'venue_and_location_details',
+    label: 'Venue and location details',
+    description: 'Detailed multi-event venue schedules, dress codes, and privacy controls.',
+    introducedInPlanId: 'samriddhi',
+    tierOrder: 1,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'rsvp_management',
+    label: 'RSVP & guest list management',
+    description: 'Manage invited celebration guests and track attendance confirmations.',
+    introducedInPlanId: 'samriddhi',
+    tierOrder: 1,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'invitation_studio',
+    label: 'Invitation Studio (9:16 WhatsApp & PDF)',
+    description: 'Full Digital Invitation Card Studio with 10 templates, clickable PDF, and 1080×1920 WhatsApp export.',
+    introducedInPlanId: 'samriddhi',
+    tierOrder: 1,
+    implementationStatus: 'active',
+  },
+
+  // Tier 2: Saubhagya (₹649)
+  {
+    key: 'custom_fonts',
+    label: 'Custom fonts & bilingual typography',
+    description: 'Choose from luxury serif, editorial sans, and Devanagari Hindi font pairings.',
+    introducedInPlanId: 'saubhagya',
+    tierOrder: 2,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'story_timeline',
+    label: 'Story & milestone timeline',
+    description: 'Interactive chronological timeline of your journey and celebration chapters.',
+    introducedInPlanId: 'saubhagya',
+    tierOrder: 2,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'personalised_guest_invitations',
+    label: 'Personalised guest invitations',
+    description: 'Create multiple occasion-specific digital cards with custom wording and QR codes.',
+    introducedInPlanId: 'saubhagya',
+    tierOrder: 2,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'smart_bahi_khata_reconciliation',
+    label: 'Smart Bahi-Khata reconciliation',
+    description: 'Verify pending guest UPI reports and reconcile confirmed wishlist progress.',
+    introducedInPlanId: 'saubhagya',
+    tierOrder: 2,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'bulk_gift_confirmation',
+    label: 'Bulk gift confirmation',
+    description: 'One-click batch reconciliation of pending reported UPI contributions.',
+    introducedInPlanId: 'saubhagya',
+    tierOrder: 2,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'thank_you_card_studio',
+    label: 'Thank-you Card Studio',
+    description: 'Generate personalised digital thank-you cards for guests who sent shagun.',
+    introducedInPlanId: 'saubhagya',
+    tierOrder: 2,
+    implementationStatus: 'coming_soon',
+  },
+
+  // Tier 3: Utsav (₹1,099)
+  {
+    key: 'animated_website_entrance',
+    label: 'Animated website entrance',
+    description: 'Ceremonial curtain-reveal entrance animation when guests open your link.',
+    introducedInPlanId: 'utsav',
+    tierOrder: 3,
+    implementationStatus: 'coming_soon',
+    canBePurchasedAsAddOn: true,
+    linkedAddOnId: 'addon_premium_animated_invite',
+  },
+  {
+    key: 'optional_background_music',
+    label: 'Optional background music',
+    description: 'Subtle ambient instrumental shehnai or sitar audio toggle on celebration pages.',
+    introducedInPlanId: 'utsav',
+    tierOrder: 3,
+    implementationStatus: 'coming_soon',
+  },
+  {
+    key: 'custom_section_arrangements',
+    label: 'Custom section arrangements',
+    description: 'Toggle and control visibility of individual website sections.',
+    introducedInPlanId: 'utsav',
+    tierOrder: 3,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'authorised_family_dashboard_access',
+    label: 'Authorised family dashboard access',
+    description: 'Co-owner family access to help manage RSVPs and Bahi-Khata reconciliation.',
+    introducedInPlanId: 'utsav',
+    tierOrder: 3,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'event_wise_invitations',
+    label: 'Event-wise invitations',
+    description: 'Separate digital invitation cards for Haldi, Sangeet, Reception, or sub-events.',
+    introducedInPlanId: 'utsav',
+    tierOrder: 3,
+    implementationStatus: 'active',
+  },
+
+  // Tier 4: Maharaja (₹1,699)
+  {
+    key: 'premium_animations',
+    label: 'Premium micro-animations',
+    description: 'Refined editorial transitions and interactive card flourishes.',
+    introducedInPlanId: 'maharaja',
+    tierOrder: 4,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'video_invitations',
+    label: 'Video invitations',
+    description: 'MP4 motion invitation export for WhatsApp Status and Instagram Stories.',
+    introducedInPlanId: 'maharaja',
+    tierOrder: 4,
+    implementationStatus: 'coming_soon',
+  },
+  {
+    key: 'custom_website_backgrounds',
+    label: 'Custom website backgrounds',
+    description: 'Bespoke textured palace and botanical canvas backgrounds.',
+    introducedInPlanId: 'maharaja',
+    tierOrder: 4,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'celebration_memories_book',
+    label: 'Celebration memories book',
+    description: 'Compile guest blessings, photos, and Bahi-Khata into a keepsake digital album.',
+    introducedInPlanId: 'maharaja',
+    tierOrder: 4,
+    implementationStatus: 'coming_soon',
+    canBePurchasedAsAddOn: true,
+    linkedAddOnId: 'addon_memories_book',
+  },
+  {
+    key: 'advanced_reports',
+    label: 'Advanced Bahi-Khata & CSV reports',
+    description: 'Detailed contribution exports filtered by milestone, event, and reconciliation status.',
+    introducedInPlanId: 'maharaja',
+    tierOrder: 4,
+    implementationStatus: 'active',
+  },
+
+  // Tier 5: Rajsi (₹2,099)
+  {
+    key: 'remove_shagunshri_branding',
+    label: 'Remove ShagunShri branding',
+    description: 'White-label celebration website and digital invitation cards without platform footer branding.',
+    introducedInPlanId: 'rajsi',
+    tierOrder: 5,
+    implementationStatus: 'active',
+    canBePurchasedAsAddOn: true,
+    linkedAddOnId: 'addon_remove_branding',
+  },
+  {
+    key: 'custom_website_layouts',
+    label: 'Custom website layouts',
+    description: 'Switch between Arch Frame, Editorial Split, and Cinematic Monogram cover architectures.',
+    introducedInPlanId: 'rajsi',
+    tierOrder: 5,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'password_protected_celebration_websites',
+    label: 'Password / private celebration websites',
+    description: 'Restrict celebration page access to invited family and private link holders.',
+    introducedInPlanId: 'rajsi',
+    tierOrder: 5,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'advanced_guest_management',
+    label: 'Advanced guest management',
+    description: 'Group guests by family side, event invitation tags, and RSVP dietary notes.',
+    introducedInPlanId: 'rajsi',
+    tierOrder: 5,
+    implementationStatus: 'active',
+  },
+  {
+    key: 'custom_domain_support',
+    label: 'Custom domain support',
+    description: 'Map your own custom celebration domain (excluding third-party domain registration).',
+    introducedInPlanId: 'rajsi',
+    tierOrder: 5,
+    implementationStatus: 'coming_soon',
+    canBePurchasedAsAddOn: true,
+    linkedAddOnId: 'addon_custom_domain',
+  },
+
+  // Tier 6: Shahi (₹4,299)
+  {
+    key: 'exclusive_luxury_website_themes',
+    label: 'Exclusive luxury website themes',
+    description: 'Access to couture gold-leaf and royal heritage invitation & website collections.',
+    introducedInPlanId: 'shahi',
+    tierOrder: 6,
+    implementationStatus: 'active',
+    canBePurchasedAsAddOn: true,
+    linkedAddOnId: 'addon_exclusive_invite_template',
+  },
+  {
+    key: 'seating_arrangement_management',
+    label: 'Seating arrangement management',
+    description: 'Visual banquet table assignment and seating chart planner.',
+    introducedInPlanId: 'shahi',
+    tierOrder: 6,
+    implementationStatus: 'coming_soon',
+  },
+  {
+    key: 'guest_accommodation_management',
+    label: 'Guest accommodation management',
+    description: 'Track hotel room allocations and check-in logistics for outstation guests.',
+    introducedInPlanId: 'shahi',
+    tierOrder: 6,
+    implementationStatus: 'coming_soon',
+  },
+  {
+    key: 'multiple_authorised_family_administrators',
+    label: 'Multiple authorised family administrators',
+    description: 'Delegate event management across up to 5 family co-administrators.',
+    introducedInPlanId: 'shahi',
+    tierOrder: 6,
+    implementationStatus: 'coming_soon',
+  },
+  {
+    key: 'priority_support',
+    label: 'Priority concierge support',
+    description: 'Dedicated celebration onboarding and Bahi-Khata setup assistance.',
+    introducedInPlanId: 'shahi',
+    tierOrder: 6,
+    implementationStatus: 'active',
+  },
+];
+
+export interface MembershipPlanSpec {
+  id: MembershipPlanId;
+  name: string;
+  tierOrder: number;
+  tagline: string;
+  badgeText?: string;
+  /** One-time joining fee stored in integer paise (e.g. ₹649 = 64900 paise) */
+  joiningFeePaise: number;
+  joiningFeeInr: number;
+  guestLimit: number;
+  guestAllowance: number;
+  eventLimit: number;
+  eventAllowance: number;
+  validityDays: number;
+  validityLabel: string;
+  themesAllowance: number;
+  themesLabel: string;
+  themesAllowanceLabel: string;
+  customisationLabel: string;
+  customisationLevel: string;
+  /** Maximum wishlist items per celebration (-1 or 9999 for unlimited subject to fair-use limit) */
+  wishlistItemsLimit: number;
+  wishlistFairUseCap: number;
+  fairUseWishlistCap: number;
+  wishlistLabel: string;
+  removeBrandingIncluded: boolean;
+  isRecommended: boolean;
+  isEnabled: boolean;
+  version: number;
+  highlights: string[];
+  includedFeatureKeys: FeatureEntitlementKey[];
+  updatedAtIso: string;
+}
+
+/**
+ * Helper to return all inherited feature keys up to `tierOrder`.
+ */
+export function getInheritedFeatureKeysForTier(tierOrder: number): FeatureEntitlementKey[] {
+  const keys = FEATURE_ENTITLEMENTS_CATALOG.filter((f) => f.tierOrder <= tierOrder).map(
+    (f) => f.key
+  );
+  if (tierOrder >= 2 && !keys.includes('bahi_khata_bulk_confirm')) {
+    keys.push('bahi_khata_bulk_confirm');
+  }
+  return keys;
+}
+
+export function isPlanEntitledToFeature(
+  planTierOrder: number,
+  featureKey: FeatureEntitlementKey
+): boolean {
+  const found = FEATURE_ENTITLEMENTS_CATALOG.find((f) => f.key === featureKey);
+  if (!found) {
+    if (featureKey === 'bahi_khata_bulk_confirm') return planTierOrder >= 2;
+    return false;
+  }
+  return planTierOrder >= found.tierOrder;
+}
+
+/**
+ * 7 Default Membership Plans (Section 5 & Section 6)
+ * All paid plans are one-time purchases for their respective validity periods.
+ */
+export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
+  {
+    id: 'shubh',
+    name: 'Shubh',
+    tierOrder: 0,
+    tagline: 'Free forever starter plan to explore ShagunShri with Direct UPI gifting.',
+    badgeText: 'Free Forever Starter',
+    joiningFeePaise: 0,
+    joiningFeeInr: 0,
+    guestLimit: 5,
+    guestAllowance: 5,
+    eventLimit: 1,
+    eventAllowance: 1,
+    validityDays: 15,
+    validityLabel: '15 Days',
+    themesAllowance: 2,
+    themesLabel: '2 standard website themes',
+    themesAllowanceLabel: '2 Standard Themes',
+    customisationLabel: 'Basic website customisation',
+    customisationLevel: 'Basic Customisation',
+    wishlistItemsLimit: 3,
+    wishlistFairUseCap: 3,
+    fairUseWishlistCap: 3,
+    wishlistLabel: '3 wishlist items per celebration',
+    removeBrandingIncluded: false,
+    isRecommended: false,
+    isEnabled: true,
+    version: 1,
+    highlights: [
+      'Direct UPI gifting (0% commission)',
+      'Dedicated Gift Wishlist (3 items)',
+      'Basic invitation card & QR code',
+      'Basic Digital Bahi-Khata ledger',
+    ],
+    includedFeatureKeys: getInheritedFeatureKeysForTier(0),
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'samriddhi',
+    name: 'Samriddhi',
+    tierOrder: 1,
+    tagline: 'Ideal for intimate family birthdays, naming ceremonies, and griha pravesh.',
+    joiningFeePaise: 39900,
+    joiningFeeInr: 399,
+    guestLimit: 75,
+    guestAllowance: 75,
+    eventLimit: 2,
+    eventAllowance: 2,
+    validityDays: 60,
+    validityLabel: '60 Days',
+    themesAllowance: 5,
+    themesLabel: '5 website themes',
+    themesAllowanceLabel: '5 Website Themes',
+    customisationLabel: 'Custom website colours & photo gallery',
+    customisationLevel: 'Custom Colours & Gallery',
+    wishlistItemsLimit: 10,
+    wishlistFairUseCap: 10,
+    fairUseWishlistCap: 10,
+    wishlistLabel: '10 wishlist items per celebration',
+    removeBrandingIncluded: false,
+    isRecommended: false,
+    isEnabled: true,
+    version: 1,
+    highlights: [
+      'Everything in Shubh + 75 guests & 2 events',
+      'Invitation Studio (9:16 WhatsApp & PDF)',
+      'Custom website colours & photo gallery',
+      'RSVP & guest list management',
+    ],
+    includedFeatureKeys: getInheritedFeatureKeysForTier(1),
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'saubhagya',
+    name: 'Saubhagya',
+    tierOrder: 2,
+    tagline: 'Most popular for engagements, weddings, milestone anniversaries, and baby showers.',
+    badgeText: 'Most Popular · Recommended',
+    joiningFeePaise: 64900,
+    joiningFeeInr: 649,
+    guestLimit: 150,
+    guestAllowance: 150,
+    eventLimit: 3,
+    eventAllowance: 3,
+    validityDays: 365,
+    validityLabel: '1 Year',
+    themesAllowance: 10,
+    themesLabel: '10 website themes',
+    themesAllowanceLabel: '10 Website Themes',
+    customisationLabel: 'Custom fonts, timeline & Smart Bahi-Khata',
+    customisationLevel: 'Fonts, Timeline & Smart Bahi-Khata',
+    wishlistItemsLimit: 20,
+    wishlistFairUseCap: 20,
+    fairUseWishlistCap: 20,
+    wishlistLabel: '20 wishlist items per celebration',
+    removeBrandingIncluded: false,
+    isRecommended: true, // Default recommended plan per Section 10
+    isEnabled: true,
+    version: 1,
+    highlights: [
+      'Everything in Samriddhi + 150 guests & 1 year',
+      'Smart Bahi-Khata reconciliation',
+      'One-click Bulk Gift Confirmation',
+      'Custom fonts, story timeline & personalised cards',
+    ],
+    includedFeatureKeys: getInheritedFeatureKeysForTier(2),
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'utsav',
+    name: 'Utsav',
+    tierOrder: 3,
+    tagline: 'Designed for multi-day celebrations with family dashboard access & event-wise cards.',
+    joiningFeePaise: 109900,
+    joiningFeeInr: 1099,
+    guestLimit: 400,
+    guestAllowance: 400,
+    eventLimit: 5,
+    eventAllowance: 5,
+    validityDays: 545,
+    validityLabel: '18 Months',
+    themesAllowance: 15,
+    themesLabel: '15 website themes',
+    themesAllowanceLabel: '15 Website Themes',
+    customisationLabel: 'Custom section arrangements & family co-access',
+    customisationLevel: 'Section Controls & Family Access',
+    wishlistItemsLimit: 40,
+    wishlistFairUseCap: 40,
+    fairUseWishlistCap: 40,
+    wishlistLabel: '40 wishlist items per celebration',
+    removeBrandingIncluded: false,
+    isRecommended: false,
+    isEnabled: true,
+    version: 1,
+    highlights: [
+      'Everything in Saubhagya + 400 guests & 5 events',
+      'Authorised family dashboard co-access',
+      'Event-wise digital invitations',
+      'Custom section arrangements (545 days validity)',
+    ],
+    includedFeatureKeys: getInheritedFeatureKeysForTier(3),
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'maharaja',
+    name: 'Maharaja',
+    tierOrder: 4,
+    tagline: 'Grand celebration suite with 2-year validity, advanced reports, and 800 guests.',
+    joiningFeePaise: 169900,
+    joiningFeeInr: 1699,
+    guestLimit: 800,
+    guestAllowance: 800,
+    eventLimit: 7,
+    eventAllowance: 7,
+    validityDays: 730,
+    validityLabel: '2 Years',
+    themesAllowance: 20,
+    themesLabel: '20 website themes',
+    themesAllowanceLabel: '20 Website Themes',
+    customisationLabel: 'Premium animations & custom backgrounds',
+    customisationLevel: 'Premium Animations & Backgrounds',
+    wishlistItemsLimit: 75,
+    wishlistFairUseCap: 75,
+    fairUseWishlistCap: 75,
+    wishlistLabel: '75 wishlist items per celebration',
+    removeBrandingIncluded: false,
+    isRecommended: false,
+    isEnabled: true,
+    version: 1,
+    highlights: [
+      'Everything in Utsav + 800 guests & 7 events',
+      'Premium micro-animations & custom backgrounds',
+      'Advanced Bahi-Khata & CSV reports',
+      '2-year (730 days) extended validity',
+    ],
+    includedFeatureKeys: getInheritedFeatureKeysForTier(4),
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'rajsi',
+    name: 'Rajsi',
+    tierOrder: 5,
+    tagline: 'White-label royal edition with ShagunShri branding removal & 2,500 managed guests.',
+    badgeText: 'White-Label Edition',
+    joiningFeePaise: 209900,
+    joiningFeeInr: 2099,
+    guestLimit: 2500,
+    guestAllowance: 2500,
+    eventLimit: 10,
+    eventAllowance: 10,
+    validityDays: 730,
+    validityLabel: '2 Years',
+    themesAllowance: 25,
+    themesLabel: 'All premium themes',
+    themesAllowanceLabel: 'All Premium Themes',
+    customisationLabel: 'White-label branding removal & custom layouts',
+    customisationLevel: 'White-Label & Custom Layouts',
+    wishlistItemsLimit: 150,
+    wishlistFairUseCap: 150,
+    fairUseWishlistCap: 150,
+    wishlistLabel: '150 wishlist items per celebration',
+    removeBrandingIncluded: true,
+    isRecommended: false,
+    isEnabled: true,
+    version: 1,
+    highlights: [
+      'Everything in Maharaja + 2,500 guests & 10 events',
+      'Remove ShagunShri branding included free',
+      'Custom website layouts & private websites',
+      'Advanced guest group management',
+    ],
+    includedFeatureKeys: getInheritedFeatureKeysForTier(5),
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'shahi',
+    name: 'Shahi',
+    tierOrder: 6,
+    tagline: 'Ultimate 3-year heritage suite for 6,000 guests, 15 celebrations, and unlimited wishlists.',
+    badgeText: 'Ultimate 3-Year Suite',
+    joiningFeePaise: 429900,
+    joiningFeeInr: 4299,
+    guestLimit: 6000,
+    guestAllowance: 6000,
+    eventLimit: 15,
+    eventAllowance: 15,
+    validityDays: 1095,
+    validityLabel: '3 Years',
+    themesAllowance: 30,
+    themesLabel: 'Exclusive luxury website themes',
+    themesAllowanceLabel: 'Exclusive Luxury Themes',
+    customisationLabel: 'Full couture customisation & priority concierge',
+    customisationLevel: 'Couture & Priority Concierge',
+    wishlistItemsLimit: -1,
+    wishlistFairUseCap: 500,
+    fairUseWishlistCap: 500,
+    wishlistLabel: 'Unlimited wishlist items (fair-use cap 500)',
+    removeBrandingIncluded: true,
+    isRecommended: false,
+    isEnabled: true,
+    version: 1,
+    highlights: [
+      'Everything in Rajsi + 6,000 guests & 15 events',
+      'Unlimited wishlist items (fair-use cap 500)',
+      'Exclusive luxury themes & white-label branding',
+      '3-year (1,095 days) validity & priority concierge',
+    ],
+    includedFeatureKeys: getInheritedFeatureKeysForTier(6),
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+];
+
+export type AddOnCategoryType = 'guest_pack' | 'event_pack' | 'validity_pack' | 'premium_feature';
+
+export interface AddOnPackageSpec {
+  id: string;
+  name: string;
+  category: AddOnCategoryType;
+  description: string;
+  /** Fee stored in integer paise */
+  feePaise: number;
+  feeInr?: number;
+  additionalGuests?: number;
+  guestsAdded?: number;
+  additionalEvents?: number;
+  eventsAdded?: number;
+  additionalValidityDays?: number;
+  validityDaysAdded?: number;
+  grantedFeatureKey?: FeatureEntitlementKey;
+  entitlementGranted?: FeatureEntitlementKey;
+  includedFromTierOrder?: number;
+  implementationStatus?: 'active' | 'coming_soon';
+  isEnabled: boolean;
+  orderIndex?: number;
+  updatedAtIso: string;
+}
+
+/**
+ * Configurable Add-On Packages (Sections 7, 8, 9)
+ */
+export const DEFAULT_ADDON_PACKAGES: AddOnPackageSpec[] = [
+  // Section 7: Additional Guest Packages
+  {
+    id: 'addon_guests_25',
+    name: '+25 Managed Guests',
+    category: 'guest_pack',
+    description: 'Add 25 managed guests shared across all celebrations under your membership.',
+    feePaise: 9900,
+    feeInr: 99,
+    additionalGuests: 25,
+    guestsAdded: 25,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 1,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_guests_50',
+    name: '+50 Managed Guests',
+    category: 'guest_pack',
+    description: 'Add 50 managed guests shared across all celebrations under your membership.',
+    feePaise: 14900,
+    feeInr: 149,
+    additionalGuests: 50,
+    guestsAdded: 50,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 2,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_guests_100',
+    name: '+100 Managed Guests',
+    category: 'guest_pack',
+    description: 'Add 100 managed guests shared across all celebrations under your membership.',
+    feePaise: 24900,
+    feeInr: 249,
+    additionalGuests: 100,
+    guestsAdded: 100,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 3,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_guests_250',
+    name: '+250 Managed Guests',
+    category: 'guest_pack',
+    description: 'Add 250 managed guests shared across all celebrations under your membership.',
+    feePaise: 49900,
+    feeInr: 499,
+    additionalGuests: 250,
+    guestsAdded: 250,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 4,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_guests_500',
+    name: '+500 Managed Guests',
+    category: 'guest_pack',
+    description: 'Add 500 managed guests shared across all celebrations under your membership.',
+    feePaise: 79900,
+    feeInr: 799,
+    additionalGuests: 500,
+    guestsAdded: 500,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 5,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_guests_1000',
+    name: '+1000 Managed Guests',
+    category: 'guest_pack',
+    description: 'Add 1,000 managed guests shared across all celebrations under your membership.',
+    feePaise: 129900,
+    feeInr: 1299,
+    additionalGuests: 1000,
+    guestsAdded: 1000,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 6,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+
+  // Section 8: Additional Event Packages (usable for any supported celebration type)
+  {
+    id: 'addon_events_1',
+    name: '+1 Additional Celebration / Event',
+    category: 'event_pack',
+    description: 'Add 1 independent celebration or event of any supported category.',
+    feePaise: 9900,
+    feeInr: 99,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 1,
+    eventsAdded: 1,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 7,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_events_2',
+    name: '+2 Additional Celebrations / Events',
+    category: 'event_pack',
+    description: 'Add 2 independent celebrations or events of any supported category.',
+    feePaise: 17900,
+    feeInr: 179,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 2,
+    eventsAdded: 2,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 8,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_events_3',
+    name: '+3 Additional Celebrations / Events',
+    category: 'event_pack',
+    description: 'Add 3 independent celebrations or events of any supported category.',
+    feePaise: 24900,
+    feeInr: 249,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 3,
+    eventsAdded: 3,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 9,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_events_5',
+    name: '+5 Additional Celebrations / Events',
+    category: 'event_pack',
+    description: 'Add 5 independent celebrations or events of any supported category.',
+    feePaise: 39900,
+    feeInr: 399,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 5,
+    eventsAdded: 5,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 10,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_events_10',
+    name: '+10 Additional Celebrations / Events',
+    category: 'event_pack',
+    description: 'Add 10 independent celebrations or events of any supported category.',
+    feePaise: 69900,
+    feeInr: 699,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 10,
+    eventsAdded: 10,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 11,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+
+  // Section 9: Validity Extensions & Premium Feature Add-Ons
+  {
+    id: 'addon_validity_30d',
+    name: 'Additional 30 Days Validity',
+    category: 'validity_pack',
+    description: 'Extend your active membership and published celebration websites by 30 days.',
+    feePaise: 9900,
+    feeInr: 99,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 30,
+    validityDaysAdded: 30,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 12,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_validity_6m',
+    name: 'Additional 6 Months Validity',
+    category: 'validity_pack',
+    description: 'Extend your active membership and published celebration websites by 180 days.',
+    feePaise: 24900,
+    feeInr: 249,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 180,
+    validityDaysAdded: 180,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 13,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_validity_1y',
+    name: 'Additional 1 Year Validity',
+    category: 'validity_pack',
+    description: 'Extend your active membership and published celebration websites by 365 days.',
+    feePaise: 39900,
+    feeInr: 399,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 365,
+    validityDaysAdded: 365,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 14,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_exclusive_invite_template',
+    name: 'Exclusive Invitation Template Unlock',
+    category: 'premium_feature',
+    description: 'Unlock all luxury and couture invitation templates in the Digital Card Studio.',
+    feePaise: 14900,
+    feeInr: 149,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    grantedFeatureKey: 'exclusive_luxury_website_themes',
+    entitlementGranted: 'exclusive_luxury_website_themes',
+    includedFromTierOrder: 6,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 15,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_premium_animated_invite',
+    name: 'Premium Animated Invitation',
+    category: 'premium_feature',
+    description: 'Ceremonial animated invitation entrance (Planned Phase 2 capability).',
+    feePaise: 19900,
+    feeInr: 199,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    grantedFeatureKey: 'animated_website_entrance',
+    entitlementGranted: 'animated_website_entrance',
+    includedFromTierOrder: 3,
+    implementationStatus: 'coming_soon',
+    isEnabled: true,
+    orderIndex: 16,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_remove_branding',
+    name: 'Remove ShagunShri Branding',
+    category: 'premium_feature',
+    description: 'Remove ShagunShri footer branding from your celebration website and exported cards.',
+    feePaise: 29900,
+    feeInr: 299,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    grantedFeatureKey: 'remove_shagunshri_branding',
+    entitlementGranted: 'remove_shagunshri_branding',
+    includedFromTierOrder: 5,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 17,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_memories_book',
+    name: 'Celebration Memories Book',
+    category: 'premium_feature',
+    description: 'Keepsake compilation of guest blessings and Bahi-Khata (Planned Phase 2 capability).',
+    feePaise: 29900,
+    feeInr: 299,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    grantedFeatureKey: 'celebration_memories_book',
+    entitlementGranted: 'celebration_memories_book',
+    includedFromTierOrder: 4,
+    implementationStatus: 'coming_soon',
+    isEnabled: true,
+    orderIndex: 18,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'addon_custom_domain',
+    name: 'Custom Domain Integration',
+    category: 'premium_feature',
+    description: 'Custom domain mapping support, excluding domain registration fee (Planned Phase 2 capability).',
+    feePaise: 99900,
+    feeInr: 999,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    grantedFeatureKey: 'custom_domain_support',
+    entitlementGranted: 'custom_domain_integration',
+    includedFromTierOrder: 5,
+    implementationStatus: 'coming_soon',
+    isEnabled: true,
+    orderIndex: 19,
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+];
+
+export interface MembershipPlanVersionSnapshot {
+  id: string;
+  planId: MembershipPlanId;
+  version: number;
+  snapshot: MembershipPlanSpec;
+  changedByEmail: string;
+  changeReason: string;
+  createdAtIso: string;
+}
+
+export interface PromotionalDiscountSpec {
+  id: string;
+  code: string;
+  title: string;
+  discountType: 'percentage' | 'flat_paise' | 'percentage_bps';
+  discountPercent?: number;
+  discountFlatPaise?: number;
+  discountValue?: number;
+  maxDiscountPaise?: number;
+  minOrderPaise: number;
+  applicablePlanIds?: string;
+  validFromIso?: string;
+  validUntilIso?: string;
+  isEnabled: boolean;
+  usageLimit?: number;
+  redemptionsCount: number;
+  redeemedByWeddingIds?: string[];
+  updatedAtIso: string;
+}
+
+/**
+ * Demonstration coupons SHAGUN10 and UTSAV100 remain inactive (isEnabled: false)
+ * for production customers by default until explicitly approved/enabled by Super Admin.
+ */
+export const DEFAULT_PROMOTIONS: PromotionalDiscountSpec[] = [
+  {
+    id: 'promo_shagun10',
+    code: 'SHAGUN10',
+    title: '10% Auspicious Welcome Discount on Plans ₹399+ (Super Admin Approval Required)',
+    discountType: 'percentage',
+    discountPercent: 10,
+    discountFlatPaise: 0,
+    discountValue: 1000,
+    maxDiscountPaise: 50000, // Max ₹500 discount cap
+    minOrderPaise: 39900,
+    applicablePlanIds: 'all_paid',
+    validFromIso: '2026-01-01T00:00:00.000Z',
+    validUntilIso: '2028-12-31T23:59:59.000Z',
+    isEnabled: false,
+    usageLimit: 1000,
+    redemptionsCount: 0,
+    redeemedByWeddingIds: [],
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+  {
+    id: 'promo_utsav100',
+    code: 'UTSAV100',
+    title: '₹100 Festive Celebration Discount on Plans ₹649+ (Super Admin Approval Required)',
+    discountType: 'flat_paise',
+    discountPercent: 0,
+    discountFlatPaise: 10000,
+    discountValue: 10000,
+    maxDiscountPaise: 10000,
+    minOrderPaise: 64900,
+    applicablePlanIds: 'all_paid',
+    validFromIso: '2026-01-01T00:00:00.000Z',
+    validUntilIso: '2028-12-31T23:59:59.000Z',
+    isEnabled: false,
+    usageLimit: 1000,
+    redemptionsCount: 0,
+    redeemedByWeddingIds: [],
+    updatedAtIso: '2026-11-28T00:00:00.000Z',
+  },
+];
+
+export interface MembershipUpgradePolicyConfig {
+  id: string;
+  allowPayPriceDifference: boolean;
+  creditExistingBaseFeeOnUpgrade: boolean;
+  autoRecommendHigherPlanWhenCheaper: boolean;
+  preserveExistingAddOnsOnUpgrade: boolean;
+  extendValidityToHigherPlan: boolean;
+  applicableTaxBps: number;
+  taxLabel: string;
+  expiryGraceDays: number;
+  updatedByEmail?: string;
+  updatedAtIso: string;
+}
+
+export const DEFAULT_UPGRADE_POLICY: MembershipUpgradePolicyConfig = {
+  id: 'global_upgrade_policy',
+  allowPayPriceDifference: true,
+  creditExistingBaseFeeOnUpgrade: true,
+  autoRecommendHigherPlanWhenCheaper: true,
+  preserveExistingAddOnsOnUpgrade: true,
+  extendValidityToHigherPlan: true,
+  applicableTaxBps: 0,
+  taxLabel: 'GST (0% Configured)',
+  expiryGraceDays: 7,
+  updatedByEmail: 'founder@shagunly.in',
+  updatedAtIso: '2026-11-28T00:00:00.000Z',
+};
+
+export interface PurchasedAddOnRecord {
+  addOnId: string;
+  name: string;
+  category: AddOnCategoryType;
+  quantity: number;
+  unitFeePaise: number;
+  totalFeePaise: number;
+  guestsAdded: number;
+  eventsAdded: number;
+  validityDaysAdded: number;
+  entitlementGranted?: FeatureEntitlementKey;
+  purchasedAtIso: string;
+}
+
+/**
+ * Versioned snapshot of a host's active membership so future Super Admin plan price/limit
+ * edits never overwrite or downgrade already-purchased customer benefits (Section 12 & 16).
+ */
+export interface UserMembershipSnapshot {
+  id: string;
+  weddingId: string;
+  ownerUserId: string;
+  ownerEmail: string;
+  coupleNames: string;
+  planId: MembershipPlanId;
+  planSlug?: MembershipPlanId;
+  planName: string;
+  planVersion: number;
+  tierOrder: number;
+  baseJoiningFeePaise: number;
+  baseGuestLimit: number;
+  baseEventLimit: number;
+  baseValidityDays: number;
+  baseAllowedGuests?: number;
+  addOnGuests?: number;
+  totalAllowedGuests?: number;
+  baseAllowedEvents?: number;
+  addOnEvents?: number;
+  totalAllowedEvents?: number;
+  addOnGuestsAllowance: number;
+  addOnEventsAllowance: number;
+  addOnValidityDays: number;
+  totalGuestAllowance: number;
+  totalEventAllowance: number;
+  totalValidityDays: number;
+  guestsUsedCount: number;
+  lifetimeCelebrationsCreatedCount: number;
+  activeCelebrationsCount: number;
+  wishlistItemsLimit: number;
+  wishlistFairUseCap: number;
+  removeBrandingEntitled: boolean;
+  memoriesBookEntitled: boolean;
+  customDomainEntitled: boolean;
+  purchasedAddOns: PurchasedAddOnRecord[];
+  featureEntitlements?: FeatureEntitlementKey[];
+  totalPaidPaise: number;
+  isComplimentary: boolean;
+  complimentaryReason?: string;
+  complimentaryGrantedBy?: string;
+  isTestMode: boolean;
+  status: 'active' | 'expired' | 'complimentary' | 'suspended';
+  purchasedAtIso: string;
+  expiresAtIso: string;
+  updatedAtIso: string;
+}
+
+export interface MembershipOrderRecord {
+  id: string;
+  orderRef: string;
+  weddingId: string;
+  ownerUserId: string;
+  ownerEmail: string;
+  coupleNames: string;
+  orderType:
+    | 'membership_joining'
+    | 'plan_upgrade'
+    | 'addon_bundle'
+    | 'complimentary_grant'
+    | 'new_membership'
+    | 'membership_upgrade'
+    | 'addon_purchase'
+    | 'renewal_extension';
+  planId: MembershipPlanId;
+  planName: string;
+  planVersion: number;
+  previousPlanId?: MembershipPlanId;
+  baseMembershipFeePaise: number;
+  guestAddOnsTotalPaise: number;
+  eventAddOnsTotalPaise: number;
+  validityAddOnsTotalPaise: number;
+  premiumAddOnsTotalPaise: number;
+  subtotalBeforeDiscountsPaise: number;
+  promoCode?: string;
+  promoDiscountPaise: number;
+  upgradeCreditPaise: number;
+  applicableTaxesPaise: number;
+  refundAmountPaise: number;
+  totalPayablePaise: number;
+  addOnItemsSummary: string[];
+  isTestMode: boolean;
+  isComplimentary: boolean;
+  grantedByAdminEmail?: string;
+  status: 'activated_test' | 'complimentary_active' | 'refunded_test';
+  createdAtIso: string;
+  displayDate: string;
+}
+
+export interface ManagedCelebrationGuest {
+  id: string;
+  weddingId: string;
+  name?: string;
+  fullName?: string;
+  phoneOrEmail: string;
+  sideOrGroup: string;
+  rsvpStatus: 'invited' | 'attending' | 'declined' | 'maybe';
+  guestCount?: number;
+  assignedEvents?: string[];
+  invitedEvents?: string[];
+  addedAtIso: string;
+}
+
+export interface PackageBuilderLineItem {
+  addOn: AddOnPackageSpec;
+  quantity: number;
+  subtotalPaise: number;
+  guestsAdded: number;
+  eventsAdded: number;
+  validityDaysAdded: number;
+  entitlementGranted?: FeatureEntitlementKey;
+}
+
+export interface PackageBuilderCalculationResult {
+  selectedPlan: MembershipPlanSpec;
+  basePlan: MembershipPlanSpec;
+  lineItems: PackageBuilderLineItem[];
+  skippedIncludedAddOnIds: string[];
+  baseGuests: number;
+  addedGuests: number;
+  totalGuests: number;
+  baseEvents: number;
+  addedEvents: number;
+  totalEvents: number;
+  baseValidityDays: number;
+  addedValidityDays: number;
+  totalValidityDays: number;
+  basePlanFeePaise: number;
+  guestAddOnsPaise: number;
+  eventAddOnsPaise: number;
+  validityAddOnsPaise: number;
+  premiumAddOnsPaise: number;
+  subtotalBeforeDiscountPaise: number;
+  upgradeCreditPaise: number;
+  promoDiscountPaise: number;
+  appliedPromo?: PromotionalDiscountSpec;
+  promoError?: string;
+  totalPayablePaise: number;
+  recommendedHigherPlan?: {
+    plan: MembershipPlanSpec;
+    higherPlanCostPaise: number;
+    savingsPaise: number;
+    reason: string;
+  };
+}
+
+export function calculatePackageBuilderSummary(params: {
+  selectedPlanId: MembershipPlanId;
+  selectedAddOnQuantities?: Record<string, number>;
+  promoCodeInput?: string;
+  currentMembership?: UserMembershipSnapshot | null;
+  plans?: MembershipPlanSpec[];
+  addOns?: AddOnPackageSpec[];
+  promotions?: PromotionalDiscountSpec[];
+  upgradePolicy?: MembershipUpgradePolicyConfig;
+  nowMs?: number;
+}): PackageBuilderCalculationResult {
+  const plans = params.plans || DEFAULT_MEMBERSHIP_PLANS;
+  const addOns = params.addOns || DEFAULT_ADDON_PACKAGES;
+  const promotions = params.promotions || DEFAULT_PROMOTIONS;
+  const upgradePolicy = params.upgradePolicy || DEFAULT_UPGRADE_POLICY;
+  const selectedAddOnQuantities = params.selectedAddOnQuantities || {};
+  const currentMembership = params.currentMembership;
+  const nowMs = params.nowMs ?? Date.now();
+
+  const enabledPlans = plans.filter((p) => p.isEnabled);
+  const selectedPlan =
+    enabledPlans.find((p) => p.id === params.selectedPlanId) ||
+    plans.find((p) => p.id === params.selectedPlanId) ||
+    DEFAULT_MEMBERSHIP_PLANS[0];
+
+  const lineItems: PackageBuilderLineItem[] = [];
+  const skippedIncludedAddOnIds: string[] = [];
+
+  let guestAddOnsPaise = 0;
+  let eventAddOnsPaise = 0;
+  let validityAddOnsPaise = 0;
+  let premiumAddOnsPaise = 0;
+
+  let addedGuests = 0;
+  let addedEvents = 0;
+  let addedValidityDays = 0;
+
+  // Free Shubh users cannot stack paid add-ons without selecting a paid base plan
+  if (selectedPlan.joiningFeePaise > 0) {
+    for (const [addOnId, rawQty] of Object.entries(selectedAddOnQuantities)) {
+      const qty = Math.max(0, Math.floor(Number(rawQty) || 0));
+      if (qty <= 0) continue;
+      const addOn = addOns.find((a) => a.id === addOnId && a.isEnabled);
+      if (!addOn) continue;
+
+      const isIncluded =
+        (addOn.includedFromTierOrder !== undefined &&
+          selectedPlan.tierOrder >= addOn.includedFromTierOrder) ||
+        (addOn.entitlementGranted === 'remove_shagunshri_branding' &&
+          selectedPlan.removeBrandingIncluded) ||
+        Boolean(
+          addOn.entitlementGranted &&
+            currentMembership?.featureEntitlements?.includes(addOn.entitlementGranted)
+        );
+
+      if (isIncluded) {
+        skippedIncludedAddOnIds.push(addOn.id);
+        continue;
+      }
+
+      const subtotalPaise = addOn.feePaise * qty;
+      const gAdd = (addOn.guestsAdded ?? addOn.additionalGuests ?? 0) * qty;
+      const eAdd = (addOn.eventsAdded ?? addOn.additionalEvents ?? 0) * qty;
+      const vAdd = (addOn.validityDaysAdded ?? addOn.additionalValidityDays ?? 0) * qty;
+
+      if (addOn.category === 'guest_pack') {
+        guestAddOnsPaise += subtotalPaise;
+        addedGuests += gAdd;
+      } else if (addOn.category === 'event_pack') {
+        eventAddOnsPaise += subtotalPaise;
+        addedEvents += eAdd;
+      } else if (addOn.category === 'validity_pack') {
+        validityAddOnsPaise += subtotalPaise;
+        addedValidityDays += vAdd;
+      } else if (addOn.category === 'premium_feature') {
+        premiumAddOnsPaise += subtotalPaise;
+      }
+
+      lineItems.push({
+        addOn,
+        quantity: qty,
+        subtotalPaise,
+        guestsAdded: gAdd,
+        eventsAdded: eAdd,
+        validityDaysAdded: vAdd,
+        entitlementGranted: addOn.entitlementGranted ?? addOn.grantedFeatureKey,
+      });
+    }
+  }
+
+  const isSamePlanAsCurrent = Boolean(
+    currentMembership && currentMembership.planId === selectedPlan.id
+  );
+  const isUpgradingFromPaidPlan = Boolean(
+    currentMembership &&
+      !currentMembership.isComplimentary &&
+      currentMembership.baseJoiningFeePaise > 0 &&
+      selectedPlan.tierOrder > currentMembership.tierOrder
+  );
+
+  const basePlanFeePaise = isSamePlanAsCurrent ? 0 : Math.max(0, selectedPlan.joiningFeePaise);
+  const rawUpgradeCreditPaise =
+    isUpgradingFromPaidPlan &&
+    (upgradePolicy.creditExistingBaseFeeOnUpgrade || upgradePolicy.allowPayPriceDifference)
+      ? Math.max(0, Math.min(basePlanFeePaise, currentMembership?.baseJoiningFeePaise || 0))
+      : 0;
+  const upgradeCreditPaise = Math.max(0, rawUpgradeCreditPaise);
+
+  const subtotalBeforeDiscountPaise =
+    basePlanFeePaise +
+    guestAddOnsPaise +
+    eventAddOnsPaise +
+    validityAddOnsPaise +
+    premiumAddOnsPaise;
+
+  const netAfterUpgradeCreditPaise = Math.max(0, subtotalBeforeDiscountPaise - upgradeCreditPaise);
+
+  let promoDiscountPaise = 0;
+  let appliedPromo: PromotionalDiscountSpec | undefined;
+  let promoError: string | undefined;
+
+  const cleanPromo = (params.promoCodeInput || '').trim().toUpperCase();
+  if (cleanPromo) {
+    const matched = promotions.find((p) => p.code.toUpperCase() === cleanPromo);
+    if (!matched) {
+      promoError = `Promo code "${cleanPromo}" was not found.`;
+    } else if (!matched.isEnabled) {
+      promoError = `Promo code "${cleanPromo}" is currently inactive and requires Super Admin approval before redemption.`;
+    } else if (
+      matched.validFromIso &&
+      !isNaN(new Date(matched.validFromIso).getTime()) &&
+      nowMs < new Date(matched.validFromIso).getTime()
+    ) {
+      promoError = `Promo code "${cleanPromo}" is not yet active (starts ${new Date(
+        matched.validFromIso
+      ).toLocaleDateString('en-IN')}).`;
+    } else if (
+      matched.validUntilIso &&
+      !isNaN(new Date(matched.validUntilIso).getTime()) &&
+      nowMs > new Date(matched.validUntilIso).getTime()
+    ) {
+      promoError = `Promo code "${cleanPromo}" has expired.`;
+    } else if (
+      matched.usageLimit !== undefined &&
+      matched.redemptionsCount >= matched.usageLimit
+    ) {
+      promoError = `Promo code "${cleanPromo}" has reached its maximum usage limit (${matched.usageLimit} redemptions).`;
+    } else if (
+      currentMembership?.weddingId &&
+      matched.redeemedByWeddingIds?.includes(currentMembership.weddingId)
+    ) {
+      promoError = `Promo code "${cleanPromo}" has already been redeemed for this celebration account.`;
+    } else if (
+      matched.applicablePlanIds &&
+      matched.applicablePlanIds !== 'all' &&
+      ((matched.applicablePlanIds === 'all_paid' && selectedPlan.joiningFeePaise <= 0) ||
+        (matched.applicablePlanIds !== 'all_paid' &&
+          !matched.applicablePlanIds
+            .split(',')
+            .map((s) => s.trim().toLowerCase())
+            .includes(selectedPlan.id.toLowerCase())))
+    ) {
+      promoError = `Promo code "${cleanPromo}" is not eligible for the ${selectedPlan.name} membership package.`;
+    } else if (netAfterUpgradeCreditPaise < matched.minOrderPaise) {
+      promoError = `Promo code "${cleanPromo}" requires a minimum net order of ${formatPaiseToInrDisplay(
+        matched.minOrderPaise
+      )}.`;
+    } else {
+      appliedPromo = matched;
+      let calculatedDiscount = 0;
+      if (matched.discountType === 'flat_paise') {
+        const flat = Math.max(0, matched.discountFlatPaise ?? matched.discountValue ?? 0);
+        calculatedDiscount = Math.min(netAfterUpgradeCreditPaise, flat);
+      } else if (matched.discountType === 'percentage') {
+        const pct = Math.min(100, Math.max(0, matched.discountPercent ?? 10));
+        calculatedDiscount = Math.round((netAfterUpgradeCreditPaise * pct) / 100);
+      } else {
+        const bps = Math.min(10000, Math.max(0, matched.discountValue ?? 1000));
+        calculatedDiscount = Math.round((netAfterUpgradeCreditPaise * bps) / 10000);
+      }
+      if (matched.maxDiscountPaise !== undefined && matched.maxDiscountPaise > 0) {
+        calculatedDiscount = Math.min(calculatedDiscount, matched.maxDiscountPaise);
+      }
+      promoDiscountPaise = Math.max(0, Math.min(netAfterUpgradeCreditPaise, calculatedDiscount));
+    }
+  }
+
+  const totalPayablePaise = Math.max(0, netAfterUpgradeCreditPaise - promoDiscountPaise);
+
+  const existingAddOnGuests =
+    currentMembership && upgradePolicy.preserveExistingAddOnsOnUpgrade
+      ? currentMembership.addOnGuestsAllowance || 0
+      : 0;
+  const existingAddOnEvents =
+    currentMembership && upgradePolicy.preserveExistingAddOnsOnUpgrade
+      ? currentMembership.addOnEventsAllowance || 0
+      : 0;
+  const existingAddOnValidity =
+    currentMembership && upgradePolicy.preserveExistingAddOnsOnUpgrade
+      ? currentMembership.addOnValidityDays || 0
+      : 0;
+
+  const baseGuests = selectedPlan.guestLimit;
+  const baseEvents = selectedPlan.eventLimit;
+  const baseValidityDays = selectedPlan.validityDays;
+
+  const totalGuests = baseGuests + existingAddOnGuests + addedGuests;
+  const totalEvents = baseEvents + existingAddOnEvents + addedEvents;
+  const totalValidityDays = baseValidityDays + existingAddOnValidity + addedValidityDays;
+
+  // Smart Higher-Plan Value Recommendation (Section 12)
+  let recommendedHigherPlan: PackageBuilderCalculationResult['recommendedHigherPlan'];
+  if (lineItems.length > 0 && upgradePolicy.autoRecommendHigherPlanWhenCheaper) {
+    const candidateHigherPlans = enabledPlans
+      .filter((p) => p.tierOrder > selectedPlan.tierOrder)
+      .sort((a, b) => a.joiningFeePaise - b.joiningFeePaise);
+
+    for (const candidate of candidateHigherPlans) {
+      const candidateCredit =
+        currentMembership &&
+        currentMembership.baseJoiningFeePaise > 0 &&
+        candidate.tierOrder > currentMembership.tierOrder &&
+        upgradePolicy.creditExistingBaseFeeOnUpgrade
+          ? currentMembership.baseJoiningFeePaise
+          : 0;
+      const candidateNetCostPaise = Math.max(0, candidate.joiningFeePaise - candidateCredit);
+
+      const meetsGuests = candidate.guestLimit + existingAddOnGuests >= totalGuests;
+      const meetsEvents = candidate.eventLimit + existingAddOnEvents >= totalEvents;
+      const meetsValidity = candidate.validityDays + existingAddOnValidity >= totalValidityDays;
+
+      if (
+        meetsGuests &&
+        meetsEvents &&
+        meetsValidity &&
+        candidateNetCostPaise <= netAfterUpgradeCreditPaise
+      ) {
+        const savingsPaise = Math.max(0, netAfterUpgradeCreditPaise - candidateNetCostPaise);
+        recommendedHigherPlan = {
+          plan: candidate,
+          higherPlanCostPaise: candidateNetCostPaise,
+          savingsPaise,
+          reason:
+            savingsPaise > 0
+              ? `Upgrading directly to ${candidate.name} gives you ${candidate.guestLimit.toLocaleString(
+                  'en-IN'
+                )} guests, ${candidate.eventLimit} events, and ${
+                  candidate.validityDays
+                } days validity while saving ${formatPaiseToInrDisplay(savingsPaise)}!`
+              : `Upgrading directly to ${candidate.name} includes ${candidate.guestLimit.toLocaleString(
+                  'en-IN'
+                )} guests, ${candidate.eventLimit} events, and all higher-tier features at the same price!`,
+        };
+        break;
+      }
+    }
+  }
+
+  return {
+    selectedPlan,
+    basePlan: selectedPlan,
+    lineItems,
+    skippedIncludedAddOnIds,
+    baseGuests,
+    addedGuests,
+    totalGuests,
+    baseEvents,
+    addedEvents,
+    totalEvents,
+    baseValidityDays,
+    addedValidityDays,
+    totalValidityDays,
+    basePlanFeePaise,
+    guestAddOnsPaise,
+    eventAddOnsPaise,
+    validityAddOnsPaise,
+    premiumAddOnsPaise,
+    subtotalBeforeDiscountPaise,
+    upgradeCreditPaise,
+    promoDiscountPaise,
+    appliedPromo,
+    promoError,
+    totalPayablePaise,
+    recommendedHigherPlan,
+  };
+}
+
+export function evaluateMembershipExpiry(membership: UserMembershipSnapshot): {
+  daysRemaining: number;
+  isExpired: boolean;
+  isApproachingExpiry: boolean;
+  isWarning: boolean;
+  isReadOnly: boolean;
+} {
+  const expiresMs = new Date(membership.expiresAtIso).getTime();
+  const nowMs = Date.now();
+  const diffDays = Math.ceil((expiresMs - nowMs) / (1000 * 60 * 60 * 24));
+  const daysRemaining = Math.max(0, isNaN(diffDays) ? membership.totalValidityDays : diffDays);
+  const isExpired = daysRemaining <= 0 || membership.status === 'expired';
+  const isApproachingExpiry = !isExpired && daysRemaining <= 10;
+  return {
+    daysRemaining,
+    isExpired,
+    isApproachingExpiry,
+    isWarning: isApproachingExpiry,
+    isReadOnly: isExpired,
+  };
+}
+
+export function formatPaiseToInr(paise: number): string {
+  const inr = Math.round((Number(paise) || 0) / 100);
+  return inr.toLocaleString('en-IN');
+}
+
+export function formatPaiseToInrDisplay(paise: number): string {
+  const inr = Math.round((Number(paise) || 0) / 100);
+  return `₹${inr.toLocaleString('en-IN')}`;
+}
+
+export function createInitialFreeShubhMembership(
+  weddingId: string,
+  ownerUserId: string,
+  ownerEmail: string,
+  coupleNames = 'Celebration Host'
+): UserMembershipSnapshot {
+  const shubh = DEFAULT_MEMBERSHIP_PLANS[0];
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + shubh.validityDays * 86400 * 1000);
+  return {
+    id: `um_${weddingId}`,
+    weddingId,
+    ownerUserId,
+    ownerEmail,
+    coupleNames,
+    planId: shubh.id,
+    planSlug: shubh.id,
+    planName: shubh.name,
+    planVersion: shubh.version,
+    tierOrder: shubh.tierOrder,
+    baseJoiningFeePaise: 0,
+    baseGuestLimit: shubh.guestLimit,
+    baseEventLimit: shubh.eventLimit,
+    baseValidityDays: shubh.validityDays,
+    baseAllowedGuests: shubh.guestLimit,
+    addOnGuests: 0,
+    totalAllowedGuests: shubh.guestLimit,
+    baseAllowedEvents: shubh.eventLimit,
+    addOnEvents: 0,
+    totalAllowedEvents: shubh.eventLimit,
+    addOnGuestsAllowance: 0,
+    addOnEventsAllowance: 0,
+    addOnValidityDays: 0,
+    totalGuestAllowance: shubh.guestLimit,
+    totalEventAllowance: shubh.eventLimit,
+    totalValidityDays: shubh.validityDays,
+    guestsUsedCount: 0,
+    lifetimeCelebrationsCreatedCount: 1,
+    activeCelebrationsCount: 1,
+    wishlistItemsLimit: shubh.wishlistItemsLimit,
+    wishlistFairUseCap: shubh.wishlistFairUseCap,
+    removeBrandingEntitled: false,
+    memoriesBookEntitled: false,
+    customDomainEntitled: false,
+    purchasedAddOns: [],
+    featureEntitlements: shubh.includedFeatureKeys,
+    totalPaidPaise: 0,
+    isComplimentary: false,
+    isTestMode: true,
+    status: 'active',
+    purchasedAtIso: now.toISOString(),
+    expiresAtIso: expiresAt.toISOString(),
+    updatedAtIso: now.toISOString(),
+  };
+}
+
+export const INITIAL_SEEDED_GUESTS: Record<string, ManagedCelebrationGuest[]> = {
+  wedding_aarav_ananya: [
+    {
+      id: 'gst_aa_1',
+      weddingId: 'wedding_aarav_ananya',
+      name: 'Rajesh & Sunita Singhania',
+      fullName: 'Rajesh & Sunita Singhania',
+      phoneOrEmail: '+91 98201 44110',
+      sideOrGroup: 'Groom Family',
+      rsvpStatus: 'attending',
+      guestCount: 4,
+      assignedEvents: ['Royal Welcome Dinner', 'Pheras & Grand Reception'],
+      invitedEvents: ['Royal Welcome Dinner', 'Pheras & Grand Reception'],
+      addedAtIso: '2026-11-10T10:00:00.000Z',
+    },
+    {
+      id: 'gst_aa_2',
+      weddingId: 'wedding_aarav_ananya',
+      name: 'Vikramaditya & Nandini Sharma',
+      fullName: 'Vikramaditya & Nandini Sharma',
+      phoneOrEmail: '+91 98112 77890',
+      sideOrGroup: 'Bride Family',
+      rsvpStatus: 'attending',
+      guestCount: 3,
+      assignedEvents: ['Haldi & Mehendi Carnival', 'Pheras & Grand Reception'],
+      invitedEvents: ['Haldi & Mehendi Carnival', 'Pheras & Grand Reception'],
+      addedAtIso: '2026-11-12T10:00:00.000Z',
+    },
+    {
+      id: 'gst_aa_3',
+      weddingId: 'wedding_aarav_ananya',
+      name: 'Rohan Malhotra & Family',
+      fullName: 'Rohan Malhotra & Family',
+      phoneOrEmail: 'rohan.malhotra@example.com',
+      sideOrGroup: 'Friends & Colleagues',
+      rsvpStatus: 'invited',
+      guestCount: 2,
+      assignedEvents: ['Pheras & Grand Reception'],
+      invitedEvents: ['Pheras & Grand Reception'],
+      addedAtIso: '2026-11-15T10:00:00.000Z',
+    },
+  ],
+  wedding_rahul_priya: [
+    {
+      id: 'gst_rp_1',
+      weddingId: 'wedding_rahul_priya',
+      name: 'Anil & Kavita Verma',
+      fullName: 'Anil & Kavita Verma',
+      phoneOrEmail: '+91 98450 12345',
+      sideOrGroup: 'Host Family',
+      rsvpStatus: 'attending',
+      guestCount: 3,
+      assignedEvents: ['Sunset Sangeet', 'Wedding Muhurtham'],
+      invitedEvents: ['Sunset Sangeet', 'Wedding Muhurtham'],
+      addedAtIso: '2026-11-14T10:00:00.000Z',
+    },
+  ],
+  wedding_aman_riya: [
+    {
+      id: 'gst_ar_1',
+      weddingId: 'wedding_aman_riya',
+      name: 'Siddharth & Neha Khanna',
+      fullName: 'Siddharth & Neha Khanna',
+      phoneOrEmail: '+91 98209 55112',
+      sideOrGroup: 'Host Family',
+      rsvpStatus: 'attending',
+      guestCount: 2,
+      assignedEvents: ['Main Celebration'],
+      invitedEvents: ['Main Celebration'],
+      addedAtIso: '2026-11-18T10:00:00.000Z',
+    },
+  ],
+};
+
+export const INITIAL_USER_MEMBERSHIPS: Record<string, UserMembershipSnapshot> = (() => {
+  const saubhagya = DEFAULT_MEMBERSHIP_PLANS.find((p) => p.id === 'saubhagya')!;
+  const utsav = DEFAULT_MEMBERSHIP_PLANS.find((p) => p.id === 'utsav')!;
+  const shubh = DEFAULT_MEMBERSHIP_PLANS.find((p) => p.id === 'shubh')!;
+
+  const now = new Date();
+  const in310Days = new Date(now.getTime() + 310 * 86400 * 1000).toISOString();
+  const in515Days = new Date(now.getTime() + 515 * 86400 * 1000).toISOString();
+  const in14Days = new Date(now.getTime() + 14 * 86400 * 1000).toISOString();
+
+  return {
+    wedding_aarav_ananya: {
+      id: 'um_wedding_aarav_ananya',
+      weddingId: 'wedding_aarav_ananya',
+      ownerUserId: 'user_aarav_ananya',
+      ownerEmail: 'aarav.ananya@shagunshri.in',
+      coupleNames: 'Aarav & Ananya',
+      planId: 'saubhagya',
+      planSlug: 'saubhagya',
+      planName: saubhagya.name,
+      planVersion: 1,
+      tierOrder: saubhagya.tierOrder,
+      baseJoiningFeePaise: saubhagya.joiningFeePaise,
+      baseGuestLimit: saubhagya.guestLimit,
+      baseEventLimit: saubhagya.eventLimit,
+      baseValidityDays: saubhagya.validityDays,
+      baseAllowedGuests: saubhagya.guestLimit,
+      addOnGuests: 0,
+      totalAllowedGuests: saubhagya.guestLimit,
+      baseAllowedEvents: saubhagya.eventLimit,
+      addOnEvents: 0,
+      totalAllowedEvents: saubhagya.eventLimit,
+      addOnGuestsAllowance: 0,
+      addOnEventsAllowance: 0,
+      addOnValidityDays: 0,
+      totalGuestAllowance: saubhagya.guestLimit,
+      totalEventAllowance: saubhagya.eventLimit,
+      totalValidityDays: saubhagya.validityDays,
+      guestsUsedCount: 9,
+      lifetimeCelebrationsCreatedCount: 3,
+      activeCelebrationsCount: 3,
+      wishlistItemsLimit: saubhagya.wishlistItemsLimit,
+      wishlistFairUseCap: saubhagya.wishlistFairUseCap,
+      removeBrandingEntitled: false,
+      memoriesBookEntitled: false,
+      customDomainEntitled: false,
+      purchasedAddOns: [],
+      featureEntitlements: saubhagya.includedFeatureKeys,
+      totalPaidPaise: saubhagya.joiningFeePaise,
+      isComplimentary: false,
+      isTestMode: true,
+      status: 'active',
+      purchasedAtIso: '2026-10-03T10:00:00.000Z',
+      expiresAtIso: in310Days,
+      updatedAtIso: '2026-11-28T00:00:00.000Z',
+    },
+    wedding_rahul_priya: {
+      id: 'um_wedding_rahul_priya',
+      weddingId: 'wedding_rahul_priya',
+      ownerUserId: 'user_rahul_priya',
+      ownerEmail: 'rahul.priya@shagunshri.in',
+      coupleNames: 'Rahul & Priya',
+      planId: 'utsav',
+      planSlug: 'utsav',
+      planName: utsav.name,
+      planVersion: 1,
+      tierOrder: utsav.tierOrder,
+      baseJoiningFeePaise: utsav.joiningFeePaise,
+      baseGuestLimit: utsav.guestLimit,
+      baseEventLimit: utsav.eventLimit,
+      baseValidityDays: utsav.validityDays,
+      baseAllowedGuests: utsav.guestLimit,
+      addOnGuests: 50,
+      totalAllowedGuests: utsav.guestLimit + 50,
+      baseAllowedEvents: utsav.eventLimit,
+      addOnEvents: 0,
+      totalAllowedEvents: utsav.eventLimit,
+      addOnGuestsAllowance: 50,
+      addOnEventsAllowance: 0,
+      addOnValidityDays: 0,
+      totalGuestAllowance: utsav.guestLimit + 50,
+      totalEventAllowance: utsav.eventLimit,
+      totalValidityDays: utsav.validityDays,
+      guestsUsedCount: 3,
+      lifetimeCelebrationsCreatedCount: 2,
+      activeCelebrationsCount: 2,
+      wishlistItemsLimit: utsav.wishlistItemsLimit,
+      wishlistFairUseCap: utsav.wishlistFairUseCap,
+      removeBrandingEntitled: false,
+      memoriesBookEntitled: false,
+      customDomainEntitled: false,
+      purchasedAddOns: [
+        {
+          addOnId: 'addon_guests_50',
+          name: '+50 Managed Guests',
+          category: 'guest_pack',
+          quantity: 1,
+          unitFeePaise: 14900,
+          totalFeePaise: 14900,
+          guestsAdded: 50,
+          eventsAdded: 0,
+          validityDaysAdded: 0,
+          purchasedAtIso: '2026-10-28T10:00:00.000Z',
+        },
+      ],
+      featureEntitlements: utsav.includedFeatureKeys,
+      totalPaidPaise: 114800,
+      isComplimentary: false,
+      isTestMode: true,
+      status: 'active',
+      purchasedAtIso: '2026-10-28T10:00:00.000Z',
+      expiresAtIso: in515Days,
+      updatedAtIso: '2026-11-28T00:00:00.000Z',
+    },
+    wedding_aman_riya: {
+      id: 'um_wedding_aman_riya',
+      weddingId: 'wedding_aman_riya',
+      ownerUserId: 'user_aman_riya',
+      ownerEmail: 'aman.riya@shagunshri.in',
+      coupleNames: 'Aman & Riya',
+      planId: 'shubh',
+      planSlug: 'shubh',
+      planName: shubh.name,
+      planVersion: 1,
+      tierOrder: shubh.tierOrder,
+      baseJoiningFeePaise: 0,
+      baseGuestLimit: shubh.guestLimit,
+      baseEventLimit: shubh.eventLimit,
+      baseValidityDays: shubh.validityDays,
+      baseAllowedGuests: shubh.guestLimit,
+      addOnGuests: 0,
+      totalAllowedGuests: shubh.guestLimit,
+      baseAllowedEvents: shubh.eventLimit,
+      addOnEvents: 0,
+      totalAllowedEvents: shubh.eventLimit,
+      addOnGuestsAllowance: 0,
+      addOnEventsAllowance: 0,
+      addOnValidityDays: 0,
+      totalGuestAllowance: shubh.guestLimit,
+      totalEventAllowance: shubh.eventLimit,
+      totalValidityDays: shubh.validityDays,
+      guestsUsedCount: 2,
+      lifetimeCelebrationsCreatedCount: 1,
+      activeCelebrationsCount: 1,
+      wishlistItemsLimit: shubh.wishlistItemsLimit,
+      wishlistFairUseCap: shubh.wishlistFairUseCap,
+      removeBrandingEntitled: false,
+      memoriesBookEntitled: false,
+      customDomainEntitled: false,
+      purchasedAddOns: [],
+      featureEntitlements: shubh.includedFeatureKeys,
+      totalPaidPaise: 0,
+      isComplimentary: false,
+      isTestMode: true,
+      status: 'active',
+      purchasedAtIso: '2026-11-27T10:00:00.000Z',
+      expiresAtIso: in14Days,
+      updatedAtIso: '2026-11-28T00:00:00.000Z',
+    },
+  };
+})();
+
+export const INITIAL_MEMBERSHIP_ORDERS: MembershipOrderRecord[] = [
+  {
+    id: 'mord_2026_1001',
+    orderRef: 'SHG-MEM-2026-1001',
+    weddingId: 'wedding_aarav_ananya',
+    ownerUserId: 'user_aarav_ananya',
+    ownerEmail: 'aarav.ananya@shagunshri.in',
+    coupleNames: 'Aarav & Ananya',
+    orderType: 'membership_joining',
+    planId: 'saubhagya',
+    planName: 'Saubhagya',
+    planVersion: 1,
+    baseMembershipFeePaise: 64900,
+    guestAddOnsTotalPaise: 0,
+    eventAddOnsTotalPaise: 0,
+    validityAddOnsTotalPaise: 0,
+    premiumAddOnsTotalPaise: 0,
+    subtotalBeforeDiscountsPaise: 64900,
+    promoDiscountPaise: 0,
+    upgradeCreditPaise: 0,
+    applicableTaxesPaise: 0,
+    refundAmountPaise: 0,
+    totalPayablePaise: 64900,
+    addOnItemsSummary: ['Base Membership Activation (Saubhagya · 150 Guests, 3 Events)'],
+    isTestMode: true,
+    isComplimentary: false,
+    status: 'activated_test',
+    createdAtIso: '2026-10-03T10:00:00.000Z',
+    displayDate: '03 Oct 2026',
+  },
+  {
+    id: 'mord_2026_1002',
+    orderRef: 'SHG-MEM-2026-1002',
+    weddingId: 'wedding_rahul_priya',
+    ownerUserId: 'user_rahul_priya',
+    ownerEmail: 'rahul.priya@shagunshri.in',
+    coupleNames: 'Rahul & Priya',
+    orderType: 'membership_joining',
+    planId: 'utsav',
+    planName: 'Utsav',
+    planVersion: 1,
+    baseMembershipFeePaise: 109900,
+    guestAddOnsTotalPaise: 14900,
+    eventAddOnsTotalPaise: 0,
+    validityAddOnsTotalPaise: 0,
+    premiumAddOnsTotalPaise: 0,
+    subtotalBeforeDiscountsPaise: 124800,
+    promoCode: 'UTSAV100',
+    promoDiscountPaise: 10000,
+    upgradeCreditPaise: 0,
+    applicableTaxesPaise: 0,
+    refundAmountPaise: 0,
+    totalPayablePaise: 114800,
+    addOnItemsSummary: ['+50 Managed Guests × 1'],
+    isTestMode: true,
+    isComplimentary: false,
+    status: 'activated_test',
+    createdAtIso: '2026-10-28T10:00:00.000Z',
+    displayDate: '28 Oct 2026',
+  },
+];

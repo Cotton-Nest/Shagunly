@@ -24,24 +24,24 @@ export const HowItWorksSection: React.FC<{
   const steps = [
     {
       num: '01',
-      title: 'Create Your Personalised Wedding Page',
+      title: 'Choose Your Celebration & Create Your Page',
       description:
-        'Select a royal Indian wedding theme, share your love story, and publish your multi-day celebration itinerary—completely free.',
-      outcome: 'Ready to share in under 3 minutes',
+        'Whether it’s a Wedding, Engagement, Griha Pravesh, Birthday, Anniversary, or Baby Shower—launch your personalised celebration website & digital invitation card on our Free Shubh (₹0) plan.',
+      outcome: 'Supports all 13 Indian celebration categories',
     },
     {
       num: '02',
-      title: 'Curate Your Dream Wishlist Milestones',
+      title: 'Curate Your Gift Wishlist & Direct UPI QR',
       description:
-        'Add meaningful goals such as your Mediterranean honeymoon, first home living room sanctuary, or artisanal kitchen setup.',
-      outcome: 'Auspicious presets (₹2,100 · ₹5,100 · ₹11,000) built-in',
+        'Add meaningful wishlist goals with photos, target amounts, and external product links alongside your demonstration Direct UPI QR code.',
+      outcome: 'Supports both Direct Shagun & Wishlist Item contributions',
     },
     {
       num: '03',
-      title: 'Receive Shagun & Heartfelt Blessings',
+      title: '100% Shagun via Direct UPI · Verify in Digital Bahi-Khata',
       description:
-        'Guests contribute towards the dreams they love most alongside a personal aashirwad note, with the 3% service fee displayed transparently.',
-      outcome: '100% intended gift allocation to the couple',
+        'Guests send 100% Shagun directly to your UPI account with 0% commission and report their blessing. You verify and confirm receipts in your Digital Bahi-Khata.',
+      outcome: '100% Shagun. 0% Commission. Zero platform deductions.',
     },
   ];
 
@@ -50,13 +50,13 @@ export const HowItWorksSection: React.FC<{
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12 space-y-3">
           <div className="text-xs font-semibold text-[#782F40]">
-            How ShagunShri Works
+            How ShagunShri V2.0 Works · Every Occasion. Every Celebration.
           </div>
           <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626] tracking-tight">
-            From Traditional Shagun Envelopes to Lasting Milestones
+            100% Shagun Direct to Your Family. 0% Commission.
           </h2>
           <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
-            Designed around the warmth of Indian wedding hospitality—making gifting effortless for guests and deeply personal for couples.
+            Designed around the warmth of Indian hospitality—combining Direct UPI gifting, a Dedicated Gift Wishlist, and your Digital Bahi-Khata ledger.
           </p>
         </div>
 
@@ -244,13 +244,25 @@ export const InteractiveHomepagePreviewSection: React.FC<{
                 key={theme.id}
                 type="button"
                 onClick={() => onSelectTheme(theme.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                   demoData.themeId === theme.id
-                    ? 'bg-[#782F40] text-white font-semibold'
-                    : 'text-[#262626]/75 hover:text-[#262626]'
+                    ? 'text-white font-semibold shadow-xs'
+                    : 'text-[#262626]/80 hover:text-[#262626] hover:bg-[#FAF7F2]'
                 }`}
+                style={
+                  demoData.themeId === theme.id
+                    ? { backgroundColor: theme.primaryColor }
+                    : undefined
+                }
               >
-                {theme.name}
+                <span
+                  className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                  style={{
+                    backgroundColor:
+                      demoData.themeId === theme.id ? theme.accentColor : theme.primaryColor,
+                  }}
+                />
+                <span>{theme.name}</span>
               </button>
             ))}
           </div>
@@ -258,12 +270,20 @@ export const InteractiveHomepagePreviewSection: React.FC<{
 
         {/* Interactive Browser Window Frame */}
         <div
-          className="rounded-2xl border overflow-hidden transition-colors duration-300"
+          className="rounded-2xl border-2 overflow-hidden transition-all duration-300 shadow-sm"
           style={{
-            backgroundColor: activeTheme.surfaceBg,
-            borderColor: activeTheme.borderColor,
+            background: activeTheme.heroBannerGradient || activeTheme.canvasBg,
+            borderColor: activeTheme.accentColor,
+            color: activeTheme.textColor,
           }}
         >
+          {/* Festive Top Ribbon */}
+          <div
+            className="h-1.5 w-full"
+            style={{
+              background: `linear-gradient(90deg, ${activeTheme.primaryColor} 0%, ${activeTheme.accentColor} 50%, ${activeTheme.secondaryAccentColor || activeTheme.accentColor} 100%)`,
+            }}
+          />
           {/* Window Top Bar */}
           <div className="px-5 py-3 bg-[#262626] text-[#FAF7F2] flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2">
@@ -388,84 +408,121 @@ export const WeddingThemeShowcaseSection: React.FC<{
   return (
     <section id="themes" className="bg-white border-b border-[#E4D5C3] py-16 sm:py-22">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-2xl mb-12 space-y-3">
+        <div className="max-w-3xl mb-12 space-y-3">
           <div className="text-xs font-semibold text-[#782F40]">
-            Wedding Theme Showcase
+            Vibrant Celebration Theme Showcase · 8 Curated Jewel-Toned Palettes
           </div>
           <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
-            Editorial Aesthetics Crafted for Indian Celebrations
+            Rich, Colourful Indian Celebration Aesthetics
           </h2>
           <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
-            Every ShagunShri wedding page pairs generous whitespace, subtle floral geometry, and timeless serif typography. Core signature themes are included free, with optional bespoke themes planned for future releases.
+            From Banarasi Sindoor Crimson, Jaipur Gulabi Pink, and Haldi Marigold Sunshine to Mehendi Peacock Emerald, Jodhpur Cobalt, and Starlit Sangeet Sapphire—every ShagunShri celebration website radiates festive Indian vibrancy.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {WEDDING_THEMES.map((theme) => (
             <div
               key={theme.id}
-              className="rounded-2xl border border-[#E4D5C3] bg-[#FAF7F2] overflow-hidden flex flex-col justify-between"
+              className="rounded-2xl border-2 overflow-hidden flex flex-col justify-between transition-all hover:-translate-y-0.5 shadow-xs"
+              style={{
+                backgroundColor: theme.canvasBg,
+                borderColor: theme.borderColor,
+                color: theme.textColor,
+              }}
             >
               <div>
-                <div className="aspect-4/3 w-full overflow-hidden border-b border-[#E4D5C3] bg-white">
+                {/* Vibrant Dual-Tone Top Ribbon */}
+                <div
+                  className="h-2 w-full"
+                  style={{
+                    background: `linear-gradient(90deg, ${theme.primaryColor} 0%, ${theme.accentColor} 50%, ${theme.secondaryAccentColor || theme.accentColor} 100%)`,
+                  }}
+                />
+                <div
+                  className="aspect-4/3 w-full overflow-hidden border-b relative bg-white"
+                  style={{ borderColor: theme.borderColor }}
+                >
                   <OptimizedPicture
                     src={theme.previewImage}
                     alt={`${theme.name} Indian wedding website theme`}
                     className="w-full h-full object-cover"
                   />
-                </div>
-                <div className="p-6 sm:p-7 space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#782F40] font-semibold">
-                    <span>{theme.tier}</span>
-                    <span>{theme.typographyNote}</span>
+                  {/* Colour Mood Overlay Strip */}
+                  <div
+                    className="absolute inset-x-0 bottom-0 px-4 py-2 text-[11px] font-bold tracking-wide flex items-center justify-between"
+                    style={{
+                      background: `linear-gradient(90deg, ${theme.primaryColor}EE, ${theme.accentColor}EE)`,
+                      color: theme.isDarkTheme ? '#0F1A36' : '#FFFFFF',
+                    }}
+                  >
+                    <span>{theme.festiveMoodTag || theme.name}</span>
+                    <span>{theme.defaultCoverLayout}</span>
                   </div>
-                  <h3 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
+                </div>
+                <div className="p-5 space-y-2.5">
+                  <div
+                    className="flex items-center justify-between gap-2 text-[11px] font-bold"
+                    style={{ color: theme.primaryColor }}
+                  >
+                    <span>{theme.tier}</span>
+                    <span className="opacity-75 truncate">{theme.typographyNote.split('·')[0]}</span>
+                  </div>
+                  <h3 className="font-serif-luxury text-2xl font-bold leading-snug">
                     {theme.name}
                   </h3>
-                  <p className="text-xs font-semibold text-[#262626]/80">
+                  <p className="text-xs font-semibold opacity-90">
                     {theme.tagline}
                   </p>
-                  <p className="text-sm text-[#262626]/75 leading-relaxed">
+                  <p className="text-xs opacity-75 leading-relaxed">
                     {theme.description}
                   </p>
                 </div>
               </div>
 
-              <div className="px-6 sm:px-7 pb-6 pt-3 border-t border-[#E4D5C3]/60 flex items-center justify-between gap-4">
-                {/* Color Palette Swatch Dots */}
-                <div className="flex items-center gap-2">
+              <div
+                className="px-5 pb-5 pt-3 border-t flex items-center justify-between gap-3"
+                style={{
+                  borderColor: theme.borderColor,
+                  background: theme.heroBannerGradient || theme.surfaceBg,
+                }}
+              >
+                {/* Full 5-Colour Jewel Swatch Dots */}
+                <div className="flex items-center gap-1.5">
                   <span
-                    className="w-5 h-5 rounded-full border border-[#262626]/20"
-                    style={{ backgroundColor: theme.canvasBg }}
-                    title="Canvas Ivory"
-                  />
-                  <span
-                    className="w-5 h-5 rounded-full border border-[#262626]/20"
+                    className="w-5 h-5 rounded-full border border-black/25 shadow-2xs"
                     style={{ backgroundColor: theme.primaryColor }}
-                    title="Primary Accent"
+                    title={`Primary: ${theme.primaryColor}`}
                   />
                   <span
-                    className="w-5 h-5 rounded-full border border-[#262626]/20"
+                    className="w-5 h-5 rounded-full border border-black/25 shadow-2xs"
                     style={{ backgroundColor: theme.accentColor }}
-                    title="Royal Gold"
+                    title={`Accent Gold/Coral: ${theme.accentColor}`}
                   />
+                  {theme.secondaryAccentColor && (
+                    <span
+                      className="w-5 h-5 rounded-full border border-black/25 shadow-2xs"
+                      style={{ backgroundColor: theme.secondaryAccentColor }}
+                      title={`Festive Highlight: ${theme.secondaryAccentColor}`}
+                    />
+                  )}
                   <span
-                    className="w-5 h-5 rounded-full border border-[#262626]/20"
-                    style={{ backgroundColor: theme.borderColor }}
-                    title="Champagne Border"
+                    className="w-5 h-5 rounded-full border border-black/25 shadow-2xs"
+                    style={{ backgroundColor: theme.canvasBg }}
+                    title={`Canvas: ${theme.canvasBg}`}
                   />
                 </div>
 
                 <button
                   type="button"
                   onClick={() => onPreviewThemeInDemo(theme.id)}
-                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeThemeId === theme.id
-                      ? 'bg-[#262626] text-white'
-                      : 'bg-[#782F40] hover:bg-[#5E2331] text-white'
-                  }`}
+                  className="px-3.5 py-2 rounded-lg text-xs font-bold transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
+                  style={{
+                    backgroundColor: theme.primaryColor,
+                    color: theme.isDarkTheme ? '#0F1A36' : '#FFFFFF',
+                  }}
                 >
-                  {activeThemeId === theme.id ? 'Active in Demo · View →' : 'Preview This Theme →'}
+                  {activeThemeId === theme.id ? 'Active in Demo ✓' : 'Preview Theme →'}
                 </button>
               </div>
             </div>
@@ -476,69 +533,85 @@ export const WeddingThemeShowcaseSection: React.FC<{
   );
 };
 
-export const TransparentServiceFeeSection: React.FC<{ onExploreDemo: () => void }> = ({
-  onExploreDemo,
-}) => {
+export const TransparentServiceFeeSection: React.FC<{
+  onExploreDemo: () => void;
+  onExplorePricing?: () => void;
+}> = ({ onExploreDemo, onExplorePricing }) => {
   const [sampleGift, setSampleGift] = useState<number>(5100);
-  const presets = [1100, 2100, 5100, 11000, 21000, 51000];
-  const breakdown = calculateShagunBreakdown(sampleGift);
+  const presets = [501, 1001, 2101, 5001, 11000, 21000];
+  const breakdown = calculateShagunBreakdown(sampleGift, 0);
 
   return (
     <section className="bg-[#FAF7F2] border-b border-[#E4D5C3] py-16 sm:py-22">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          {/* Left 6 Columns: Business Model Explanation */}
+          {/* Left 6 Columns: V2.0 0% Commission + One-Time Membership Explanation */}
           <div className="lg:col-span-6 space-y-5">
             <div className="text-xs font-semibold text-[#782F40]">
-              Transparent Business Model
+              ShagunShri V2.0 Transparent Business Model
             </div>
             <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
-              Free for Couples. Clear 3% Service Fee for Guests.
+              100% Shagun. 0% Commission. One-Time Memberships.
             </h2>
             <p className="text-sm sm:text-base text-[#262626]/80 leading-relaxed">
-              We believe wedding gifting should never feel opaque. Creating and sharing your ShagunShri wedding website is completely free, and our 3% platform service fee is always displayed separately to the guest.
+              We eliminated the 3% gift commission and guest service charges. Guests pay you directly via your own UPI QR code, and you choose a simple one-time membership based on your guest list size—starting at ₹0.
             </p>
 
             <div className="space-y-3 pt-2 text-sm text-[#262626]/85">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>₹0 Wedding Website Creation:</strong> Unlimited wishlist milestones, celebration itinerary, and guest blessings wall.
+                  <strong>0% Gift Commission &amp; ₹0 Guest Service Fee:</strong> Every rupee of Shagun goes directly to your bank account via UPI.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>3% Platform Service Fee:</strong> Applied only on successful gift contributions and shown transparently to the wedding guest.
+                  <strong>Start Free on Shubh (₹0):</strong> Includes 5 guests, 1 event, 15 days validity, 2 standard themes, and 3 wishlist items.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>Intended Full Gift Allocation:</strong> 100% of the guest’s chosen shagun gift is allocated to the couple, subject to payment processing arrangements.
+                  <strong>7 One-Time Joining Fee Tiers:</strong> Upgrade anytime to Samriddhi (₹399), Saubhagya (₹649 · Recommended), Utsav (₹1,099), Maharaja (₹1,699), Rajsi (₹2,099), or Shahi (₹4,299).
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>Future Optional Premium Themes:</strong> Upgrade only if you desire bespoke couture invitation suites in future releases.
+                  <strong>Configurable Add-On Packs:</strong> Add extra guests (+25 from ₹99), extra events (+1 from ₹99), or validity extensions whenever needed.
                 </span>
               </div>
             </div>
+
+            {onExplorePricing && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={onExplorePricing}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <span>Compare All 7 Memberships &amp; Package Builder</span>
+                  <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Right 6 Columns: Interactive 3% Service Fee Estimator */}
+          {/* Right 6 Columns: Interactive 0% Commission Direct UPI Estimator */}
           <div className="lg:col-span-6 bg-white rounded-2xl border border-[#E4D5C3] p-6 sm:p-8 space-y-6">
             <div className="flex items-center justify-between border-b border-[#E4D5C3] pb-4">
               <div>
                 <div className="text-xs font-semibold text-[#782F40]">
-                  Interactive Shagun Breakdown Calculator
+                  Direct UPI Shagun Calculator
                 </div>
                 <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                  See How Guest Contributions Work
+                  100% Reaches the Celebration Host
                 </h3>
               </div>
-              <span className="text-xs font-semibold text-[#B89A5E]">3% Fee Model</span>
+              <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                0% Commission
+              </span>
             </div>
 
             <div>
@@ -565,33 +638,31 @@ export const TransparentServiceFeeSection: React.FC<{ onExploreDemo: () => void 
 
             <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3 text-sm tabular-nums">
               <div className="flex items-center justify-between">
-                <span className="text-[#262626]/75">Couple Website Creation Fee</span>
-                <span className="font-semibold text-emerald-800">₹0 (Free)</span>
+                <span className="text-[#262626]/75">Shagun Gift Sent by Guest via UPI</span>
+                <span className="font-semibold text-[#262626]">₹{formatInr(breakdown.giftAmount)}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#262626]/75">Intended Shagun Gift for Couple (100%)</span>
-                <span className="font-semibold text-[#262626]">₹{formatInr(breakdown.coupleAllocation)}</span>
+                <span className="text-[#262626]/75">ShagunShri Gift Commission (0%)</span>
+                <span className="font-semibold text-emerald-800">₹0 (0% Commission)</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#262626]/75">
-                  ShagunShri Platform Service Fee ({breakdown.serviceFeePercent}% displayed to guest)
-                </span>
-                <span className="font-semibold text-[#262626]">+ ₹{formatInr(breakdown.serviceFee)}</span>
+                <span className="text-[#262626]/75">Compulsory Guest Service Charge</span>
+                <span className="font-semibold text-emerald-800">₹0 (None)</span>
               </div>
               <div className="pt-3 border-t border-[#E4D5C3] flex items-center justify-between text-base font-bold text-[#782F40]">
-                <span>Total Displayed to Wedding Guest</span>
-                <span>₹{formatInr(breakdown.totalGuestPayable)}</span>
+                <span>Direct UPI Amount Received by Family (100%)</span>
+                <span>₹{formatInr(breakdown.coupleAllocation)}</span>
               </div>
             </div>
 
             <div className="flex items-center justify-between gap-4 text-xs text-[#262626]/65">
-              <span>Real payments are inactive in Demonstration Mode.</span>
+              <span>Verified in your Digital Bahi-Khata ledger.</span>
               <button
                 type="button"
                 onClick={onExploreDemo}
                 className="font-semibold text-[#782F40] hover:underline cursor-pointer shrink-0"
               >
-                Try in Live Demo →
+                Try Direct UPI in Live Demo →
               </button>
             </div>
           </div>
@@ -605,7 +676,7 @@ export const FaqSection: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [openId, setOpenId] = useState<string>(SHAGUNLY_FAQS[0]?.id || 'faq-1');
 
-  const categories = ['All', 'For Couples', 'For Wedding Guests', 'Pricing & Transparency'];
+  const categories = ['All', 'For Celebration Hosts', 'For Guests', 'Pricing & 0% Commission'];
   const filtered =
     selectedCategory === 'All'
       ? SHAGUNLY_FAQS

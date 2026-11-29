@@ -43,9 +43,11 @@ import {
 import { BRAND_CONFIG } from '../config/brandConfig';
 import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
 import { SuperAdminWeddingCardManager } from './SuperAdminWeddingCardManager';
+import { SuperAdminMembershipManager } from './SuperAdminMembershipManager';
 
 type SuperAdminTab =
   | 'overview'
+  | 'memberships'
   | 'couples'
   | 'websites'
   | 'transactions'
@@ -69,10 +71,11 @@ interface SuperAdminPanelProps {
 
 const SIDEBAR_ITEMS: { id: SuperAdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'couples', label: 'Registered Couples', icon: Users },
-  { id: 'websites', label: 'Wedding Websites', icon: Globe },
-  { id: 'transactions', label: 'Transactions', icon: Receipt },
-  { id: 'commission', label: 'Commission Management', icon: Percent },
+  { id: 'memberships', label: 'Memberships & Add-Ons (V2)', icon: BadgeCheck },
+  { id: 'couples', label: 'Celebration Hosts', icon: Users },
+  { id: 'websites', label: 'Celebration Websites', icon: Globe },
+  { id: 'transactions', label: 'Direct UPI & Gift Ledger', icon: Receipt },
+  { id: 'commission', label: 'Membership Revenue & V1 Archive', icon: Percent },
   { id: 'revenue', label: 'Revenue Reports', icon: TrendingUp },
   { id: 'kyc', label: 'KYC and Verification', icon: BadgeCheck },
   { id: 'themes', label: 'Wedding Themes', icon: Palette },
@@ -126,6 +129,9 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     updateAdministratorPermissions,
     revokeAdministrator,
     updatePlatformSettings,
+    secureQrStateByWedding,
+    emailQuotaMetrics,
+    triggerEmergencyFreezeGifting,
   } = useTenant();
 
   const [activeTab, setActiveTab] = useState<SuperAdminTab>('overview');
@@ -1212,8 +1218,13 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           </div>
         )}
 
-        {/* 5. COMMISSION MANAGEMENT TAB (Section 10) */}
-        {activeTab === 'commission' && (
+        {/* V2.0 MEMBERSHIP & REVENUE MANAGEMENT TAB (Section 15) */}
+        {(activeTab === 'memberships' || activeTab === 'commission') && (
+          <SuperAdminMembershipManager adminEmail={actorEmail} />
+        )}
+
+        {/* LEGACY V1 COMMISSION ARCHIVE VIEW (Kept accessible inside SuperAdminMembershipManager) */}
+        {false && (
           <div className="space-y-8">
             <div>
               <h1 className="font-serif text-3xl text-[#1F1A1C]">
@@ -1614,6 +1625,127 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                             <option value="rejected">Rejected</option>
                             <option value="action_required">Action required</option>
                           </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Phase 1.5 Section 9: Secure QR Lock Monitor & Super Admin Gifting Freeze */}
+            <div className="bg-white border border-[#E5DDD0] rounded-2xl overflow-x-auto">
+              <div className="px-5 py-4 border-b border-[#E5DDD0] bg-[#FAF7F2] flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-[#782F40] font-bold">
+                    Phase 1.5 Mandatory Security • Section 9 Role-Based Permissions
+                  </div>
+                  <h3 className="font-serif text-xl text-[#1F1A1C]">
+                    ShagunShri Secure QR Lock &amp; Payment Destination Protection Monitor
+                  </h3>
+                  <p className="text-xs text-[#6E6366]">
+                    Super Admin and support accounts are strictly blocked by backend validation and Firestore Rules from replacing any recipient&apos;s UPI QR or payment destination. Super Admin may only trigger an immediate Gifting Freeze for security reasons.
+                  </p>
+                </div>
+                {emailQuotaMetrics && (
+                  <div className="px-3.5 py-2 bg-white border border-[#E5DDD0] rounded-xl text-xs">
+                    <div className="text-[10px] uppercase tracking-wider text-[#6E6366] font-bold">
+                      Resend Free OTP Quota
+                    </div>
+                    <div className="font-mono font-semibold text-[#1F1A1C]">
+                      {emailQuotaMetrics.dailySent}/{emailQuotaMetrics.dailyLimit} Day • {emailQuotaMetrics.monthlySent}/{emailQuotaMetrics.monthlyLimit} Month
+                    </div>
+                  </div>
+                )}
+              </div>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5DDD0] bg-[#FAF7F2] text-[#6E6366] uppercase text-[10px]">
+                    <th className="py-3.5 px-4">Celebration Host</th>
+                    <th className="py-3.5 px-4">Authoritative Locked UPI (Read-Only)</th>
+                    <th className="py-3.5 px-4">Registered Security Email</th>
+                    <th className="py-3.5 px-4">QR Lock State</th>
+                    <th className="py-3.5 px-4 text-right">Super Admin Security Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE8DC]">
+                  {weddings.map((w) => {
+                    const weddingKey = w.id || '';
+                    const qrState = weddingKey ? secureQrStateByWedding[weddingKey] : undefined;
+                    const activeUpi = qrState?.activeConfig?.upiId || w.recipientUpiId || 'Not Registered';
+                    const activeVer = qrState?.activeConfig?.version ?? 0;
+                    const lockStatus = qrState?.lockStatus || 'locked_active';
+                    const isFrozen = Boolean(qrState?.giftingFrozen);
+
+                    return (
+                      <tr key={`qr-lock-${w.id}`}>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-[#1F1A1C]">{w.coupleNames}</div>
+                          <div className="text-[11px] text-[#6E6366] font-mono">{w.ownerEmail}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-mono text-xs font-semibold text-[#1F1A1C] flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-[#782F40]" />
+                            {activeUpi}
+                            <span className="px-1.5 py-0.5 bg-[#FAF7F2] border border-[#E5DDD0] rounded text-[10px] text-[#782F40]">
+                              v{activeVer}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-[#6E6366] mt-0.5">
+                            Admin destination override forbidden (Section 9 RBAC)
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs text-[#1F1A1C]">
+                          {qrState?.securityEmail || 'Unconfigured'}
+                          {qrState?.securityEmailVerified && (
+                            <span className="ml-1.5 px-1.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded text-[9px] uppercase font-bold">
+                              Verified
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                              isFrozen
+                                ? 'bg-red-50 text-red-800 border-red-200'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            {lockStatus.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          {isFrozen ? (
+                            <span className="text-[11px] font-semibold text-red-700">
+                              Gifting Frozen (Host Google Reauth + Email OTP required to unfreeze)
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmModal({
+                                  title: `Super Admin Security Freeze: ${w.coupleNames}`,
+                                  description:
+                                    'This will immediately freeze Direct UPI Gifting and monetary wishlist contributions for this celebration. Super Admin cannot replace the UPI destination, and only the verified host can unfreeze gifting via fresh Google Reauthentication + Email OTP.',
+                                  requireReason: true,
+                                  onConfirm: (reason: string) => {
+                                    if (!w.id) return;
+                                    void triggerEmergencyFreezeGifting({
+                                      weddingId: w.id,
+                                      actorEmail,
+                                      actorRole: isPlatformOwner ? 'platform_owner' : 'platform_admin',
+                                      reason:
+                                        reason ||
+                                        'Super Admin security freeze triggered during account review.',
+                                    });
+                                  },
+                                })
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-red-700 text-white text-[11px] font-semibold uppercase tracking-wider hover:bg-red-800 transition-colors cursor-pointer"
+                            >
+                              Security Freeze Gifting
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -2080,6 +2212,27 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 revoke 9 granular administrative permissions. Privilege escalation is strictly
                 prevented.
               </p>
+            </div>
+
+            {/* Phase 1.5 Section 9: Owner Access Review & Least-Privilege Audit */}
+            <div className="bg-[#FAF7F2] border border-[#B89A5E]/50 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1 max-w-3xl">
+                <div className="text-[10px] uppercase tracking-[0.2em] text-[#782F40] font-bold">
+                  Phase 1.5 Mandatory Security • Least-Privilege Access Audit
+                </div>
+                <div className="font-serif text-lg font-bold text-[#1F1A1C]">
+                  Administrator Accounts Reviewed • Zero Payment Destination Override Rights
+                </div>
+                <p className="text-xs text-[#6E6366]">
+                  All administrator accounts follow least-privilege principles. Even with full Super Admin permissions, no administrator or support account can register, edit, or replace a celebration host&apos;s locked UPI QR code or recipient UPI ID.
+                </p>
+              </div>
+              {isPlatformOwner && (
+                <div className="px-3.5 py-2 bg-white border border-emerald-300 rounded-xl text-emerald-900 text-xs font-semibold flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                  Owner Least-Privilege Policy Enforced ({administrators.length} Active Account{administrators.length === 1 ? '' : 's'})
+                </div>
+              )}
             </div>
 
             {isPlatformOwner && (

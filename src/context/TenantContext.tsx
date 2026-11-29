@@ -47,22 +47,55 @@ import {
   buildInitialSeededWeddingCards,
   buildDefaultCardFromWedding,
 } from '../data/weddingCardData';
+import {
+  MembershipPlanId,
+  MembershipPlanSpec,
+  MembershipPlanVersionSnapshot,
+  AddOnPackageSpec,
+  PromotionalDiscountSpec,
+  MembershipUpgradePolicyConfig,
+  UserMembershipSnapshot,
+  MembershipOrderRecord,
+  ManagedCelebrationGuest,
+  DEFAULT_MEMBERSHIP_PLANS,
+  DEFAULT_ADDON_PACKAGES,
+  DEFAULT_PROMOTIONS,
+  DEFAULT_UPGRADE_POLICY,
+  INITIAL_USER_MEMBERSHIPS,
+  INITIAL_MEMBERSHIP_ORDERS,
+  INITIAL_SEEDED_GUESTS,
+  calculatePackageBuilderSummary,
+  evaluateMembershipExpiry,
+  createInitialFreeShubhMembership,
+} from '../data/membershipArchitecture';
+import {
+  SecureQrConfigState,
+  EmailQuotaMetrics,
+} from '../data/secureQrLock';
 
 const TENANT_STORAGE_KEY = 'shagunly_saas_tenants_v3';
 const DRAFTS_STORAGE_KEY = 'shagunly_saas_drafts_v3';
 const ACTIVE_TENANT_ID_KEY = 'shagunly_active_wedding_id_v3';
 const COMMISSION_STORAGE_KEY = 'shagunly_commission_settings_v3';
 const COMMISSION_HISTORY_KEY = 'shagunly_commission_history_v3';
-const THEMES_STORAGE_KEY = 'shagunly_managed_themes_v3';
+const THEMES_STORAGE_KEY = 'shagunly_managed_themes_v4_vibrant';
 const PLATFORM_SETTINGS_KEY = 'shagunly_platform_settings_v3';
 const REPORTS_STORAGE_KEY = 'shagunly_content_reports_v3';
 const ANNOUNCEMENTS_STORAGE_KEY = 'shagunly_announcements_v3';
 const ADMINS_STORAGE_KEY = 'shagunly_admin_registry_v3';
 const AUDIT_LOGS_STORAGE_KEY = 'shagunly_audit_logs_v3';
 const WEDDING_CARDS_STORAGE_KEY = 'shagunshri_wedding_cards_v1';
-const CARD_TEMPLATES_STORAGE_KEY = 'shagunshri_card_templates_v1';
+const CARD_TEMPLATES_STORAGE_KEY = 'shagunshri_card_templates_v2_vibrant';
 const SHAGUN_MESSAGES_STORAGE_KEY = 'shagunshri_shagun_messages_v1';
 const QR_CAPTIONS_STORAGE_KEY = 'shagunshri_qr_captions_v1';
+// V2.0 Membership & Package Storage Keys
+const MEMBERSHIP_PLANS_STORAGE_KEY = 'shagunshri_v2_membership_plans';
+const MEMBERSHIP_VERSIONS_STORAGE_KEY = 'shagunshri_v2_membership_versions';
+const USER_MEMBERSHIPS_STORAGE_KEY = 'shagunshri_v2_user_memberships';
+const ADDON_PACKAGES_STORAGE_KEY = 'shagunshri_v2_addon_packages';
+const MEMBERSHIP_ORDERS_STORAGE_KEY = 'shagunshri_v2_membership_orders';
+const PROMOTIONS_STORAGE_KEY = 'shagunshri_v2_promotions';
+const UPGRADE_POLICY_STORAGE_KEY = 'shagunshri_v2_upgrade_policy';
 
 export interface CommissionSettingsState {
   id: string;
@@ -168,6 +201,8 @@ export interface SimulateContributionInput {
   relation: string;
   blessingMessage: string;
   isAnonymous: boolean;
+  upiTransactionRef?: string;
+  contributionMode?: 'direct_upi_shagun' | 'wishlist_goal_upi';
 }
 
 interface TenantContextType {
@@ -308,26 +343,125 @@ interface TenantContextType {
     adminEmail: string
   ) => void;
   updatePredefinedQrCaptions: (captions: string[], adminEmail: string) => void;
+  // V2.0 Membership Architecture, Direct UPI & Digital Bahi-Khata State & Methods
+  membershipPlans: MembershipPlanSpec[];
+  membershipPlanVersions: MembershipPlanVersionSnapshot[];
+  userMemberships: Record<string, UserMembershipSnapshot>;
+  activeMembership: UserMembershipSnapshot;
+  addOnPackages: AddOnPackageSpec[];
+  membershipOrders: MembershipOrderRecord[];
+  promotions: PromotionalDiscountSpec[];
+  upgradePolicy: MembershipUpgradePolicyConfig;
+  getUserMembershipForWedding: (weddingId: string) => UserMembershipSnapshot;
+  purchaseOrUpgradeMembershipTestMode: (params: {
+    weddingId?: string;
+    planId: MembershipPlanId;
+    selectedAddOnQuantities: Record<string, number>;
+    promoCode?: string;
+  }) => {
+    success: boolean;
+    error?: string;
+    membership?: UserMembershipSnapshot;
+    order?: MembershipOrderRecord;
+  };
+  reportGuestDirectUpiContribution: (input: SimulateContributionInput) => ContributionRecord;
+  reconcileBahiKhataContribution: (
+    weddingId: string,
+    contributionId: string,
+    action: 'confirm' | 'reject'
+  ) => { success: boolean; error?: string };
+  bulkConfirmPendingContributions: (
+    weddingId: string,
+    options?: {
+      selectedIds?: string[];
+      hostAcknowledged?: boolean;
+    }
+  ) => {
+    success: boolean;
+    confirmedCount: number;
+    skippedSuspiciousCount?: number;
+    error?: string;
+  };
+  addManagedGuest: (
+    weddingId: string,
+    guestInput: Omit<ManagedCelebrationGuest, 'id' | 'weddingId' | 'addedAtIso'>
+  ) => { success: boolean; error?: string; guest?: ManagedCelebrationGuest };
+  updateManagedGuestRsvp: (
+    weddingId: string,
+    guestId: string,
+    rsvpStatus: ManagedCelebrationGuest['rsvpStatus']
+  ) => void;
+  removeManagedGuest: (weddingId: string, guestId: string) => void;
+  // Super Admin V2.0 Membership & Revenue Controls
+  updateMembershipPlan: (
+    planId: MembershipPlanId,
+    updates: Partial<MembershipPlanSpec>,
+    reason: string,
+    adminEmail: string
+  ) => void;
+  createMembershipPlan: (newPlan: MembershipPlanSpec, adminEmail: string) => void;
+  updateAddOnPackage: (
+    addOnId: string,
+    updates: Partial<AddOnPackageSpec>,
+    adminEmail: string
+  ) => void;
+  createAddOnPackage: (newAddOn: AddOnPackageSpec, adminEmail: string) => void;
+  createOrUpdatePromotion: (promo: PromotionalDiscountSpec, adminEmail: string) => void;
+  togglePromotionStatus: (promoId: string, isEnabled: boolean, adminEmail: string) => void;
+  updateUpgradePolicy: (
+    updates: Partial<MembershipUpgradePolicyConfig>,
+    adminEmail: string
+  ) => void;
+  grantComplimentaryMembership: (params: {
+    weddingId: string;
+    planId: MembershipPlanId;
+    reason: string;
+    adminEmail: string;
+  }) => { success: boolean; membership?: UserMembershipSnapshot };
+  // Phase 1.5 — Secure QR Lock & Payment Security State & Methods
+  secureQrStateByWedding: Record<string, SecureQrConfigState>;
+  activeSecureQrState: SecureQrConfigState | null;
+  emailQuotaMetrics: EmailQuotaMetrics | null;
+  refreshSecureQrState: (weddingId?: string, actorEmail?: string) => Promise<SecureQrConfigState | null>;
+  applyAuthoritativeSecureQrState: (state: SecureQrConfigState) => void;
+  triggerEmergencyFreezeGifting: (params: {
+    weddingId: string;
+    actorEmail: string;
+    actorRole: 'wedding_owner' | 'platform_owner' | 'platform_admin';
+    reason?: string;
+  }) => Promise<{ success: boolean; error?: string; state?: SecureQrConfigState }>;
 }
 
 const DEFAULT_COMMISSION_SETTINGS: CommissionSettingsState = {
   id: 'global_commission_config',
-  commissionPercent: 3,
-  commissionBps: 300,
-  feeEnabled: true,
-  effectiveAtIso: '2026-11-01T00:00:00.000Z',
+  commissionPercent: 0,
+  commissionBps: 0,
+  feeEnabled: false,
+  effectiveAtIso: '2026-11-28T00:00:00.000Z',
   updatedByAdmin: 'founder@shagunly.in',
-  updatedAtIso: '2026-11-01T00:00:00.000Z',
+  updatedAtIso: '2026-11-28T00:00:00.000Z',
 };
 
 const DEFAULT_COMMISSION_HISTORY: CommissionRevisionEntry[] = [
+  {
+    id: 'comm_rev_v2_zero',
+    previousPercent: 3,
+    newPercent: 0,
+    feeEnabled: false,
+    effectiveDateIso: '2026-11-28T00:00:00.000Z',
+    reason:
+      'ShagunShri V2.0 Migration: Deprecated compulsory 3% gift commission in favour of 100% Shagun Direct UPI gifting and one-time Membership Plans. Historical V1 records remain archived at creation-time rate.',
+    adminEmail: 'founder@shagunly.in',
+    createdAtIso: '2026-11-28T00:00:00.000Z',
+    displayDate: '28 Nov 2026 · 09:00 AM',
+  },
   {
     id: 'comm_rev_initial',
     previousPercent: 3,
     newPercent: 3,
     feeEnabled: true,
     effectiveDateIso: '2026-11-01T00:00:00.000Z',
-    reason: 'Initial ShagunShri SaaS launch commission configuration (3.00% / 300 bps standard platform service fee).',
+    reason: 'Initial ShagunShri V1 launch commission configuration (3.00% / 300 bps standard platform service fee — Archived).',
     adminEmail: 'founder@shagunly.in',
     createdAtIso: '2026-11-01T00:00:00.000Z',
     displayDate: '01 Nov 2026 · 09:00 AM',
@@ -466,16 +600,30 @@ function enrichSeededWeddings(rawList: DemoWeddingData[]): DemoWeddingData[] {
     ...w,
     accountStatus: w.accountStatus || 'active',
     createdAtIso: w.createdAtIso || `2026-11-${10 + idx * 5}T10:00:00.000Z`,
+    celebrationCategory: w.celebrationCategory || 'Wedding',
+    recipientUpiId: w.recipientUpiId || `${w.slug.replace(/-/g, '.')}@okicici`,
+    recipientAccountHolder: w.recipientAccountHolder || w.coupleNames,
+    managedGuests:
+      w.managedGuests && w.managedGuests.length > 0
+        ? w.managedGuests
+        : INITIAL_SEEDED_GUESTS[w.id || ''] || [],
     contributions: (w.contributions || []).map((c) => {
+      const isLegacyV1 = c.contributionMode === 'legacy_v1_archive' || (c.appliedCommissionPercent ?? 0) > 0;
+      const pct = isLegacyV1 ? (c.appliedCommissionPercent ?? 3) : 0;
       const calc = calculateDetailedCommissionBreakdownPaise(
         c.giftAmountInr,
-        c.appliedCommissionPercent ?? 3,
-        true
+        pct,
+        isLegacyV1
       );
       return {
         ...c,
-        appliedCommissionPercent: c.appliedCommissionPercent ?? 3,
-        appliedCommissionBps: c.appliedCommissionBps ?? 300,
+        appliedCommissionPercent: pct,
+        appliedCommissionBps: Math.round(pct * 100),
+        bahiKhataStatus:
+          c.bahiKhataStatus ||
+          (c.paymentStatus === 'pending' ? 'pending_verification' : 'confirmed'),
+        contributionMode:
+          c.contributionMode || (isLegacyV1 ? 'legacy_v1_archive' : 'wishlist_goal_upi'),
         paymentProcessingChargePaise:
           c.paymentProcessingChargePaise ?? calc.paymentProcessingChargePaise,
         settlementExpensePaise: c.settlementExpensePaise ?? calc.settlementExpensePaise,
@@ -788,6 +936,105 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [weddingCards]);
 
+  // V2.0 Membership & Package State
+  const [membershipPlans, setMembershipPlans] = useState<MembershipPlanSpec[]>(() =>
+    loadFromStorage(MEMBERSHIP_PLANS_STORAGE_KEY, DEFAULT_MEMBERSHIP_PLANS)
+  );
+  const [membershipPlanVersions, setMembershipPlanVersions] = useState<
+    MembershipPlanVersionSnapshot[]
+  >(() =>
+    loadFromStorage(
+      MEMBERSHIP_VERSIONS_STORAGE_KEY,
+      DEFAULT_MEMBERSHIP_PLANS.map((p) => ({
+        id: `${p.id}_v1`,
+        planId: p.id,
+        version: p.version,
+        snapshot: p,
+        changedByEmail: 'founder@shagunly.in',
+        changeReason: 'ShagunShri V2.0 initial membership launch catalog',
+        createdAtIso: p.updatedAtIso,
+      }))
+    )
+  );
+  const [userMemberships, setUserMemberships] = useState<Record<string, UserMembershipSnapshot>>(
+    () => loadFromStorage(USER_MEMBERSHIPS_STORAGE_KEY, INITIAL_USER_MEMBERSHIPS)
+  );
+  const [addOnPackages, setAddOnPackages] = useState<AddOnPackageSpec[]>(() =>
+    loadFromStorage(ADDON_PACKAGES_STORAGE_KEY, DEFAULT_ADDON_PACKAGES)
+  );
+  const [membershipOrders, setMembershipOrders] = useState<MembershipOrderRecord[]>(() =>
+    loadFromStorage(MEMBERSHIP_ORDERS_STORAGE_KEY, INITIAL_MEMBERSHIP_ORDERS)
+  );
+  const [promotions, setPromotions] = useState<PromotionalDiscountSpec[]>(() =>
+    loadFromStorage(PROMOTIONS_STORAGE_KEY, DEFAULT_PROMOTIONS)
+  );
+  const [upgradePolicy, setUpgradePolicy] = useState<MembershipUpgradePolicyConfig>(() =>
+    loadFromStorage(UPGRADE_POLICY_STORAGE_KEY, DEFAULT_UPGRADE_POLICY)
+  );
+  const [secureQrStateByWedding, setSecureQrStateByWedding] = useState<
+    Record<string, SecureQrConfigState>
+  >({});
+  const [emailQuotaMetrics, setEmailQuotaMetrics] = useState<EmailQuotaMetrics | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MEMBERSHIP_PLANS_STORAGE_KEY, JSON.stringify(membershipPlans));
+    } catch {
+      // ignore
+    }
+  }, [membershipPlans]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        MEMBERSHIP_VERSIONS_STORAGE_KEY,
+        JSON.stringify(membershipPlanVersions)
+      );
+    } catch {
+      // ignore
+    }
+  }, [membershipPlanVersions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(USER_MEMBERSHIPS_STORAGE_KEY, JSON.stringify(userMemberships));
+    } catch {
+      // ignore
+    }
+  }, [userMemberships]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ADDON_PACKAGES_STORAGE_KEY, JSON.stringify(addOnPackages));
+    } catch {
+      // ignore
+    }
+  }, [addOnPackages]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MEMBERSHIP_ORDERS_STORAGE_KEY, JSON.stringify(membershipOrders));
+    } catch {
+      // ignore
+    }
+  }, [membershipOrders]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PROMOTIONS_STORAGE_KEY, JSON.stringify(promotions));
+    } catch {
+      // ignore
+    }
+  }, [promotions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(UPGRADE_POLICY_STORAGE_KEY, JSON.stringify(upgradePolicy));
+    } catch {
+      // ignore
+    }
+  }, [upgradePolicy]);
+
   const recordAuditLog = (
     actorEmail: string,
     actorRole: string,
@@ -845,6 +1092,132 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     weddings.find((w) => w.id === activeWeddingId) || weddings[0] || INITIAL_AARAV_ANANYA_DEMO;
 
   const activeDraft: DemoWeddingData = drafts[activeWedding.id || ''] || activeWedding;
+
+  const getUserMembershipForWedding = (weddingId: string): UserMembershipSnapshot => {
+    const existing = userMemberships[weddingId];
+    if (existing) {
+      const targetWedding = weddings.find((w) => w.id === weddingId);
+      const actualGuestsCount = targetWedding?.managedGuests?.length ?? existing.guestsUsedCount;
+      const actualEventsCount = Math.max(
+        1,
+        targetWedding?.events?.length ?? existing.activeCelebrationsCount
+      );
+      return {
+        ...existing,
+        planSlug: existing.planSlug || existing.planId,
+        baseAllowedGuests: existing.baseAllowedGuests ?? existing.baseGuestLimit,
+        addOnGuests: existing.addOnGuests ?? existing.addOnGuestsAllowance,
+        totalAllowedGuests: existing.totalAllowedGuests ?? existing.totalGuestAllowance,
+        baseAllowedEvents: existing.baseAllowedEvents ?? existing.baseEventLimit,
+        addOnEvents: existing.addOnEvents ?? existing.addOnEventsAllowance,
+        totalAllowedEvents: existing.totalAllowedEvents ?? existing.totalEventAllowance,
+        featureEntitlements:
+          existing.featureEntitlements ||
+          DEFAULT_MEMBERSHIP_PLANS.find((p) => p.id === existing.planId)?.includedFeatureKeys ||
+          [],
+        guestsUsedCount: actualGuestsCount,
+        activeCelebrationsCount: actualEventsCount,
+      };
+    }
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    return createInitialFreeShubhMembership(
+      weddingId,
+      targetWedding?.ownerUserId || `user_${weddingId}`,
+      targetWedding?.ownerEmail || 'host@shagunshri.in'
+    );
+  };
+
+  const activeMembership = getUserMembershipForWedding(
+    activeWedding.id || 'wedding_aarav_ananya'
+  );
+
+  const activeSecureQrState: SecureQrConfigState | null =
+    secureQrStateByWedding[activeWedding.id || 'wedding_aarav_ananya'] || null;
+
+  const applyAuthoritativeSecureQrState = (state: SecureQrConfigState) => {
+    setSecureQrStateByWedding((prev) => ({
+      ...prev,
+      [state.weddingId]: state,
+    }));
+    // Sync authoritative activeConfig (if locked) to local wedding view model so cards/pages read the locked source
+    if (state.activeConfig) {
+      setWeddings((prev) =>
+        prev.map((w) =>
+          w.id === state.weddingId
+            ? {
+                ...w,
+                recipientUpiId: state.activeConfig!.upiId,
+                recipientAccountHolder: state.activeConfig!.recipientName,
+              }
+            : w
+        )
+      );
+    }
+  };
+
+  const refreshSecureQrState = async (
+    weddingId?: string,
+    actorEmail?: string
+  ): Promise<SecureQrConfigState | null> => {
+    const targetId = weddingId || activeWedding.id || 'wedding_aarav_ananya';
+    try {
+      const q = actorEmail ? `?actorEmail=${encodeURIComponent(actorEmail)}` : '';
+      const res = await fetch(`/api/security/state/${encodeURIComponent(targetId)}${q}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data.emailQuota) {
+        setEmailQuotaMetrics(data.emailQuota);
+      }
+      if (data.state) {
+        applyAuthoritativeSecureQrState(data.state);
+        return data.state as SecureQrConfigState;
+      }
+    } catch {
+      // ignore network error
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    void refreshSecureQrState(activeWedding.id, activeWedding.ownerEmail);
+  }, [activeWedding.id]);
+
+  const triggerEmergencyFreezeGifting = async (params: {
+    weddingId: string;
+    actorEmail: string;
+    actorRole: 'wedding_owner' | 'platform_owner' | 'platform_admin';
+    reason?: string;
+  }): Promise<{ success: boolean; error?: string; state?: SecureQrConfigState }> => {
+    try {
+      const res = await fetch('/api/security/qr/emergency-freeze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Unable to activate Emergency Freeze.' };
+      }
+      if (data.state) {
+        applyAuthoritativeSecureQrState(data.state);
+      }
+      recordAuditLog(
+        params.actorEmail,
+        params.actorRole,
+        params.actorRole === 'wedding_owner'
+          ? 'EMERGENCY_FREEZE_GIFTING_ACTIVATED'
+          : 'ADMIN_SECURITY_FREEZE_GIFTING_ACTIVATED',
+        params.weddingId,
+        `Activated immediate Gifting Freeze on ${params.weddingId}. Direct UPI QR hidden and wishlist contributions paused.`
+      );
+      return { success: true, state: data.state };
+    } catch (err) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : 'Network error during Emergency Freeze.',
+      };
+    }
+  };
 
   const setActiveWeddingById = (weddingId: string) => {
     const found = weddings.find((w) => w.id === weddingId);
@@ -1116,8 +1489,23 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       guestbook: payload.guestbook || [],
       contributions: payload.contributions || [],
       recentBlessings: payload.recentBlessings || [],
+      celebrationCategory: payload.celebrationCategory || 'Wedding',
+      recipientUpiId:
+        payload.recipientUpiId || `${candidateSlug.replace(/-/g, '.')}@okicici`,
+      recipientAccountHolder: payload.recipientAccountHolder || coupleNames,
+      managedGuests: payload.managedGuests || [],
     };
 
+    const initialFreeMembership = createInitialFreeShubhMembership(
+      newId,
+      ownerUserId,
+      newWedding.ownerEmail || 'host@shagunshri.in'
+    );
+
+    setUserMemberships((prev) => ({
+      ...prev,
+      [newId]: initialFreeMembership,
+    }));
     setWeddings((prev) => [...prev, newWedding]);
     setActiveWeddingId(newId);
     void syncWeddingToFirestoreIfAuthenticated(newWedding);
@@ -1127,6 +1515,17 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const saveDraftChanges = (weddingId: string, changes: Partial<DemoWeddingData>) => {
     const base = weddings.find((w) => w.id === weddingId);
     if (!base) return;
+    const hostMembership = getUserMembershipForWedding(weddingId);
+    if (evaluateMembershipExpiry(hostMembership).isExpired) {
+      return;
+    }
+    // Phase 1.5 Section 2: Normal website editing must NEVER allow modification of recipient UPI details!
+    const {
+      recipientUpiId: _blockedUpi,
+      recipientAccountHolder: _blockedHolder,
+      ...safeWebsiteChanges
+    } = changes;
+
     const currentDraft = drafts[weddingId] || base;
     const nowDisplay = new Date().toLocaleTimeString('en-IN', {
       hour: '2-digit',
@@ -1135,7 +1534,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const updatedDraft: DemoWeddingData = {
       ...currentDraft,
-      ...changes,
+      ...safeWebsiteChanges,
+      recipientUpiId: base.recipientUpiId,
+      recipientAccountHolder: base.recipientAccountHolder,
       hasUnpublishedDraft: true,
       lastSavedDraftAt: `Today at ${nowDisplay}`,
     };
@@ -1181,18 +1582,37 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     changes?: Partial<DemoWeddingData>
   ): { success: boolean; error?: string; wedding?: DemoWeddingData } => {
     const base = weddings.find((w) => w.id === weddingId);
-    if (!base) return { success: false, error: 'Wedding tenant not found.' };
+    if (!base) return { success: false, error: 'Celebration tenant not found.' };
     if (base.publicationStatus === 'suspended' || base.accountStatus === 'suspended') {
       return {
         success: false,
-        error: 'This wedding website is currently suspended by platform administration.',
+        error: 'This celebration website is currently suspended by platform administration.',
       };
     }
+
+    const hostMembership = getUserMembershipForWedding(weddingId);
+    const expiryStatus = evaluateMembershipExpiry(hostMembership);
+    if (expiryStatus.isExpired) {
+      return {
+        success: false,
+        error:
+          'Your membership validity period has expired. Existing data is preserved in read-only mode — please extend validity or upgrade your membership to publish new edits.',
+      };
+    }
+
+    // Phase 1.5 Section 2: Strip recipientUpiId and recipientAccountHolder from ordinary website publish
+    const {
+      recipientUpiId: _blockedUpi,
+      recipientAccountHolder: _blockedHolder,
+      ...safeChanges
+    } = changes || {};
 
     const draftOrBase = drafts[weddingId] || base;
     const merged: DemoWeddingData = {
       ...draftOrBase,
-      ...(changes || {}),
+      ...safeChanges,
+      recipientUpiId: base.recipientUpiId,
+      recipientAccountHolder: base.recipientAccountHolder,
     };
 
     const slugCheck = checkSlugAvailability(
@@ -1260,12 +1680,18 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateWeddingDirect = (weddingId: string, changes: Partial<DemoWeddingData>) => {
+    // Phase 1.5 Section 2: Block direct modification of recipientUpiId / recipientAccountHolder outside Secure QR Lock
+    const {
+      recipientUpiId: _blockedUpi,
+      recipientAccountHolder: _blockedHolder,
+      ...safeChanges
+    } = changes;
     setWeddings((prev) =>
       prev.map((w) => {
         if (w.id !== weddingId) return w;
         const next = {
           ...w,
-          ...changes,
+          ...safeChanges,
         };
         void syncWeddingToFirestoreIfAuthenticated(next);
         return next;
@@ -1407,6 +1833,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     weddingId: string,
     goalInput: Omit<WishlistGoal, 'id' | 'raisedAmount' | 'contributorsCount'>
   ): WishlistGoal => {
+    const hostMembership = getUserMembershipForWedding(weddingId);
+    const targetWedding = weddings.find((w) => w.id === weddingId);
     const newGoal: WishlistGoal = {
       ...goalInput,
       id: `goal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1419,6 +1847,18 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       isActive: goalInput.isActive ?? true,
       suggestedAmounts: goalInput.suggestedAmounts || [501, 1001, 2101, 5001],
     };
+
+    if (evaluateMembershipExpiry(hostMembership).isExpired) {
+      return newGoal;
+    }
+
+    const effectiveWishlistCap =
+      hostMembership.wishlistItemsLimit === -1
+        ? hostMembership.wishlistFairUseCap || 500
+        : hostMembership.wishlistItemsLimit;
+    if ((targetWedding?.wishlist.length || 0) >= effectiveWishlistCap) {
+      return newGoal;
+    }
 
     setWeddings((prev) =>
       prev.map((w) => {
@@ -1461,6 +1901,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     goalId: string,
     updates: Partial<WishlistGoal>
   ) => {
+    const hostMembership = getUserMembershipForWedding(weddingId);
+    if (evaluateMembershipExpiry(hostMembership).isExpired) {
+      return;
+    }
     const { raisedAmount: _ignoreRaised, contributorsCount: _ignoreCount, ...safeUpdates } = updates;
     setWeddings((prev) =>
       prev.map((w) => {
@@ -2439,13 +2883,1144 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
+  // ---------------------------------------------------------------------------
+  // V2.0 Membership Purchase, Direct UPI Reporting & Digital Bahi-Khata Methods
+  // ---------------------------------------------------------------------------
+
+  const purchaseOrUpgradeMembershipTestMode = (params: {
+    weddingId?: string;
+    planId: MembershipPlanId;
+    selectedAddOnQuantities: Record<string, number>;
+    promoCode?: string;
+  }): {
+    success: boolean;
+    error?: string;
+    membership?: UserMembershipSnapshot;
+    order?: MembershipOrderRecord;
+  } => {
+    const targetWeddingId = params.weddingId || activeWedding.id || 'wedding_aarav_ananya';
+    const targetWedding = weddings.find((w) => w.id === targetWeddingId) || activeWedding;
+    const currentMembership = getUserMembershipForWedding(targetWeddingId);
+
+    const hasAddOns = Object.values(params.selectedAddOnQuantities).some((q) => q > 0);
+    if (params.planId === 'shubh' && hasAddOns) {
+      return {
+        success: false,
+        error:
+          'Free Shubh members must upgrade to a paid membership (Samriddhi ₹399 or higher) before purchasing add-on packages.',
+      };
+    }
+
+    const summary = calculatePackageBuilderSummary({
+      selectedPlanId: params.planId,
+      selectedAddOnQuantities: params.selectedAddOnQuantities,
+      promoCodeInput: params.promoCode,
+      currentMembership,
+      plans: membershipPlans,
+      addOns: addOnPackages,
+      promotions,
+      upgradePolicy,
+    });
+
+    const selectedPlan = summary.selectedPlan;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + summary.totalValidityDays * 86400 * 1000);
+
+    const purchasedAddOnsList = summary.lineItems.map((li) => ({
+      addOnId: li.addOn.id,
+      name: li.addOn.name,
+      category: li.addOn.category,
+      quantity: li.quantity,
+      unitFeePaise: li.addOn.feePaise,
+      totalFeePaise: li.subtotalPaise,
+      guestsAdded: li.guestsAdded,
+      eventsAdded: li.eventsAdded,
+      validityDaysAdded: li.validityDaysAdded,
+      entitlementGranted: li.entitlementGranted,
+      purchasedAtIso: now.toISOString(),
+    }));
+
+    const hasBrandingAddOn = purchasedAddOnsList.some(
+      (a) => a.entitlementGranted === 'remove_shagunshri_branding'
+    );
+    const hasMemoriesAddOn = purchasedAddOnsList.some(
+      (a) => a.entitlementGranted === 'celebration_memories_book'
+    );
+    const hasCustomDomainAddOn = purchasedAddOnsList.some(
+      (a) => a.entitlementGranted === 'custom_domain_integration'
+    );
+
+    const newMembership: UserMembershipSnapshot = {
+      id: `um_${targetWeddingId}`,
+      weddingId: targetWeddingId,
+      ownerUserId: targetWedding.ownerUserId || `user_${targetWeddingId}`,
+      ownerEmail: targetWedding.ownerEmail || 'host@shagunshri.in',
+      coupleNames: targetWedding.coupleNames,
+      planId: selectedPlan.id,
+      planName: selectedPlan.name,
+      planVersion: selectedPlan.version,
+      tierOrder: selectedPlan.tierOrder,
+      baseJoiningFeePaise: selectedPlan.joiningFeePaise,
+      baseGuestLimit: selectedPlan.guestLimit,
+      baseEventLimit: selectedPlan.eventLimit,
+      baseValidityDays: selectedPlan.validityDays,
+      addOnGuestsAllowance: summary.addedGuests,
+      addOnEventsAllowance: summary.addedEvents,
+      addOnValidityDays: summary.addedValidityDays,
+      totalGuestAllowance: summary.totalGuests,
+      totalEventAllowance: summary.totalEvents,
+      totalValidityDays: summary.totalValidityDays,
+      guestsUsedCount:
+        targetWedding.managedGuests?.length ?? currentMembership.guestsUsedCount,
+      lifetimeCelebrationsCreatedCount: Math.max(
+        1,
+        currentMembership.lifetimeCelebrationsCreatedCount
+      ),
+      activeCelebrationsCount: Math.max(
+        1,
+        targetWedding.events?.length ?? currentMembership.activeCelebrationsCount
+      ),
+      wishlistItemsLimit: selectedPlan.wishlistItemsLimit,
+      wishlistFairUseCap: selectedPlan.wishlistFairUseCap,
+      removeBrandingEntitled:
+        selectedPlan.removeBrandingIncluded ||
+        hasBrandingAddOn ||
+        currentMembership.removeBrandingEntitled,
+      memoriesBookEntitled:
+        selectedPlan.tierOrder >= 5 ||
+        hasMemoriesAddOn ||
+        currentMembership.memoriesBookEntitled,
+      customDomainEntitled:
+        selectedPlan.tierOrder >= 5 ||
+        hasCustomDomainAddOn ||
+        currentMembership.customDomainEntitled,
+      purchasedAddOns: [...currentMembership.purchasedAddOns, ...purchasedAddOnsList],
+      totalPaidPaise: currentMembership.totalPaidPaise + summary.totalPayablePaise,
+      isComplimentary: false,
+      isTestMode: true,
+      status: 'active',
+      purchasedAtIso: now.toISOString(),
+      expiresAtIso: expiresAt.toISOString(),
+      updatedAtIso: now.toISOString(),
+    };
+
+    const orderType: MembershipOrderRecord['orderType'] =
+      currentMembership.planId !== 'shubh' &&
+      selectedPlan.tierOrder > currentMembership.tierOrder
+        ? 'plan_upgrade'
+        : currentMembership.planId === selectedPlan.id && hasAddOns
+        ? 'addon_bundle'
+        : 'membership_joining';
+
+    const newOrder: MembershipOrderRecord = {
+      id: `ord_v2_${Date.now()}`,
+      orderRef: `SHG-MEM-2026-${Math.floor(10000 + Math.random() * 89999)}`,
+      weddingId: targetWeddingId,
+      ownerUserId: newMembership.ownerUserId,
+      ownerEmail: newMembership.ownerEmail,
+      coupleNames: targetWedding.coupleNames,
+      orderType,
+      planId: selectedPlan.id,
+      planName: selectedPlan.name,
+      planVersion: selectedPlan.version,
+      previousPlanId: currentMembership.planId,
+      baseMembershipFeePaise: summary.basePlanFeePaise,
+      guestAddOnsTotalPaise: summary.guestAddOnsPaise,
+      eventAddOnsTotalPaise: summary.eventAddOnsPaise,
+      validityAddOnsTotalPaise: summary.validityAddOnsPaise,
+      premiumAddOnsTotalPaise: summary.premiumAddOnsPaise,
+      subtotalBeforeDiscountsPaise: summary.subtotalBeforeDiscountPaise,
+      promoCode: summary.appliedPromo?.code,
+      promoDiscountPaise: summary.promoDiscountPaise,
+      upgradeCreditPaise: summary.upgradeCreditPaise,
+      applicableTaxesPaise: 0,
+      refundAmountPaise: 0,
+      totalPayablePaise: summary.totalPayablePaise,
+      addOnItemsSummary:
+        summary.lineItems.length > 0
+          ? summary.lineItems.map((li) => `${li.addOn.name} × ${li.quantity}`)
+          : ['Base Membership Activation'],
+      isTestMode: true,
+      isComplimentary: false,
+      status: 'activated_test',
+      createdAtIso: now.toISOString(),
+      displayDate: now.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+    };
+
+    setUserMemberships((prev) => ({
+      ...prev,
+      [targetWeddingId]: newMembership,
+    }));
+    setMembershipOrders((prev) => [newOrder, ...prev]);
+
+    if (summary.appliedPromo) {
+      setPromotions((prev) =>
+        prev.map((p) =>
+          p.id === summary.appliedPromo?.id
+            ? {
+                ...p,
+                redemptionsCount: p.redemptionsCount + 1,
+                redeemedByWeddingIds: Array.from(
+                  new Set([...(p.redeemedByWeddingIds || []), targetWeddingId])
+                ),
+              }
+            : p
+        )
+      );
+    }
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      setDoc(doc(db, 'userMemberships', newMembership.id), {
+        id: newMembership.id,
+        weddingId: newMembership.weddingId,
+        ownerUserId: auth.currentUser.uid,
+        planId: newMembership.planId,
+        planName: newMembership.planName,
+        planVersion: newMembership.planVersion,
+        totalGuestAllowance: newMembership.totalGuestAllowance,
+        totalEventAllowance: newMembership.totalEventAllowance,
+        totalValidityDays: newMembership.totalValidityDays,
+        totalPaidPaise: newMembership.totalPaidPaise,
+        isTestMode: true,
+        status: newMembership.status,
+        purchasedAt: Date.now(),
+        expiresAt: expiresAt.getTime(),
+        updatedAt: Date.now(),
+      })
+        .then(() => recordSparkWrite(1))
+        .catch(() => {});
+
+      setDoc(doc(db, 'membershipOrders', newOrder.id), {
+        id: newOrder.id,
+        orderRef: newOrder.orderRef,
+        weddingId: newOrder.weddingId,
+        ownerUserId: auth.currentUser.uid,
+        planId: newOrder.planId,
+        planName: newOrder.planName,
+        orderType: newOrder.orderType,
+        totalPayablePaise: newOrder.totalPayablePaise,
+        isTestMode: true,
+        status: newOrder.status,
+        createdAt: Date.now(),
+      })
+        .then(() => recordSparkWrite(1))
+        .catch(() => {});
+    }
+
+    recordAuditLog(
+      newMembership.ownerEmail,
+      'couple_host',
+      'MEMBERSHIP_TEST_PURCHASE_ACTIVATED',
+      targetWeddingId,
+      `Activated ${selectedPlan.name} membership (${newOrder.orderRef}) in Test Mode. Total: ₹${Math.round(
+        summary.totalPayablePaise / 100
+      ).toLocaleString('en-IN')} (${summary.totalGuests} guests, ${summary.totalEvents} events, ${
+        summary.totalValidityDays
+      } days).`
+    );
+
+    return {
+      success: true,
+      membership: newMembership,
+      order: newOrder,
+    };
+  };
+
+  /**
+   * V2.0 Direct UPI Gifting Reporting (0% Commission):
+   * Records a guest-reported UPI contribution as a Pending Reported Contribution
+   * in Digital Bahi-Khata. Does NOT increase confirmed raisedAmount until the
+   * celebration host verifies & confirms it in their Digital Bahi-Khata.
+   * Detects duplicate UPI UTRs across all contributions of the celebration so the
+   * same bank transaction cannot fund multiple wishlist items or be bulk-confirmed.
+   */
+  const reportGuestDirectUpiContribution = (
+    input: SimulateContributionInput
+  ): ContributionRecord => {
+    const safeGiftInr = Math.max(1, Math.round(Number(input.giftAmountInr) || 501));
+    const giftAmountPaise = safeGiftInr * 100;
+    const cleanName = sanitizeUserText(input.contributorName, 80) || 'Celebration Well-Wisher';
+    const cleanRelation = sanitizeUserText(input.relation, 60) || 'Family & Friends';
+    const cleanMessage =
+      sanitizeUserText(input.blessingMessage, 500) ||
+      'Sent with love and blessings via Direct UPI!';
+    const rawUpiRef = sanitizeUserText(input.upiTransactionRef || '', 40).trim();
+    const cleanUpiRef =
+      rawUpiRef || `${Math.floor(400000000000 + Math.random() * 599999999999)}`;
+    const normalizedUtr = cleanUpiRef.toUpperCase();
+    const refNumber = `UPI-2026-${Math.floor(100000 + Math.random() * 899999)}`;
+
+    const targetWedding = weddings.find((w) => w.id === input.weddingId) || activeWedding;
+    const weddingIdKey = targetWedding.id || 'wedding_aarav_ananya';
+    const isFrozen = Boolean(secureQrStateByWedding[weddingIdKey]?.giftingFrozen);
+    const isDirectShagun =
+      input.contributionMode === 'direct_upi_shagun' || input.goalId === 'direct-upi-shagun';
+    const targetGoal = isDirectShagun
+      ? undefined
+      : targetWedding.wishlist.find((g) => g.id === input.goalId) || targetWedding.wishlist[0];
+
+    if (isFrozen) {
+      return {
+        id: `contrib_blocked_${Date.now()}`,
+        transactionRef: `BLOCKED-${Date.now()}`,
+        weddingId: weddingIdKey,
+        goalId: isDirectShagun ? 'direct-upi-shagun' : targetGoal?.id || 'goal-custom',
+        goalTitle: isDirectShagun
+          ? 'Direct UPI Shagun Blessing'
+          : targetGoal?.title || 'Celebration Gift Wishlist',
+        contributorName: cleanName,
+        relation: cleanRelation,
+        isAnonymous: input.isAnonymous,
+        appliedCommissionPercent: 0,
+        appliedCommissionBps: 0,
+        giftAmountInr: safeGiftInr,
+        serviceFeeInr: 0,
+        totalPayableInr: safeGiftInr,
+        giftAmountPaise,
+        serviceFeePaise: 0,
+        totalPayablePaise: giftAmountPaise,
+        paymentProcessingChargePaise: 0,
+        settlementExpensePaise: 0,
+        applicableTaxesPaise: 0,
+        refundAdjustmentPaise: 0,
+        estimatedNetPlatformRevenuePaise: 0,
+        blessingMessage: cleanMessage,
+        createdAtIso: new Date().toISOString(),
+        displayDate: 'Blocked · Gifting Frozen by Secure QR Lock',
+        paymentStatus: 'failed',
+        settlementStatus: 'held_for_review',
+        refundStatus: 'none',
+        bahiKhataStatus: 'rejected',
+        contributionMode: isDirectShagun ? 'direct_upi_shagun' : 'wishlist_goal_upi',
+        upiTransactionRef: cleanUpiRef,
+        isDuplicateUtr: false,
+        suspiciousReason: 'Direct UPI gifting and wishlist contributions are frozen by Secure QR Lock.',
+      };
+    }
+
+    // Check if any existing contribution (across all wishlist items / direct shagun) already uses this UTR
+    const existingDuplicate = (targetWedding.contributions || []).find(
+      (c) =>
+        c.bahiKhataStatus !== 'rejected' &&
+        c.upiTransactionRef &&
+        c.upiTransactionRef.trim().toUpperCase() === normalizedUtr
+    );
+    const isDuplicateUtr = Boolean(existingDuplicate);
+    const suspiciousReason = existingDuplicate
+      ? `Duplicate UTR (${cleanUpiRef}) already reported on ${existingDuplicate.transactionRef} (${existingDuplicate.goalTitle}). Same bank transaction cannot fund multiple items.`
+      : undefined;
+
+    const record: ContributionRecord = {
+      id: `contrib_upi_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      transactionRef: refNumber,
+      weddingId: targetWedding.id || 'wedding_aarav_ananya',
+      goalId: isDirectShagun ? 'direct-upi-shagun' : targetGoal?.id || 'goal-custom',
+      goalTitle: isDirectShagun
+        ? 'Direct UPI Shagun Blessing'
+        : targetGoal?.title || 'Celebration Gift Wishlist',
+      contributorName: cleanName,
+      relation: cleanRelation,
+      isAnonymous: input.isAnonymous,
+      appliedCommissionPercent: 0,
+      appliedCommissionBps: 0,
+      giftAmountInr: safeGiftInr,
+      serviceFeeInr: 0,
+      totalPayableInr: safeGiftInr,
+      giftAmountPaise,
+      serviceFeePaise: 0,
+      totalPayablePaise: giftAmountPaise,
+      paymentProcessingChargePaise: 0,
+      settlementExpensePaise: 0,
+      applicableTaxesPaise: 0,
+      refundAdjustmentPaise: 0,
+      estimatedNetPlatformRevenuePaise: 0,
+      blessingMessage: cleanMessage,
+      createdAtIso: new Date().toISOString(),
+      displayDate: isDuplicateUtr
+        ? 'Just now · Flagged: Duplicate UTR Review Required'
+        : 'Just now · Pending Bahi-Khata Verification',
+      paymentStatus: 'pending',
+      settlementStatus: 'pending_verification',
+      refundStatus: 'none',
+      bahiKhataStatus: 'pending_verification',
+      contributionMode: isDirectShagun ? 'direct_upi_shagun' : 'wishlist_goal_upi',
+      upiTransactionRef: cleanUpiRef,
+      isDuplicateUtr,
+      suspiciousReason,
+    };
+
+    const publicBlessing: GuestBlessing = {
+      id: `blessing_upi_${Date.now()}`,
+      guestName: input.isAnonymous ? 'Anonymous Well-Wisher' : cleanName,
+      relation: input.isAnonymous ? 'Private UPI Shagun' : cleanRelation,
+      goalTitle: record.goalTitle,
+      giftAmount: record.giftAmountInr,
+      serviceFeeAmount: 0,
+      totalPaidByGuest: record.giftAmountInr,
+      message: cleanMessage,
+      timestamp: 'Just now (Direct UPI · 0% Commission)',
+      isAnonymous: input.isAnonymous,
+      transactionRef: refNumber,
+    };
+
+    const guestbookItem: GuestbookEntry = {
+      id: `gb_from_upi_${Date.now()}`,
+      weddingId: record.weddingId,
+      guestName: input.isAnonymous ? 'Anonymous Well-Wisher' : cleanName,
+      relation: input.isAnonymous ? 'Celebration Guest' : cleanRelation,
+      message: cleanMessage,
+      createdAtIso: record.createdAtIso,
+      displayDate: 'Just now',
+      status: targetWedding.privacy?.guestbookModerationEnabled ? 'pending' : 'approved',
+    };
+
+    setWeddings((prev) =>
+      prev.map((w) => {
+        if (w.id !== targetWedding.id) return w;
+        return {
+          ...w,
+          wishlist: isDirectShagun
+            ? w.wishlist
+            : w.wishlist.map((g) =>
+                g.id === record.goalId
+                  ? {
+                      ...g,
+                      // Only add to pendingReportedAmount until confirmed in Digital Bahi-Khata!
+                      pendingReportedAmount: (g.pendingReportedAmount || 0) + record.giftAmountInr,
+                      pendingContributorsCount: (g.pendingContributorsCount || 0) + 1,
+                    }
+                  : g
+              ),
+          contributions: [record, ...(w.contributions || [])],
+          recentBlessings: [publicBlessing, ...(w.recentBlessings || [])],
+          guestbook: [guestbookItem, ...(w.guestbook || [])],
+        };
+      })
+    );
+
+    recordSparkWrite(1);
+    return record;
+  };
+
+  const reconcileBahiKhataContribution = (
+    weddingId: string,
+    contributionId: string,
+    action: 'confirm' | 'reject'
+  ): { success: boolean; error?: string } => {
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const targetContrib = (targetWedding?.contributions || []).find((c) => c.id === contributionId);
+    // Idempotency guard: if already confirmed or rejected, do nothing so confirmed wishlist amounts are never incremented twice
+    if (!targetContrib || targetContrib.bahiKhataStatus !== 'pending_verification') {
+      return {
+        success: false,
+        error: 'This contribution has already been reconciled in Digital Bahi-Khata.',
+      };
+    }
+
+    const normalizedUtr = (targetContrib.upiTransactionRef || '').trim().toUpperCase();
+    if (action === 'confirm' && normalizedUtr) {
+      const alreadyConfirmedWithSameUtr = (targetWedding?.contributions || []).find(
+        (c) =>
+          c.id !== contributionId &&
+          (c.bahiKhataStatus === 'confirmed' || c.paymentStatus === 'succeeded') &&
+          c.upiTransactionRef &&
+          c.upiTransactionRef.trim().toUpperCase() === normalizedUtr
+      );
+      if (alreadyConfirmedWithSameUtr) {
+        return {
+          success: false,
+          error: `Duplicate Bank/UPI Transaction Reference (${targetContrib.upiTransactionRef}) is already confirmed on ${alreadyConfirmedWithSameUtr.transactionRef} (${alreadyConfirmedWithSameUtr.goalTitle}). The same UPI transaction cannot fund multiple wishlist items or be confirmed twice.`,
+        };
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    setWeddings((prev) =>
+      prev.map((w) => {
+        if (w.id !== weddingId) return w;
+        const currentTarget = (w.contributions || []).find((c) => c.id === contributionId);
+        if (!currentTarget || currentTarget.bahiKhataStatus !== 'pending_verification') {
+          return w;
+        }
+
+        const updatedContributions = (w.contributions || []).map((c) => {
+          if (c.id !== contributionId) return c;
+          if (action === 'confirm') {
+            return {
+              ...c,
+              bahiKhataStatus: 'confirmed' as const,
+              paymentStatus: 'succeeded' as const,
+              settlementStatus: 'allocated_demo' as const,
+              verifiedAtIso: nowIso,
+              displayDate: 'Verified in Digital Bahi-Khata',
+              isDuplicateUtr: false,
+              suspiciousReason: undefined,
+            };
+          } else {
+            return {
+              ...c,
+              bahiKhataStatus: 'rejected' as const,
+              paymentStatus: 'failed' as const,
+              settlementStatus: 'held_for_review' as const,
+              verifiedAtIso: nowIso,
+              displayDate: 'Rejected in Digital Bahi-Khata',
+            };
+          }
+        });
+
+        const updatedWishlist = w.wishlist.map((g) => {
+          if (g.id !== currentTarget.goalId) return g;
+          const nextPending = Math.max(
+            0,
+            (g.pendingReportedAmount || 0) - currentTarget.giftAmountInr
+          );
+          const nextPendingCount = Math.max(0, (g.pendingContributorsCount || 1) - 1);
+          if (action === 'confirm') {
+            const nextConfirmed = g.raisedAmount + currentTarget.giftAmountInr;
+            return {
+              ...g,
+              raisedAmount: nextConfirmed,
+              pendingReportedAmount: nextPending,
+              contributorsCount: g.contributorsCount + 1,
+              pendingContributorsCount: nextPendingCount,
+              isFulfilled: Boolean(g.isFulfilled) || nextConfirmed >= g.targetAmount,
+            };
+          } else {
+            return {
+              ...g,
+              pendingReportedAmount: nextPending,
+              pendingContributorsCount: nextPendingCount,
+            };
+          }
+        });
+
+        return {
+          ...w,
+          wishlist: updatedWishlist,
+          contributions: updatedContributions,
+        };
+      })
+    );
+
+    recordAuditLog(
+      targetWedding?.ownerEmail || 'host@shagunshri.in',
+      'couple_host',
+      action === 'confirm' ? 'BAHI_KHATA_CONTRIBUTION_CONFIRMED' : 'BAHI_KHATA_CONTRIBUTION_REJECTED',
+      contributionId,
+      `Host ${action === 'confirm' ? 'confirmed' : 'rejected'} reported UPI contribution ${
+        targetContrib.transactionRef
+      } (UTR: ${targetContrib.upiTransactionRef || 'N/A'}, ₹${targetContrib.giftAmountInr}) for "${
+        targetContrib.goalTitle
+      }".`
+    );
+
+    recordSparkWrite(1);
+    return { success: true };
+  };
+
+  const bulkConfirmPendingContributions = (
+    weddingId: string,
+    options?: {
+      selectedIds?: string[];
+      hostAcknowledged?: boolean;
+    }
+  ): {
+    success: boolean;
+    confirmedCount: number;
+    skippedSuspiciousCount?: number;
+    error?: string;
+  } => {
+    const membership = getUserMembershipForWedding(weddingId);
+    if (membership.tierOrder < 2) {
+      return {
+        success: false,
+        confirmedCount: 0,
+        error:
+          'Bulk Gift Confirmation in Digital Bahi-Khata is available on Saubhagya (₹649) and higher memberships.',
+      };
+    }
+
+    if (!options?.hostAcknowledged) {
+      return {
+        success: false,
+        confirmedCount: 0,
+        error:
+          'Please review your selected pending records and check the Host Manual Bank/UPI Verification Acknowledgment box before running Bulk Confirmation.',
+      };
+    }
+
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const allContribs = targetWedding?.contributions || [];
+    const allPending = allContribs.filter((c) => c.bahiKhataStatus === 'pending_verification');
+    if (allPending.length === 0) {
+      return { success: true, confirmedCount: 0, skippedSuspiciousCount: 0 };
+    }
+
+    const selectedSet =
+      options?.selectedIds && options.selectedIds.length > 0
+        ? new Set(options.selectedIds)
+        : new Set(allPending.map((c) => c.id));
+
+    // Track already-confirmed UTRs and UTRs seen within this batch so duplicate/suspicious UTRs remain pending
+    const seenConfirmedUtrs = new Set<string>();
+    for (const c of allContribs) {
+      if (
+        (c.bahiKhataStatus === 'confirmed' || c.paymentStatus === 'succeeded') &&
+        c.upiTransactionRef
+      ) {
+        seenConfirmedUtrs.add(c.upiTransactionRef.trim().toUpperCase());
+      }
+    }
+
+    const eligibleIdsToConfirm = new Set<string>();
+    let skippedSuspiciousCount = 0;
+
+    for (const c of allPending) {
+      if (!selectedSet.has(c.id)) continue;
+      const utr = (c.upiTransactionRef || '').trim().toUpperCase();
+      const isSuspiciousOrDuplicate =
+        Boolean(c.isDuplicateUtr) ||
+        Boolean(c.suspiciousReason) ||
+        !utr ||
+        seenConfirmedUtrs.has(utr);
+
+      if (isSuspiciousOrDuplicate) {
+        skippedSuspiciousCount += 1;
+        continue;
+      }
+      seenConfirmedUtrs.add(utr);
+      eligibleIdsToConfirm.add(c.id);
+    }
+
+    if (eligibleIdsToConfirm.size === 0) {
+      return {
+        success: false,
+        confirmedCount: 0,
+        skippedSuspiciousCount,
+        error:
+          skippedSuspiciousCount > 0
+            ? `Skipped ${skippedSuspiciousCount} duplicate or suspicious UTR record(s). Duplicate/unmatched entries remain pending for individual manual review.`
+            : 'No eligible pending contributions were selected for bulk confirmation.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    setWeddings((prev) =>
+      prev.map((w) => {
+        if (w.id !== weddingId) return w;
+        const deltaByGoal: Record<string, { amount: number; count: number }> = {};
+        for (const c of w.contributions || []) {
+          if (
+            c.bahiKhataStatus === 'pending_verification' &&
+            eligibleIdsToConfirm.has(c.id)
+          ) {
+            if (!deltaByGoal[c.goalId]) {
+              deltaByGoal[c.goalId] = { amount: 0, count: 0 };
+            }
+            deltaByGoal[c.goalId].amount += c.giftAmountInr;
+            deltaByGoal[c.goalId].count += 1;
+          }
+        }
+
+        return {
+          ...w,
+          contributions: (w.contributions || []).map((c) =>
+            c.bahiKhataStatus === 'pending_verification' && eligibleIdsToConfirm.has(c.id)
+              ? {
+                  ...c,
+                  bahiKhataStatus: 'confirmed' as const,
+                  paymentStatus: 'succeeded' as const,
+                  settlementStatus: 'allocated_demo' as const,
+                  verifiedAtIso: nowIso,
+                  displayDate: 'Bulk Verified by Host in Digital Bahi-Khata',
+                }
+              : c
+          ),
+          wishlist: w.wishlist.map((g) => {
+            const delta = deltaByGoal[g.id];
+            if (!delta) return g;
+            const nextConfirmed = g.raisedAmount + delta.amount;
+            return {
+              ...g,
+              raisedAmount: nextConfirmed,
+              pendingReportedAmount: Math.max(0, (g.pendingReportedAmount || 0) - delta.amount),
+              contributorsCount: g.contributorsCount + delta.count,
+              pendingContributorsCount: Math.max(
+                0,
+                (g.pendingContributorsCount || 0) - delta.count
+              ),
+              isFulfilled: Boolean(g.isFulfilled) || nextConfirmed >= g.targetAmount,
+            };
+          }),
+        };
+      })
+    );
+
+    recordAuditLog(
+      targetWedding?.ownerEmail || 'host@shagunshri.in',
+      'couple_host',
+      'BAHI_KHATA_BULK_CONFIRMED',
+      weddingId,
+      `Host explicitly acknowledged and bulk-confirmed ${eligibleIdsToConfirm.size} pending UPI contribution(s) in Digital Bahi-Khata (Skipped suspicious/duplicate UTRs: ${skippedSuspiciousCount}).`
+    );
+
+    recordSparkWrite(1);
+    return {
+      success: true,
+      confirmedCount: eligibleIdsToConfirm.size,
+      skippedSuspiciousCount,
+    };
+  };
+
+  const addManagedGuest = (
+    weddingId: string,
+    guestInput: Omit<ManagedCelebrationGuest, 'id' | 'weddingId' | 'addedAtIso'>
+  ): { success: boolean; error?: string; guest?: ManagedCelebrationGuest } => {
+    const membership = getUserMembershipForWedding(weddingId);
+    const expiry = evaluateMembershipExpiry(membership);
+    if (expiry.isExpired) {
+      return {
+        success: false,
+        error:
+          'Your membership validity has expired. Please extend validity or upgrade your membership to add new guests.',
+      };
+    }
+
+    const targetWedding = weddings.find((w) => w.id === weddingId);
+    const currentGuests = targetWedding?.managedGuests || [];
+    if (currentGuests.length >= membership.totalGuestAllowance) {
+      return {
+        success: false,
+        error: `You have reached your ${membership.planName} guest limit (${membership.totalGuestAllowance} guests). Upgrade your membership or add a Guest Add-On Package to invite more guests.`,
+      };
+    }
+
+    const cleanGuestName =
+      sanitizeUserText(guestInput.name || guestInput.fullName || '', 80) || 'Celebration Guest';
+    const eventsList =
+      guestInput.assignedEvents && guestInput.assignedEvents.length > 0
+        ? guestInput.assignedEvents
+        : guestInput.invitedEvents && guestInput.invitedEvents.length > 0
+        ? guestInput.invitedEvents
+        : ['Main Celebration'];
+
+    const newGuest: ManagedCelebrationGuest = {
+      id: `gst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      weddingId,
+      name: cleanGuestName,
+      fullName: cleanGuestName,
+      phoneOrEmail: sanitizeUserText(guestInput.phoneOrEmail, 100),
+      sideOrGroup: sanitizeUserText(guestInput.sideOrGroup, 60) || 'Family & Friends',
+      rsvpStatus: guestInput.rsvpStatus || 'invited',
+      guestCount: Math.max(1, Number(guestInput.guestCount) || 1),
+      assignedEvents: eventsList,
+      invitedEvents: eventsList,
+      addedAtIso: new Date().toISOString(),
+    };
+
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === weddingId
+          ? {
+              ...w,
+              managedGuests: [newGuest, ...(w.managedGuests || [])],
+            }
+          : w
+      )
+    );
+
+    setUserMemberships((prev) => {
+      const existing = prev[weddingId] || membership;
+      return {
+        ...prev,
+        [weddingId]: {
+          ...existing,
+          guestsUsedCount: currentGuests.length + 1,
+          updatedAtIso: new Date().toISOString(),
+        },
+      };
+    });
+
+    return { success: true, guest: newGuest };
+  };
+
+  const updateManagedGuestRsvp = (
+    weddingId: string,
+    guestId: string,
+    rsvpStatus: ManagedCelebrationGuest['rsvpStatus']
+  ) => {
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === weddingId
+          ? {
+              ...w,
+              managedGuests: (w.managedGuests || []).map((g) =>
+                g.id === guestId ? { ...g, rsvpStatus } : g
+              ),
+            }
+          : w
+      )
+    );
+  };
+
+  const removeManagedGuest = (weddingId: string, guestId: string) => {
+    setWeddings((prev) =>
+      prev.map((w) => {
+        if (w.id !== weddingId) return w;
+        const nextGuests = (w.managedGuests || []).filter((g) => g.id !== guestId);
+        return {
+          ...w,
+          managedGuests: nextGuests,
+        };
+      })
+    );
+  };
+
+  // ---------------------------------------------------------------------------
+  // Super Admin V2.0 Membership, Add-On & Promotion Management
+  // ---------------------------------------------------------------------------
+
+  const updateMembershipPlan = (
+    planId: MembershipPlanId,
+    updates: Partial<MembershipPlanSpec>,
+    reason: string,
+    adminEmail: string
+  ) => {
+    const nowIso = new Date().toISOString();
+    let updatedSnapshot: MembershipPlanSpec | null = null;
+
+    setMembershipPlans((prev) =>
+      prev.map((p) => {
+        if (p.id !== planId) return p;
+        const nextVersion = p.version + 1;
+        const merged: MembershipPlanSpec = {
+          ...p,
+          ...updates,
+          version: nextVersion,
+          updatedAtIso: nowIso,
+        };
+        updatedSnapshot = merged;
+        return merged;
+      })
+    );
+
+    if (updatedSnapshot) {
+      const snap: MembershipPlanSpec = updatedSnapshot;
+      const versionRecord: MembershipPlanVersionSnapshot = {
+        id: `${planId}_v${snap.version}_${Date.now()}`,
+        planId,
+        version: snap.version,
+        snapshot: snap,
+        changedByEmail: adminEmail,
+        changeReason:
+          sanitizeUserText(reason, 300) ||
+          'Updated membership plan parameters via Super Admin Membership Manager.',
+        createdAtIso: nowIso,
+      };
+      setMembershipPlanVersions((prev) => [versionRecord, ...prev]);
+
+      if (auth.currentUser && auth.currentUser.emailVerified) {
+        setDoc(doc(db, 'membershipPlans', snap.id), {
+          id: snap.id,
+          name: snap.name,
+          tierOrder: snap.tierOrder,
+          joiningFeePaise: snap.joiningFeePaise,
+          guestLimit: snap.guestLimit,
+          eventLimit: snap.eventLimit,
+          validityDays: snap.validityDays,
+          wishlistItemsLimit: snap.wishlistItemsLimit,
+          isRecommended: snap.isRecommended,
+          isEnabled: snap.isEnabled,
+          version: snap.version,
+          updatedAt: Date.now(),
+        })
+          .then(() => recordSparkWrite(1))
+          .catch(() => {});
+
+        setDoc(doc(db, 'membershipPlanVersions', versionRecord.id), {
+          id: versionRecord.id,
+          planId: versionRecord.planId,
+          version: versionRecord.version,
+          joiningFeePaise: snap.joiningFeePaise,
+          guestLimit: snap.guestLimit,
+          eventLimit: snap.eventLimit,
+          validityDays: snap.validityDays,
+          changedByEmail: adminEmail,
+          changeReason: versionRecord.changeReason,
+          createdAt: Date.now(),
+        })
+          .then(() => recordSparkWrite(1))
+          .catch(() => {});
+      }
+
+      recordAuditLog(
+        adminEmail,
+        'platform_owner',
+        'MEMBERSHIP_PLAN_UPDATED',
+        planId,
+        `Updated ${snap.name} membership to v${snap.version} (Fee: ₹${Math.round(
+          snap.joiningFeePaise / 100
+        )}, Guests: ${snap.guestLimit}, Events: ${snap.eventLimit}, Validity: ${
+          snap.validityDays
+        }d). Existing purchased user memberships remain locked to their purchase-time version. Reason: ${
+          versionRecord.changeReason
+        }`
+      );
+    }
+  };
+
+  const createMembershipPlan = (newPlan: MembershipPlanSpec, adminEmail: string) => {
+    setMembershipPlans((prev) => [...prev, newPlan]);
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'MEMBERSHIP_PLAN_CREATED',
+      newPlan.id,
+      `Created membership plan "${newPlan.name}" at ₹${Math.round(
+        newPlan.joiningFeePaise / 100
+      )}.`
+    );
+  };
+
+  const updateAddOnPackage = (
+    addOnId: string,
+    updates: Partial<AddOnPackageSpec>,
+    adminEmail: string
+  ) => {
+    setAddOnPackages((prev) =>
+      prev.map((a) =>
+        a.id === addOnId ? { ...a, ...updates, updatedAtIso: new Date().toISOString() } : a
+      )
+    );
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      const target = addOnPackages.find((a) => a.id === addOnId);
+      if (target) {
+        const merged = { ...target, ...updates };
+        setDoc(doc(db, 'addOnPackages', addOnId), {
+          id: merged.id,
+          category: merged.category,
+          name: merged.name,
+          feePaise: merged.feePaise,
+          isEnabled: merged.isEnabled,
+          updatedAt: Date.now(),
+        })
+          .then(() => recordSparkWrite(1))
+          .catch(() => {});
+      }
+    }
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'ADDON_PACKAGE_UPDATED',
+      addOnId,
+      `Updated add-on package ${addOnId} (${Object.keys(updates).join(', ')}).`
+    );
+  };
+
+  const createAddOnPackage = (newAddOn: AddOnPackageSpec, adminEmail: string) => {
+    setAddOnPackages((prev) => [...prev, newAddOn]);
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'ADDON_PACKAGE_CREATED',
+      newAddOn.id,
+      `Created add-on package "${newAddOn.name}" (${newAddOn.category}) at ₹${Math.round(
+        newAddOn.feePaise / 100
+      )}.`
+    );
+  };
+
+  const createOrUpdatePromotion = (promo: PromotionalDiscountSpec, adminEmail: string) => {
+    setPromotions((prev) => {
+      const exists = prev.some((p) => p.id === promo.id || p.code === promo.code);
+      if (exists) {
+        return prev.map((p) => (p.id === promo.id || p.code === promo.code ? promo : p));
+      }
+      return [promo, ...prev];
+    });
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      setDoc(doc(db, 'promotions', promo.id), {
+        id: promo.id,
+        code: promo.code,
+        title: promo.title,
+        discountType: promo.discountType,
+        discountPercent: promo.discountPercent || 0,
+        discountFlatPaise: promo.discountFlatPaise || 0,
+        isEnabled: promo.isEnabled,
+        updatedAt: Date.now(),
+      })
+        .then(() => recordSparkWrite(1))
+        .catch(() => {});
+    }
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'PROMOTION_CONFIGURED',
+      promo.code,
+      `Configured promotional discount code "${promo.code}" (${promo.title}).`
+    );
+  };
+
+  const togglePromotionStatus = (promoId: string, isEnabled: boolean, adminEmail: string) => {
+    setPromotions((prev) =>
+      prev.map((p) => (p.id === promoId ? { ...p, isEnabled } : p))
+    );
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      isEnabled ? 'PROMOTION_ENABLED' : 'PROMOTION_DISABLED',
+      promoId,
+      `${isEnabled ? 'Enabled' : 'Disabled'} promotion ${promoId}.`
+    );
+  };
+
+  const updateUpgradePolicy = (
+    updates: Partial<MembershipUpgradePolicyConfig>,
+    adminEmail: string
+  ) => {
+    setUpgradePolicy((prev) => ({
+      ...prev,
+      ...updates,
+      updatedByEmail: adminEmail,
+      updatedAtIso: new Date().toISOString(),
+    }));
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'UPGRADE_POLICY_UPDATED',
+      'global_upgrade_policy',
+      `Updated membership upgrade credit & recommendation policy (${Object.keys(updates).join(
+        ', '
+      )}).`
+    );
+  };
+
+  const grantComplimentaryMembership = (params: {
+    weddingId: string;
+    planId: MembershipPlanId;
+    reason: string;
+    adminEmail: string;
+  }): { success: boolean; membership?: UserMembershipSnapshot } => {
+    const targetWedding = weddings.find((w) => w.id === params.weddingId);
+    const plan = membershipPlans.find((p) => p.id === params.planId);
+    if (!targetWedding || !plan) return { success: false };
+
+    const current = getUserMembershipForWedding(params.weddingId);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + plan.validityDays * 86400 * 1000);
+    const cleanReason =
+      sanitizeUserText(params.reason, 300) ||
+      'Complimentary membership granted by Super Admin.';
+
+    const compMembership: UserMembershipSnapshot = {
+      id: `um_${params.weddingId}`,
+      weddingId: params.weddingId,
+      ownerUserId: targetWedding.ownerUserId || `user_${params.weddingId}`,
+      ownerEmail: targetWedding.ownerEmail || 'host@shagunshri.in',
+      coupleNames: targetWedding.coupleNames,
+      planId: plan.id,
+      planName: plan.name,
+      planVersion: plan.version,
+      tierOrder: plan.tierOrder,
+      baseJoiningFeePaise: plan.joiningFeePaise,
+      baseGuestLimit: plan.guestLimit,
+      baseEventLimit: plan.eventLimit,
+      baseValidityDays: plan.validityDays,
+      addOnGuestsAllowance: current.addOnGuestsAllowance,
+      addOnEventsAllowance: current.addOnEventsAllowance,
+      addOnValidityDays: current.addOnValidityDays,
+      totalGuestAllowance: plan.guestLimit + current.addOnGuestsAllowance,
+      totalEventAllowance: plan.eventLimit + current.addOnEventsAllowance,
+      totalValidityDays: plan.validityDays + current.addOnValidityDays,
+      guestsUsedCount: targetWedding.managedGuests?.length ?? current.guestsUsedCount,
+      lifetimeCelebrationsCreatedCount: Math.max(1, current.lifetimeCelebrationsCreatedCount),
+      activeCelebrationsCount: Math.max(1, targetWedding.events?.length ?? 1),
+      wishlistItemsLimit: plan.wishlistItemsLimit,
+      wishlistFairUseCap: plan.wishlistFairUseCap,
+      removeBrandingEntitled: plan.removeBrandingIncluded || current.removeBrandingEntitled,
+      memoriesBookEntitled: plan.tierOrder >= 5 || current.memoriesBookEntitled,
+      customDomainEntitled: plan.tierOrder >= 5 || current.customDomainEntitled,
+      purchasedAddOns: current.purchasedAddOns,
+      totalPaidPaise: current.totalPaidPaise,
+      isComplimentary: true,
+      complimentaryReason: cleanReason,
+      complimentaryGrantedBy: params.adminEmail,
+      isTestMode: true,
+      status: 'active',
+      purchasedAtIso: now.toISOString(),
+      expiresAtIso: expiresAt.toISOString(),
+      updatedAtIso: now.toISOString(),
+    };
+
+    const compOrder: MembershipOrderRecord = {
+      id: `ord_comp_${Date.now()}`,
+      orderRef: `SHG-COMP-2026-${Math.floor(10000 + Math.random() * 89999)}`,
+      weddingId: params.weddingId,
+      ownerUserId: compMembership.ownerUserId,
+      ownerEmail: compMembership.ownerEmail,
+      coupleNames: targetWedding.coupleNames,
+      orderType: 'complimentary_grant',
+      planId: plan.id,
+      planName: plan.name,
+      planVersion: plan.version,
+      previousPlanId: current.planId,
+      baseMembershipFeePaise: plan.joiningFeePaise,
+      guestAddOnsTotalPaise: 0,
+      eventAddOnsTotalPaise: 0,
+      validityAddOnsTotalPaise: 0,
+      premiumAddOnsTotalPaise: 0,
+      subtotalBeforeDiscountsPaise: plan.joiningFeePaise,
+      promoCode: 'COMPLIMENTARY_ADMIN_GRANT',
+      promoDiscountPaise: plan.joiningFeePaise,
+      upgradeCreditPaise: 0,
+      applicableTaxesPaise: 0,
+      refundAmountPaise: 0,
+      totalPayablePaise: 0,
+      addOnItemsSummary: [`Complimentary ${plan.name} Grant (${cleanReason})`],
+      isTestMode: true,
+      isComplimentary: true,
+      grantedByAdminEmail: params.adminEmail,
+      status: 'complimentary_active',
+      createdAtIso: now.toISOString(),
+      displayDate: now.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+    };
+
+    setUserMemberships((prev) => ({
+      ...prev,
+      [params.weddingId]: compMembership,
+    }));
+    setMembershipOrders((prev) => [compOrder, ...prev]);
+
+    recordAuditLog(
+      params.adminEmail,
+      'platform_owner',
+      'COMPLIMENTARY_MEMBERSHIP_GRANTED',
+      params.weddingId,
+      `Granted complimentary ${plan.name} membership to ${targetWedding.coupleNames} (${params.weddingId}). Reason: ${cleanReason}`
+    );
+
+    return { success: true, membership: compMembership };
+  };
+
   const resetAllDemoTenants = () => {
     localStorage.removeItem(TENANT_STORAGE_KEY);
     localStorage.removeItem(DRAFTS_STORAGE_KEY);
     localStorage.removeItem(WEDDING_CARDS_STORAGE_KEY);
+    localStorage.removeItem(USER_MEMBERSHIPS_STORAGE_KEY);
+    localStorage.removeItem(MEMBERSHIP_ORDERS_STORAGE_KEY);
     const freshWeddings = enrichSeededWeddings(INITIAL_SEEDED_WEDDINGS);
     setWeddings(freshWeddings);
     setWeddingCards(buildInitialSeededWeddingCards(freshWeddings));
+    setUserMemberships(INITIAL_USER_MEMBERSHIPS);
+    setMembershipOrders(INITIAL_MEMBERSHIP_ORDERS);
     setDrafts({});
     setActiveWeddingId(INITIAL_AARAV_ANANYA_DEMO.id || 'wedding_aarav_ananya');
   };
@@ -2528,6 +4103,36 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         reorderCardTemplate,
         updatePredefinedShagunMessages,
         updatePredefinedQrCaptions,
+        membershipPlans,
+        membershipPlanVersions,
+        userMemberships,
+        activeMembership,
+        addOnPackages,
+        membershipOrders,
+        promotions,
+        upgradePolicy,
+        getUserMembershipForWedding,
+        purchaseOrUpgradeMembershipTestMode,
+        reportGuestDirectUpiContribution,
+        reconcileBahiKhataContribution,
+        bulkConfirmPendingContributions,
+        addManagedGuest,
+        updateManagedGuestRsvp,
+        removeManagedGuest,
+        updateMembershipPlan,
+        createMembershipPlan,
+        updateAddOnPackage,
+        createAddOnPackage,
+        createOrUpdatePromotion,
+        togglePromotionStatus,
+        updateUpgradePolicy,
+        grantComplimentaryMembership,
+        secureQrStateByWedding,
+        activeSecureQrState,
+        emailQuotaMetrics,
+        refreshSecureQrState,
+        applyAuthoritativeSecureQrState,
+        triggerEmergencyFreezeGifting,
       }}
     >
       {children}

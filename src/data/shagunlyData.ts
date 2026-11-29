@@ -5,13 +5,17 @@
  * Official Tagline: Shagun se sapno tak...
  */
 import { BRAND_CONFIG } from '../config/brandConfig';
+import type { CelebrationCategoryType, ManagedCelebrationGuest } from './membershipArchitecture';
 
 export const SHAGUNLY_BRAND = {
   name: BRAND_CONFIG.brandName,
   primaryTagline: BRAND_CONFIG.officialTagline,
   secondaryTagline: BRAND_CONFIG.officialTagline,
-  defaultServiceFeePercent: 3,
-  defaultServiceFeeBps: 300, // 3.00% in integer basis points
+  primaryPositioning: BRAND_CONFIG.primaryPositioning,
+  marketingHeadline: BRAND_CONFIG.marketingHeadline,
+  coreMarketingMessage: BRAND_CONFIG.coreMarketingMessage,
+  defaultServiceFeePercent: 0,
+  defaultServiceFeeBps: 0, // V2.0: 0% Commission (100% Shagun goes directly to recipient)
   heroHeadline: BRAND_CONFIG.brandName,
   heroDescription: BRAND_CONFIG.heroSupportingDescription,
 };
@@ -45,7 +49,10 @@ export type WeddingThemeId =
   | 'modern-minimal'
   | 'floral-romance'
   | 'elegant-sage'
-  | 'champagne-luxury';
+  | 'champagne-luxury'
+  | 'haldi-marigold'
+  | 'sangeet-sapphire'
+  | 'mehendi-emerald';
 
 export type CoverLayoutStyle = 'arch-frame' | 'editorial-split' | 'cinematic-monogram';
 
@@ -74,9 +81,16 @@ export interface WishlistGoal {
   description: string;
   coupleNote: string;
   targetAmount: number; // in INR
-  raisedAmount: number; // in INR (simulated verified total)
+  raisedAmount: number; // in INR (confirmed/reconciled contribution amount)
+  /** Pending guest-reported UPI contribution amount awaiting host verification in Digital Bahi-Khata (in INR) */
+  pendingReportedAmount?: number;
   contributorsCount: number;
+  pendingContributorsCount?: number;
   image: string;
+  /** Optional external product reference link (Section 14) */
+  externalProductUrl?: string;
+  /** Explicit fulfilled flag when confirmed contributions reach target or host marks fulfilled */
+  isFulfilled?: boolean;
   suggestedAmounts: number[];
   isActive?: boolean;
   orderIndex?: number;
@@ -107,7 +121,7 @@ export interface ContributionRecord {
   contributorName: string;
   relation: string;
   isAnonymous: boolean;
-  /** Applicable commission rate locked at creation time (e.g. 3% / 300 bps) */
+  /** Applicable commission rate locked at creation time (0% in V2.0; 3% in archived V1 records) */
   appliedCommissionPercent?: number;
   appliedCommissionBps?: number;
   giftAmountInr: number;
@@ -127,6 +141,13 @@ export interface ContributionRecord {
   paymentStatus: 'succeeded' | 'pending' | 'failed' | 'refunded';
   settlementStatus: 'allocated_demo' | 'pending_verification' | 'settled_demo' | 'held_for_review';
   refundStatus?: 'none' | 'partial_refund_demo' | 'full_refund_demo';
+  /** V2.0 Direct UPI & Digital Bahi-Khata reconciliation fields */
+  bahiKhataStatus?: 'pending_verification' | 'confirmed' | 'rejected';
+  contributionMode?: 'direct_upi_shagun' | 'wishlist_goal_upi' | 'legacy_v1_archive';
+  upiTransactionRef?: string;
+  verifiedAtIso?: string;
+  isDuplicateUtr?: boolean;
+  suspiciousReason?: string;
 }
 
 export interface GuestbookEntry {
@@ -246,6 +267,11 @@ export interface DemoWeddingData {
   hasUnpublishedDraft?: boolean;
   lastSavedDraftAt?: string;
   lastPublishedAt?: string;
+  /** V2.0 Celebration Category & Direct UPI Gifting */
+  celebrationCategory?: CelebrationCategoryType;
+  recipientUpiId?: string;
+  recipientAccountHolder?: string;
+  managedGuests?: ManagedCelebrationGuest[];
 }
 
 export interface WeddingThemeSpec {
@@ -259,37 +285,49 @@ export interface WeddingThemeSpec {
   surfaceBg: string;
   primaryColor: string;
   accentColor: string;
+  secondaryAccentColor?: string;
+  heroBannerGradient?: string;
+  badgeBg?: string;
+  festiveMoodTag?: string;
+  isDarkTheme?: boolean;
   textColor: string;
   borderColor: string;
   previewImage: string;
   typographyNote: string;
   defaultCoverLayout: CoverLayoutStyle;
   defaultFontPairing: FontPairingStyle;
-  ornamentStyle: 'heritage-jharokha' | 'minimal-hairline' | 'floral-lotus' | 'botanical-sage' | 'champagne-monogram';
+  ornamentStyle:
+    | 'heritage-jharokha'
+    | 'minimal-hairline'
+    | 'floral-lotus'
+    | 'botanical-sage'
+    | 'champagne-monogram'
+    | 'marigold-toran'
+    | 'celestial-sangeet'
+    | 'peacock-mehendi';
 }
 
 /**
- * Five genuinely distinct wedding website themes required by Step 2 Section 8:
- * 1. Royal Heritage
- * 2. Modern Minimal
- * 3. Floral Romance
- * 4. Elegant Sage
- * 5. Champagne Luxury
+ * Eight Vibrant, Jewel-Toned Indian Celebration Website Themes
  */
 export const WEDDING_THEMES: WeddingThemeSpec[] = [
   {
     id: 'royal-heritage',
-    name: 'Royal Heritage',
+    name: 'Royal Heritage Sindoor',
     tier: 'Included Free',
-    tagline: 'Deep maroon, royal gold, traditional Indian wedding motifs & luxury ornamental borders.',
+    tagline: 'Vibrant Banarasi sindoor crimson, 24K kundan gold & royal Udaipur palace jharokha motifs.',
     description:
-      'Inspired by lakeside sandstone palaces and traditional zari invitations. Features regal arch-framed hero portraits, ornamental corner borders, and deep maroon & gold accents.',
-    canvasBg: '#FAF7F2',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#782F40',
-    accentColor: '#B89A5E',
-    textColor: '#262626',
-    borderColor: '#E4D5C3',
+      'Inspired by lakeside sandstone palaces, Banarasi zari brocade, and royal wedding processions. Features luminous crimson-and-kundan gold accents, warm saffron-ivory surfaces, and regal arch-framed portraits.',
+    canvasBg: '#FFF6EB',
+    surfaceBg: '#FFFDF9',
+    primaryColor: '#9E1B32',
+    accentColor: '#D99B26',
+    secondaryAccentColor: '#E85D04',
+    heroBannerGradient: 'linear-gradient(135deg, #FFF3E0 0%, #FFE4CC 50%, #FDE8E8 100%)',
+    badgeBg: '#FCE7EB',
+    festiveMoodTag: 'Regal Crimson & 24K Zari Gold',
+    textColor: '#2A1216',
+    borderColor: '#E8C59B',
     previewImage: SHAGUNLY_IMAGES.themePalace,
     typographyNote: 'Cormorant Garamond Display · Plus Jakarta Sans Body',
     defaultCoverLayout: 'arch-frame',
@@ -297,18 +335,91 @@ export const WEDDING_THEMES: WeddingThemeSpec[] = [
     ornamentStyle: 'heritage-jharokha',
   },
   {
-    id: 'modern-minimal',
-    name: 'Modern Minimal',
+    id: 'floral-romance',
+    name: 'Jaipur Gulabi & Bougainvillea',
     tier: 'Included Free',
-    tagline: 'Ivory and charcoal, clean editorial typography, minimal decorative elements & spacious layouts.',
+    tagline: 'Radiant Jaipur rani pink, sunset coral peach, blooming lotus garlands & rose-petal canvas.',
     description:
-      'An architectural, gallery-inspired layout crafted for contemporary couples who appreciate crisp editorial grids, generous whitespace, and understated quiet luxury.',
-    canvasBg: '#FCFBF9',
+      'A vibrant celebration of Pink City courtyard pheras and spring floral carnivals, pairing saturated rani magenta, warm marigold-coral highlights, and delicate lotus line art.',
+    canvasBg: '#FFF0F5',
     surfaceBg: '#FFFFFF',
-    primaryColor: '#262626',
-    accentColor: '#B89A5E',
-    textColor: '#1E1E1E',
-    borderColor: '#E5E0D8',
+    primaryColor: '#C2185B',
+    accentColor: '#E67E22',
+    secondaryAccentColor: '#FF5E7E',
+    heroBannerGradient: 'linear-gradient(135deg, #FFE4EE 0%, #FFD6E4 50%, #FFE8D6 100%)',
+    badgeBg: '#FCE4EC',
+    festiveMoodTag: 'Vibrant Rani Pink & Sunset Coral',
+    textColor: '#2E111D',
+    borderColor: '#F4B8CE',
+    previewImage: SHAGUNLY_IMAGES.heroWedding,
+    typographyNote: 'Cormorant Garamond Italic · Jaipur Floral Motifs',
+    defaultCoverLayout: 'arch-frame',
+    defaultFontPairing: 'classic-serif',
+    ornamentStyle: 'floral-lotus',
+  },
+  {
+    id: 'haldi-marigold',
+    name: 'Haldi Sunshine & Marigold',
+    tier: 'Included Free',
+    tagline: 'Joyful turmeric gold, festive genda-phool tangerine & bright kumkum vermilion accents.',
+    description:
+      'Radiates the infectious energy of an Indian daytime Haldi and dhol carnival. Combines sunlit marigold yellow, vivid tangerine orange, and auspicious kumkum red details.',
+    canvasBg: '#FFFBEB',
+    surfaceBg: '#FFFFFF',
+    primaryColor: '#C2410C',
+    accentColor: '#EAB308',
+    secondaryAccentColor: '#E11D48',
+    heroBannerGradient: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 48%, #FFEDD5 100%)',
+    badgeBg: '#FEF3C7',
+    festiveMoodTag: 'Festive Marigold & Turmeric Glow',
+    textColor: '#2E1909',
+    borderColor: '#F5C469',
+    previewImage: SHAGUNLY_IMAGES.heroWedding,
+    typographyNote: 'Festive Toran Header · Sunlit Haldi Palette',
+    defaultCoverLayout: 'arch-frame',
+    defaultFontPairing: 'cormorant-jakarta',
+    ornamentStyle: 'marigold-toran',
+  },
+  {
+    id: 'elegant-sage',
+    name: 'Mehendi Forest & Peacock Emerald',
+    tier: 'Included Free',
+    tagline: 'Lush jewel emerald green, festive henna gold, peacock teal & vibrant botanical artistry.',
+    description:
+      'Crafted for joyful Mehendi afternoons and lush destination estates. Pairs rich jewel emerald green and peacock teal with shimmering brass-gold accents and mint-pistachio surfaces.',
+    canvasBg: '#ECFDF5',
+    surfaceBg: '#FFFFFF',
+    primaryColor: '#047857',
+    accentColor: '#D97706',
+    secondaryAccentColor: '#0D9488',
+    heroBannerGradient: 'linear-gradient(135deg, #D1FAE5 0%, #E6F9F0 50%, #FEF3C7 100%)',
+    badgeBg: '#D1FAE5',
+    festiveMoodTag: 'Jewel Emerald & Henna Gold',
+    textColor: '#0F291E',
+    borderColor: '#94D8B9',
+    previewImage: SHAGUNLY_IMAGES.goalHome,
+    typographyNote: 'Botanical Serif Display · Lush Mehendi Palette',
+    defaultCoverLayout: 'editorial-split',
+    defaultFontPairing: 'botanical-modern',
+    ornamentStyle: 'botanical-sage',
+  },
+  {
+    id: 'modern-minimal',
+    name: 'Jodhpur Indigo & Terracotta',
+    tier: 'Included Free',
+    tagline: 'Vibrant Jodhpur royal cobalt blue, warm sandstone terracotta & crisp editorial geometry.',
+    description:
+      'An architectural, colour-forward contemporary layout inspired by Jodhpur’s iconic blue heritage houses and desert sunset terracotta, offering striking contrast and clean typography.',
+    canvasBg: '#F0F5FF',
+    surfaceBg: '#FFFFFF',
+    primaryColor: '#1E3A8A',
+    accentColor: '#EA580C',
+    secondaryAccentColor: '#0284C7',
+    heroBannerGradient: 'linear-gradient(135deg, #E0ECFF 0%, #EEF2FF 50%, #FFEDD5 100%)',
+    badgeBg: '#DBEAFE',
+    festiveMoodTag: 'Royal Cobalt & Desert Terracotta',
+    textColor: '#111C38',
+    borderColor: '#B6CCF5',
     previewImage: SHAGUNLY_IMAGES.demoCouple,
     typographyNote: 'Editorial Sans & High-Contrast Serif · Asymmetric Split',
     defaultCoverLayout: 'editorial-split',
@@ -316,67 +427,80 @@ export const WEDDING_THEMES: WeddingThemeSpec[] = [
     ornamentStyle: 'minimal-hairline',
   },
   {
-    id: 'floral-romance',
-    name: 'Floral Romance',
+    id: 'sangeet-sapphire',
+    name: 'Starlit Sangeet Sapphire',
     tier: 'Included Free',
-    tagline: 'Blush pink and cream, delicate floral illustrations & soft transitions.',
+    tagline: 'Dramatic midnight sapphire blue, shimmering champagne gold & electric orchid highlights.',
     description:
-      'A poetic celebration of daytime garden pheras and pastel ceremonies, adorned with delicate lotus and mogra line art, soft rosewood tones, and romantic editorial cards.',
-    canvasBg: '#FDF8F8',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#8E3B4E',
-    accentColor: '#C88A94',
-    textColor: '#2C2225',
-    borderColor: '#F0D9DC',
-    previewImage: SHAGUNLY_IMAGES.heroWedding,
-    typographyNote: 'Cormorant Garamond Italic · Soft Floral Accents',
-    defaultCoverLayout: 'arch-frame',
-    defaultFontPairing: 'classic-serif',
-    ornamentStyle: 'floral-lotus',
-  },
-  {
-    id: 'elegant-sage',
-    name: 'Elegant Sage',
-    tier: 'Included Free',
-    tagline: 'Sage green and ivory, botanical illustrations & contemporary natural aesthetic.',
-    description:
-      'Designed for coastal, forest, and courtyard destination weddings. Combines organic sage green, warm alabaster ivory, and fine botanical foliage vignettes.',
-    canvasBg: '#F6F8F5',
-    surfaceBg: '#FFFFFF',
-    primaryColor: '#365341',
-    accentColor: '#A38F65',
-    textColor: '#232B25',
-    borderColor: '#D8E0D7',
-    previewImage: SHAGUNLY_IMAGES.goalHome,
-    typographyNote: 'Botanical Serif Display · Natural Editorial Layout',
-    defaultCoverLayout: 'editorial-split',
-    defaultFontPairing: 'botanical-modern',
-    ornamentStyle: 'botanical-sage',
+      'Designed for dazzling evening Sangeets and cocktail receptions under the stars. Features a rich royal midnight sapphire canvas with high-contrast ivory typography and luminous gold borders.',
+    canvasBg: '#0F1A36',
+    surfaceBg: '#17254A',
+    primaryColor: '#F59E0B',
+    accentColor: '#FBBF24',
+    secondaryAccentColor: '#EC4899',
+    heroBannerGradient: 'linear-gradient(135deg, #162447 0%, #1F305E 50%, #2B1E4A 100%)',
+    badgeBg: '#233563',
+    festiveMoodTag: 'Midnight Sapphire & Starlit Gold',
+    isDarkTheme: true,
+    textColor: '#FAF7F2',
+    borderColor: '#3A4F82',
+    previewImage: SHAGUNLY_IMAGES.themePalace,
+    typographyNote: 'Celestial Mandala Crest · Starlit Evening Glamour',
+    defaultCoverLayout: 'cinematic-monogram',
+    defaultFontPairing: 'cormorant-jakarta',
+    ornamentStyle: 'celestial-sangeet',
   },
   {
     id: 'champagne-luxury',
-    name: 'Champagne Luxury',
-    tier: 'Future Premium Preview',
-    tagline: 'Champagne and muted gold, premium editorial layouts & refined typography.',
+    name: 'Kesar Champagne & Royal Plum',
+    tier: 'Included Free',
+    tagline: 'Saffron-infused champagne silk, regal Paithani plum-magenta & antique gold monogram frames.',
     description:
-      'Gilded champagne cards, double-hairline couture frames, and centered monogram crests tailored for black-tie receptions and multi-day palace celebrations.',
-    canvasBg: '#FBF8F2',
-    surfaceBg: '#FFFDF9',
-    primaryColor: '#6B4F2A',
-    accentColor: '#B89A5E',
-    textColor: '#26221E',
-    borderColor: '#DFC9A6',
+      'Gilded kesar-champagne surfaces, double-hairline couture frames, and vibrant Paithani plum-wine accents tailored for grand receptions and multi-day palace celebrations.',
+    canvasBg: '#FFF7ED',
+    surfaceBg: '#FFFFFF',
+    primaryColor: '#7E1F52',
+    accentColor: '#D97706',
+    secondaryAccentColor: '#B45309',
+    heroBannerGradient: 'linear-gradient(135deg, #FFEDD5 0%, #FDE8F0 50%, #FEF3C7 100%)',
+    badgeBg: '#FCE7F3',
+    festiveMoodTag: 'Kesar Gold & Paithani Plum',
+    textColor: '#28131E',
+    borderColor: '#E9C29C',
     previewImage: SHAGUNLY_IMAGES.goalCulinary,
     typographyNote: 'Couture Monogram Crest · Gilded Editorial Frames',
     defaultCoverLayout: 'cinematic-monogram',
     defaultFontPairing: 'cormorant-jakarta',
     ornamentStyle: 'champagne-monogram',
   },
+  {
+    id: 'mehendi-emerald',
+    name: 'Banarasi Peacock & Magenta Silk',
+    tier: 'Included Free',
+    tagline: 'Vibrant peacock jewel turquoise, rich Banarasi magenta-rose & radiant zari gold borders.',
+    description:
+      'Celebrates the iconic dual-tone shimmer of handwoven Banarasi pattu silk—pairing jewel peacock teal with festive magenta-rose and ornate golden arches.',
+    canvasBg: '#F0FDFA',
+    surfaceBg: '#FFFFFF',
+    primaryColor: '#0F766E',
+    accentColor: '#C2185B',
+    secondaryAccentColor: '#D97706',
+    heroBannerGradient: 'linear-gradient(135deg, #CCFBF1 0%, #FCE7F3 55%, #FEF3C7 100%)',
+    badgeBg: '#CCFBF1',
+    festiveMoodTag: 'Peacock Teal & Banarasi Magenta',
+    textColor: '#0D2926',
+    borderColor: '#8CE0D3',
+    previewImage: SHAGUNLY_IMAGES.demoCouple,
+    typographyNote: 'Peacock Arch Motif · Dual-Tone Silk Palette',
+    defaultCoverLayout: 'arch-frame',
+    defaultFontPairing: 'classic-serif',
+    ornamentStyle: 'peacock-mehendi',
+  },
 ];
 
 export function resolveWeddingTheme(themeId?: string): WeddingThemeSpec {
   if (!themeId) return WEDDING_THEMES[0];
-  // Map legacy Step 1 theme IDs cleanly to the 5 canonical Step 2 themes
+  // Map legacy Step 1 theme IDs cleanly to the canonical themes
   const normalizedId =
     themeId === 'udaipur-heritage'
       ? 'royal-heritage'
@@ -440,6 +564,9 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
   ownerUserId: 'user_aarav_ananya',
   ownerEmail: 'aarav.ananya@demo.shagunly.in',
   slug: 'aarav-ananya',
+  celebrationCategory: 'Wedding',
+  recipientUpiId: 'aarav.ananya@okicici',
+  recipientAccountHolder: 'Aarav Singhania & Ananya Mehra',
   coupleNames: 'Aarav & Ananya',
   partnerOne: 'Aarav Singhania',
   partnerTwo: 'Ananya Mehra',
@@ -467,9 +594,9 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
   onboardingStep: 10,
   themeConfig: {
     themeId: 'royal-heritage',
-    primaryColor: '#782F40',
-    accentColor: '#B89A5E',
-    canvasBg: '#FAF7F2',
+    primaryColor: '#9E1B32',
+    accentColor: '#D99B26',
+    canvasBg: '#FFF6EB',
     fontPairing: 'cormorant-jakarta',
     coverLayout: 'arch-frame',
     animationsEnabled: true,
@@ -559,8 +686,12 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
       coupleNote: 'We have dreamed of watching the sunset together over the caldera after months of wedding planning.',
       targetAmount: 180000,
       raisedAmount: 135000,
+      pendingReportedAmount: 11000,
       contributorsCount: 18,
+      pendingContributorsCount: 1,
       image: SHAGUNLY_IMAGES.goalHoneymoon,
+      externalProductUrl: 'https://www.makemytrip.com/holidays-international/',
+      isFulfilled: false,
       suggestedAmounts: [501, 1001, 2101, 5001],
       isActive: true,
       orderIndex: 0,
@@ -574,8 +705,12 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
       coupleNote: 'Every time you visit our home for coffee, you will sit in the living space your blessings helped us build.',
       targetAmount: 350000,
       raisedAmount: 245000,
+      pendingReportedAmount: 5001,
       contributorsCount: 24,
+      pendingContributorsCount: 1,
       image: SHAGUNLY_IMAGES.goalHome,
+      externalProductUrl: 'https://www.nicobar.com/collections/home',
+      isFulfilled: false,
       suggestedAmounts: [501, 1001, 2101, 5001],
       isActive: true,
       orderIndex: 1,
@@ -588,9 +723,13 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
         'A dual-boiler Italian espresso setup and hand-thrown ceramic dinnerware for hosting Sunday brunches with family and friends.',
       coupleNote: 'Our promise: endless cappuccinos and warm dinners whenever you drop by!',
       targetAmount: 65000,
-      raisedAmount: 52000,
-      contributorsCount: 11,
+      raisedAmount: 65000,
+      pendingReportedAmount: 0,
+      contributorsCount: 12,
+      pendingContributorsCount: 0,
       image: SHAGUNLY_IMAGES.goalCulinary,
+      externalProductUrl: 'https://www.somethingsbrewing.in/',
+      isFulfilled: true,
       suggestedAmounts: [501, 1001, 2101, 5001],
       isActive: true,
       orderIndex: 2,
@@ -604,8 +743,12 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
       coupleNote: 'A lasting tribute to our Udaipur wedding celebration that we will cherish for decades.',
       targetAmount: 90000,
       raisedAmount: 63000,
+      pendingReportedAmount: 0,
       contributorsCount: 9,
+      pendingContributorsCount: 0,
       image: SHAGUNLY_IMAGES.themePalace,
+      externalProductUrl: 'https://www.jaypore.com/',
+      isFulfilled: false,
       suggestedAmounts: [501, 1001, 2101, 5001],
       isActive: true,
       orderIndex: 3,
@@ -675,6 +818,58 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
   ],
   contributions: [
     {
+      id: 'contrib-v2-pending-1',
+      transactionRef: 'UPI-2026-994180',
+      weddingId: 'wedding_aarav_ananya',
+      goalId: 'goal-honeymoon',
+      goalTitle: 'Mediterranean & Coastal Honeymoon Retreat',
+      contributorName: 'Vikram & Sunita Oberoi',
+      relation: 'Family Friends',
+      isAnonymous: false,
+      appliedCommissionPercent: 0,
+      appliedCommissionBps: 0,
+      giftAmountInr: 11000,
+      serviceFeeInr: 0,
+      totalPayableInr: 11000,
+      giftAmountPaise: 1100000,
+      serviceFeePaise: 0,
+      totalPayablePaise: 1100000,
+      blessingMessage: 'Sent via Direct UPI! Wishing you both an unforgettable Mediterranean honeymoon.',
+      createdAtIso: '2026-11-27T11:15:00.000Z',
+      displayDate: '27 Nov 2026',
+      paymentStatus: 'pending',
+      settlementStatus: 'pending_verification',
+      bahiKhataStatus: 'pending_verification',
+      contributionMode: 'wishlist_goal_upi',
+      upiTransactionRef: '433219884120',
+    },
+    {
+      id: 'contrib-v2-pending-2',
+      transactionRef: 'UPI-2026-994122',
+      weddingId: 'wedding_aarav_ananya',
+      goalId: 'goal-home',
+      goalTitle: 'Our First Home Sanctuary & Teak Living Room',
+      contributorName: 'Aditya & Neha Bansal',
+      relation: 'Cousins',
+      isAnonymous: false,
+      appliedCommissionPercent: 0,
+      appliedCommissionBps: 0,
+      giftAmountInr: 5001,
+      serviceFeeInr: 0,
+      totalPayableInr: 5001,
+      giftAmountPaise: 500100,
+      serviceFeePaise: 0,
+      totalPayablePaise: 500100,
+      blessingMessage: 'Direct UPI Shagun for your new Mumbai living room!',
+      createdAtIso: '2026-11-27T09:40:00.000Z',
+      displayDate: '27 Nov 2026',
+      paymentStatus: 'pending',
+      settlementStatus: 'pending_verification',
+      bahiKhataStatus: 'pending_verification',
+      contributionMode: 'wishlist_goal_upi',
+      upiTransactionRef: '433217502918',
+    },
+    {
       id: 'contrib-1',
       transactionRef: 'SHG-DEMO-2026-90142',
       weddingId: 'wedding_aarav_ananya',
@@ -683,17 +878,22 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
       contributorName: 'Rohan & Meera Kapoor',
       relation: 'Groom’s Uncle & Aunt',
       isAnonymous: false,
+      appliedCommissionPercent: 0,
+      appliedCommissionBps: 0,
       giftAmountInr: 21000,
-      serviceFeeInr: 630,
-      totalPayableInr: 21630,
+      serviceFeeInr: 0,
+      totalPayableInr: 21000,
       giftAmountPaise: 2100000,
-      serviceFeePaise: 63000,
-      totalPayablePaise: 2163000,
+      serviceFeePaise: 0,
+      totalPayablePaise: 2100000,
       blessingMessage: 'May your new home always echo with laughter, warmth, and togetherness. Lots of love and blessings!',
       createdAtIso: '2026-11-26T14:20:00.000Z',
       displayDate: '26 Nov 2026',
       paymentStatus: 'succeeded',
       settlementStatus: 'allocated_demo',
+      bahiKhataStatus: 'confirmed',
+      contributionMode: 'wishlist_goal_upi',
+      upiTransactionRef: '433114209811',
     },
     {
       id: 'contrib-2',
@@ -704,27 +904,34 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
       contributorName: 'Siddharth & Kavya Nair',
       relation: 'College Friends',
       isAnonymous: false,
+      appliedCommissionPercent: 0,
+      appliedCommissionBps: 0,
       giftAmountInr: 10000,
-      serviceFeeInr: 300,
-      totalPayableInr: 10300,
+      serviceFeeInr: 0,
+      totalPayableInr: 10000,
       giftAmountPaise: 1000000,
-      serviceFeePaise: 30000,
-      totalPayablePaise: 1030000,
+      serviceFeePaise: 0,
+      totalPayablePaise: 1000000,
       blessingMessage: 'Enjoy a sunset dinner by the sea on us! Cannot wait to dance at the Sangeet in Udaipur.',
       createdAtIso: '2026-11-25T18:10:00.000Z',
       displayDate: '25 Nov 2026',
       paymentStatus: 'succeeded',
       settlementStatus: 'allocated_demo',
+      bahiKhataStatus: 'confirmed',
+      contributionMode: 'wishlist_goal_upi',
+      upiTransactionRef: '433018104432',
     },
     {
       id: 'contrib-3',
-      transactionRef: 'SHG-DEMO-2026-87405',
+      transactionRef: 'SHG-V1-ARCHIVE-87405',
       weddingId: 'wedding_aarav_ananya',
       goalId: 'goal-culinary',
       goalTitle: 'Artisanal Espresso Bar & Hosting Tableware',
       contributorName: 'Nandini & Vikramjit Deshmukh',
       relation: 'Bride’s Sister & Brother-in-Law',
       isAnonymous: false,
+      appliedCommissionPercent: 3,
+      appliedCommissionBps: 300,
       giftAmountInr: 5001,
       serviceFeeInr: 150,
       totalPayableInr: 5151,
@@ -736,6 +943,8 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
       displayDate: '24 Nov 2026',
       paymentStatus: 'succeeded',
       settlementStatus: 'allocated_demo',
+      bahiKhataStatus: 'confirmed',
+      contributionMode: 'legacy_v1_archive',
     },
   ],
   recentBlessings: [
@@ -786,6 +995,9 @@ export const INITIAL_RAHUL_PRIYA_DEMO: DemoWeddingData = {
   ownerUserId: 'user_rahul_priya',
   ownerEmail: 'rahul.priya@demo.shagunly.in',
   slug: 'rahul-priya',
+  celebrationCategory: 'Engagement',
+  recipientUpiId: 'rahul.priya@okhdfcbank',
+  recipientAccountHolder: 'Rahul Malhotra & Priya Sharma',
   coupleNames: 'Rahul & Priya',
   partnerOne: 'Rahul Malhotra',
   partnerTwo: 'Priya Sharma',
@@ -813,9 +1025,9 @@ export const INITIAL_RAHUL_PRIYA_DEMO: DemoWeddingData = {
   onboardingStep: 10,
   themeConfig: {
     themeId: 'floral-romance',
-    primaryColor: '#8E3B4E',
-    accentColor: '#C88A94',
-    canvasBg: '#FDF8F8',
+    primaryColor: '#C2185B',
+    accentColor: '#E67E22',
+    canvasBg: '#FFF0F5',
     fontPairing: 'classic-serif',
     coverLayout: 'arch-frame',
     animationsEnabled: true,
@@ -987,6 +1199,9 @@ export const INITIAL_AMAN_RIYA_DEMO: DemoWeddingData = {
   ownerUserId: 'user_aman_riya',
   ownerEmail: 'aman.riya@demo.shagunly.in',
   slug: 'aman-riya',
+  celebrationCategory: 'Housewarming / Griha Pravesh',
+  recipientUpiId: 'aman.riya@oksbi',
+  recipientAccountHolder: 'Aman Gill & Riya Sen',
   coupleNames: 'Aman & Riya',
   partnerOne: 'Aman Gill',
   partnerTwo: 'Riya Sen',
@@ -1014,9 +1229,9 @@ export const INITIAL_AMAN_RIYA_DEMO: DemoWeddingData = {
   onboardingStep: 10,
   themeConfig: {
     themeId: 'elegant-sage',
-    primaryColor: '#365341',
-    accentColor: '#A38F65',
-    canvasBg: '#F6F8F5',
+    primaryColor: '#047857',
+    accentColor: '#D97706',
+    canvasBg: '#ECFDF5',
     fontPairing: 'botanical-modern',
     coverLayout: 'editorial-split',
     animationsEnabled: true,
@@ -1188,7 +1403,7 @@ export const INITIAL_SEEDED_WEDDINGS: DemoWeddingData[] = [
 
 export interface FaqItem {
   id: string;
-  category: 'For Couples' | 'For Wedding Guests' | 'Pricing & Transparency';
+  category: 'For Celebration Hosts' | 'For Guests' | 'Pricing & 0% Commission';
   question: string;
   answer: string;
 }
@@ -1196,44 +1411,44 @@ export interface FaqItem {
 export const SHAGUNLY_FAQS: FaqItem[] = [
   {
     id: 'faq-1',
-    category: 'For Couples',
-    question: 'Is creating a wedding website and dream wishlist on ShagunShri really free?',
+    category: 'Pricing & 0% Commission',
+    question: 'Does ShagunShri really charge 0% commission on Shagun and wishlist gifts?',
     answer:
-      'Yes. Creating your personalised ShagunShri wedding page (/w/your-names), adding your celebration itinerary, and publishing unlimited dream wishlist goals is completely free for couples.',
+      'Yes — 100% Shagun, 0% Commission. Unlike commission-based registries that deduct 3% or charge guest service fees, ShagunShri lets guests send Shagun and wishlist contributions directly to the recipient’s own UPI QR code. Every single rupee goes directly to the family.',
   },
   {
     id: 'faq-2',
-    category: 'Pricing & Transparency',
-    question: 'How does the 3% platform service fee work?',
+    category: 'Pricing & 0% Commission',
+    question: 'How does ShagunShri work without monthly subscriptions or gift commissions?',
     answer:
-      'ShagunShri charges a transparent 3% platform service fee on successful gift contributions. This service fee is displayed separately to the wedding guest at the time of contribution (calculated accurately in integer paise), so 100% of the intended gift amount is allocated to the couple (subject to standard payment processing arrangements).',
+      'Registration is free on our Shubh (₹0) plan, and you can upgrade anytime to one of our 6 one-time joining fee memberships (Samriddhi ₹399 to Shahi ₹4,299) or add flexible guest/event packs based on your celebration size. There are zero compulsory monthly subscriptions.',
   },
   {
     id: 'faq-3',
-    category: 'For Wedding Guests',
-    question: 'Why do couples prefer ShagunShri over traditional boxed wedding gifts?',
+    category: 'For Celebration Hosts',
+    question: 'Which occasions and celebrations does ShagunShri support?',
     answer:
-      'Modern Indian couples often receive dozens of duplicate appliances, dinner sets, or cash envelopes that are difficult to track. With ShagunShri, guests contribute directly towards meaningful milestones—such as a honeymoon experience, a first home down payment, or an heirloom commission—accompanied by a personal blessing.',
+      'ShagunShri is built for Every Occasion, Every Celebration — including Weddings, Engagements, Birthdays, Anniversaries, Housewarming / Griha Pravesh, Naming Ceremonies, Baby Showers, Farewells, Graduations, Retirements, Business Inaugurations, Religious Celebrations, and Custom Celebrations.',
   },
   {
     id: 'faq-4',
-    category: 'For Wedding Guests',
-    question: 'Can guests choose auspicious shagun amounts like ₹501, ₹1,001, ₹2,101, or ₹5,001?',
+    category: 'For Guests',
+    question: 'How do Direct UPI Gifting and the Dedicated Gift Wishlist work together?',
     answer:
-      'Absolutely. Every wishlist goal comes with quick auspicious shagun presets (₹501, ₹1,001, ₹2,101, ₹5,001) as well as a custom amount option and anonymous gifting toggle so loved ones can contribute whatever feels most meaningful.',
+      'Guests can either send direct Shagun of any auspicious amount (₹501, ₹1,001, ₹2,101, ₹5,001) or contribute towards a specific Gift Wishlist item (full or partial contribution). After paying via the host’s direct UPI QR code, guests report their contribution and blessing on the website.',
   },
   {
     id: 'faq-5',
-    category: 'For Couples',
-    question: 'How do personalised /w/couple-slug URLs and multi-tenant isolation work?',
+    category: 'For Celebration Hosts',
+    question: 'How does the Digital Bahi-Khata protect wishlist accuracy?',
     answer:
-      'Every couple gets an independent wedding dashboard and a unique URL (/w/aarav-ananya, /w/rahul-priya, /w/aman-riya) under the ShagunShri platform, backed by strict tenant-level isolation.',
+      'When a guest reports a Direct UPI payment, it is recorded as a Pending Reported Contribution in your Digital Bahi-Khata ledger. Once you verify receipt in your bank/UPI app and click Confirm, the contribution is added to your Confirmed Wishlist Progress.',
   },
   {
     id: 'faq-6',
-    category: 'Pricing & Transparency',
-    question: 'Will there be optional premium wedding themes in the future?',
+    category: 'Pricing & 0% Commission',
+    question: 'Can I customise my membership with extra guests, events, or validity?',
     answer:
-      'Yes. While core wedding website creation and signature themes are free on ShagunShri, couples will have the option to unlock bespoke editorial themes and custom invitation suites in future releases.',
+      'Yes! Any paid membership (Samriddhi and above) can be paired with configurable Guest Add-Ons (+25 to +1,000 guests), Event Add-Ons (+1 to +10 events), and Validity or Premium Feature Add-Ons. Our smart package builder even recommends when upgrading to the next tier saves you money.',
   },
 ];

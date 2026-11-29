@@ -27,6 +27,10 @@ import {
   formatInr,
   resolveWeddingTheme,
 } from '../data/shagunlyData';
+import {
+  CELEBRATION_CATEGORIES,
+  CelebrationCategorySlug,
+} from '../data/membershipArchitecture';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
 import {
@@ -85,6 +89,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [email, setEmail] = useState<string>('kabir.meera@demo.shagunly.in');
   const [partnerOne, setPartnerOne] = useState<string>('Kabir Oberoi');
   const [partnerTwo, setPartnerTwo] = useState<string>('Meera Rathore');
+  const [celebrationCategory, setCelebrationCategory] = useState<CelebrationCategorySlug>('wedding');
+  const [recipientUpiId, setRecipientUpiId] = useState<string>('kabir.meera@okaxis');
   const [weddingDate, setWeddingDate] = useState<string>('18 December 2027');
   const [weddingDateIso, setWeddingDateIso] = useState<string>('2027-12-18');
   const [city, setCity] = useState<string>('Jodhpur, Rajasthan');
@@ -341,6 +347,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       welcomeNote,
       thankYouNote,
       themeId: selectedTheme.id,
+      celebrationCategory,
+      recipientUpiId: recipientUpiId.trim() || `${slugValidation.normalizedSlug}@okaxis`,
+      recipientAccountHolder: coupleNames,
       publicationStatus: asDraftOnly ? 'draft' : 'published',
       onboardingCompleted: !asDraftOnly,
       onboardingStep: 10,
@@ -755,8 +764,39 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#262626] mb-1">
+                  Celebration Category (13 Supported Occasions) *
+                </label>
+                <select
+                  value={celebrationCategory}
+                  onChange={(e) => setCelebrationCategory(e.target.value as CelebrationCategorySlug)}
+                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm font-semibold text-[#782F40]"
+                >
+                  {CELEBRATION_CATEGORIES.map((cat) => (
+                    <option key={cat.slug} value={cat.slug}>
+                      {cat.title} ({cat.hindiSubtitle})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#262626] mb-1">
+                  Demonstration Direct UPI ID (100% Shagun · 0% Commission)
+                </label>
+                <input
+                  type="text"
+                  value={recipientUpiId}
+                  onChange={(e) => setRecipientUpiId(e.target.value)}
+                  placeholder="e.g. kabir.meera@okaxis"
+                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm font-mono text-[#262626]"
+                />
+              </div>
+            </div>
+
             <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/75">
-              Auto-suggested Wedding URL: <strong className="text-[#782F40]">/w/{customSlug}</strong> (You can customise this in Step 8).
+              Auto-suggested Celebration URL: <strong className="text-[#782F40]">/w/{customSlug}</strong> (You can customise this in Step 8).
             </div>
           </div>
         )}
@@ -950,16 +990,16 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         {currentStep === 6 && (
           <div className="space-y-6">
             <div>
-              <span className="text-xs font-semibold text-[#782F40]">Step 6 of 10 · Wedding Theme</span>
+              <span className="text-xs font-semibold text-[#782F40]">Step 6 of 10 · Celebration Theme</span>
               <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                Select One of Five Distinct Wedding Website Themes
+                Select One of Eight Vibrant Indian Celebration Themes
               </h2>
               <p className="text-sm text-[#262626]/75 mt-1">
-                Each theme features distinct cover architecture, ornamental motifs, typography pairings, and curated colour palettes.
+                Each theme features rich jewel-toned palettes, festive Indian ornamental motifs, typography pairings, and cover architecture.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {WEDDING_THEMES.map((theme) => {
                 const isSelected = selectedTheme.id === theme.id;
                 return (
@@ -970,41 +1010,69 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                       setCoverLayout(theme.defaultCoverLayout);
                       setFontPairing(theme.defaultFontPairing);
                     }}
-                    className={`rounded-2xl border p-5 flex flex-col justify-between cursor-pointer transition-all ${
-                      isSelected
-                        ? 'border-[#782F40] bg-[#782F40]/5 ring-2 ring-[#782F40]/20'
-                        : 'border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#B89A5E]'
+                    className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between cursor-pointer transition-all ${
+                      isSelected ? 'ring-2 ring-[#782F40]/30 shadow-sm' : 'hover:shadow-xs'
                     }`}
+                    style={{
+                      backgroundColor: theme.canvasBg,
+                      borderColor: isSelected ? theme.primaryColor : theme.borderColor,
+                      color: theme.textColor,
+                    }}
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between text-[11px] font-semibold">
-                        <span style={{ color: theme.primaryColor }}>{theme.tier}</span>
-                        <span className="text-[#262626]/60">{theme.defaultCoverLayout}</span>
+                    <div>
+                      <div
+                        className="h-2 w-full"
+                        style={{
+                          background: `linear-gradient(90deg, ${theme.primaryColor} 0%, ${theme.accentColor} 50%, ${theme.secondaryAccentColor || theme.accentColor} 100%)`,
+                        }}
+                      />
+                      <div className="p-4 space-y-2.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <span style={{ color: theme.primaryColor }}>
+                            {theme.festiveMoodTag || theme.tier}
+                          </span>
+                          <span className="opacity-65">{theme.defaultCoverLayout}</span>
+                        </div>
+                        <h3 className="font-serif-luxury text-2xl font-bold leading-snug">
+                          {theme.name}
+                        </h3>
+                        <p className="text-xs font-semibold opacity-90">{theme.tagline}</p>
+                        <p className="text-xs opacity-75 leading-relaxed">{theme.description}</p>
                       </div>
-                      <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                        {theme.name}
-                      </h3>
-                      <p className="text-xs font-semibold text-[#262626]/80">{theme.tagline}</p>
-                      <p className="text-xs text-[#262626]/70 leading-relaxed">{theme.description}</p>
                     </div>
 
-                    <div className="pt-4 mt-4 border-t border-[#E4D5C3] flex items-center justify-between">
+                    <div
+                      className="p-4 pt-3 border-t flex items-center justify-between"
+                      style={{
+                        borderColor: theme.borderColor,
+                        background: theme.heroBannerGradient || theme.surfaceBg,
+                      }}
+                    >
                       <div className="flex items-center gap-1.5">
                         <span
-                          className="w-4 h-4 rounded-full border border-black/15"
-                          style={{ backgroundColor: theme.canvasBg }}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/15"
+                          className="w-4 h-4 rounded-full border border-black/25"
                           style={{ backgroundColor: theme.primaryColor }}
                         />
                         <span
-                          className="w-4 h-4 rounded-full border border-black/15"
+                          className="w-4 h-4 rounded-full border border-black/25"
                           style={{ backgroundColor: theme.accentColor }}
                         />
+                        {theme.secondaryAccentColor && (
+                          <span
+                            className="w-4 h-4 rounded-full border border-black/25"
+                            style={{ backgroundColor: theme.secondaryAccentColor }}
+                          />
+                        )}
+                        <span
+                          className="w-4 h-4 rounded-full border border-black/25"
+                          style={{ backgroundColor: theme.canvasBg }}
+                        />
                       </div>
-                      <span className="text-xs font-bold text-[#782F40]">
-                        {isSelected ? 'Selected Theme ✓' : 'Select Theme'}
+                      <span
+                        className="text-xs font-bold"
+                        style={{ color: theme.primaryColor }}
+                      >
+                        {isSelected ? 'Selected ✓' : 'Select Theme'}
                       </span>
                     </div>
                   </div>
@@ -1442,13 +1510,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               <div className="lg:col-span-5 p-6 rounded-2xl bg-[#262626] text-[#FAF7F2] flex flex-col justify-between space-y-5">
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-[#B89A5E]">
-                    Multi-Tenant Demonstration Notice
+                    ShagunShri V2.0 · Direct UPI &amp; Membership Architecture
                   </div>
                   <h4 className="font-serif-luxury text-2xl font-bold text-white">
-                    Free Website Creation · 3% Guest Service Fee
+                    Free Shubh (₹0) Membership · 0% Gift Commission
                   </h4>
                   <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
-                    Publishing reserves <strong>/w/{slugValidation.normalizedSlug}</strong> in local browser persistence so you can test dynamic routing, QR code invitations, and simulated guest contributions. Cross-device cloud persistence activates in Step 3.
+                    Your account starts on the free <strong>Shubh (₹0)</strong> membership (5 guests, 1 celebration, 15 days validity, 3 wishlist items) with <strong>0% commission</strong> on Direct UPI gifts. You can upgrade anytime to unlock more guests, events, themes, and extended validity.
                   </p>
                 </div>
 

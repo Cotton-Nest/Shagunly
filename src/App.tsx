@@ -40,10 +40,14 @@ const SuperAdminPanel = lazy(() =>
 const PublicWeddingCardView = lazy(() =>
   import('./components/PublicWeddingCardView').then((m) => ({ default: m.PublicWeddingCardView }))
 );
+const MembershipPricingView = lazy(() =>
+  import('./components/MembershipPricingView').then((m) => ({ default: m.MembershipPricingView }))
+);
 
 const VALID_URL_TABS = new Set<AppRouteTab>([
   'home',
   'how-it-works',
+  'pricing',
   'themes',
   'demo',
   'faqs',
@@ -266,6 +270,7 @@ export function App() {
                 <Hero
                   onCreatePage={() => navigateToTab('create')}
                   onExploreDemo={() => navigateToTab('wedding-page', activeWedding.slug)}
+                  onExplorePricing={() => navigateToTab('pricing')}
                 />
                 <HowItWorksSection
                   onCreatePage={() => navigateToTab('create')}
@@ -283,6 +288,7 @@ export function App() {
                 />
                 <TransparentServiceFeeSection
                   onExploreDemo={() => navigateToTab('wedding-page', activeWedding.slug)}
+                  onExplorePricing={() => navigateToTab('pricing')}
                 />
                 <FaqSection />
               </>
@@ -297,8 +303,16 @@ export function App() {
                 <BenefitsForCouplesAndGuestsSection />
                 <TransparentServiceFeeSection
                   onExploreDemo={() => navigateToTab('wedding-page', activeWedding.slug)}
+                  onExplorePricing={() => navigateToTab('pricing')}
                 />
               </>
+            )}
+
+            {activeTab === 'pricing' && (
+              <MembershipPricingView
+                onNavigateDashboard={() => navigateToTab('dashboard')}
+                onOpenCreateModal={() => navigateToTab('create')}
+              />
             )}
 
             {activeTab === 'themes' && (
@@ -371,6 +385,7 @@ export function App() {
                 <FaqSection />
                 <TransparentServiceFeeSection
                   onExploreDemo={() => navigateToTab('wedding-page', activeWedding.slug)}
+                  onExplorePricing={() => navigateToTab('pricing')}
                 />
               </>
             )}
@@ -399,6 +414,7 @@ export function App() {
                 onOpenWebInvitationCard={(cardSlug) =>
                   navigateToTab('wedding-card-view', cardSlug)
                 }
+                onNavigatePricing={() => navigateToTab('pricing')}
               />
             )}
 

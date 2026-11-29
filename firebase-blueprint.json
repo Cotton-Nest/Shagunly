@@ -420,6 +420,284 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "name", "category", "tier", "isEnabled", "orderIndex"]
+    },
+    "MembershipPlan": {
+      "title": "MembershipPlan",
+      "description": "One-time celebration membership plan definition with versioned entitlements and integer-paise pricing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "slug": {
+          "type": "string",
+          "enum": ["shubh", "samriddhi", "saubhagya", "utsav", "maharaja", "rajsi", "shahi"]
+        },
+        "name": { "type": "string", "maxLength": 80 },
+        "version": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "isRecommended": { "type": "boolean" },
+        "pricePaise": { "type": "number" },
+        "allowedGuests": { "type": "number" },
+        "allowedEvents": { "type": "number" },
+        "validityDays": { "type": "number" },
+        "wishlistItemsLimit": { "type": "number" },
+        "removePlatformBranding": { "type": "boolean" },
+        "orderIndex": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "slug",
+        "name",
+        "version",
+        "isActive",
+        "pricePaise",
+        "allowedGuests",
+        "allowedEvents",
+        "validityDays",
+        "wishlistItemsLimit"
+      ]
+    },
+    "MembershipPlanVersion": {
+      "title": "MembershipPlanVersion",
+      "description": "Immutable versioned snapshot of a membership plan so price/limit updates only affect new purchases.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "version": { "type": "number" },
+        "pricePaise": { "type": "number" },
+        "allowedGuests": { "type": "number" },
+        "allowedEvents": { "type": "number" },
+        "validityDays": { "type": "number" },
+        "wishlistItemsLimit": { "type": "number" },
+        "createdByAdminEmail": { "type": "string", "maxLength": 160 },
+        "changeReason": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "planId",
+        "version",
+        "pricePaise",
+        "allowedGuests",
+        "allowedEvents",
+        "validityDays",
+        "wishlistItemsLimit",
+        "createdAt"
+      ]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Active tenant membership snapshot storing locked purchased entitlements, add-on capacities, and validity dates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planSlug": {
+          "type": "string",
+          "enum": ["shubh", "samriddhi", "saubhagya", "utsav", "maharaja", "rajsi", "shahi"]
+        },
+        "planName": { "type": "string", "maxLength": 80 },
+        "planVersion": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["active", "expired_readonly", "complimentary", "upgraded"]
+        },
+        "isComplimentary": { "type": "boolean" },
+        "baseAllowedGuests": { "type": "number" },
+        "addOnGuests": { "type": "number" },
+        "totalAllowedGuests": { "type": "number" },
+        "baseAllowedEvents": { "type": "number" },
+        "addOnEvents": { "type": "number" },
+        "totalAllowedEvents": { "type": "number" },
+        "baseValidityDays": { "type": "number" },
+        "addOnValidityDays": { "type": "number" },
+        "totalValidityDays": { "type": "number" },
+        "wishlistItemsLimit": { "type": "number" },
+        "removePlatformBranding": { "type": "boolean" },
+        "purchasedAtIso": { "type": "string", "maxLength": 64 },
+        "expiresAtIso": { "type": "string", "maxLength": 64 },
+        "totalPaidPaise": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "weddingId",
+        "ownerUserId",
+        "planId",
+        "planSlug",
+        "planName",
+        "planVersion",
+        "status",
+        "totalAllowedGuests",
+        "totalAllowedEvents",
+        "totalValidityDays",
+        "wishlistItemsLimit",
+        "totalPaidPaise"
+      ]
+    },
+    "AddOnPackage": {
+      "title": "AddOnPackage",
+      "description": "Configurable guest, event, or premium add-on package in integer paise.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["guests", "events", "premium"] },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "pricePaise": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "guestsAdded": { "type": "number" },
+        "eventsAdded": { "type": "number" },
+        "validityDaysAdded": { "type": "number" },
+        "orderIndex": { "type": "number" }
+      },
+      "required": ["id", "code", "category", "name", "pricePaise", "isActive"]
+    },
+    "MembershipOrder": {
+      "title": "MembershipOrder",
+      "description": "Immutable test-mode or verified membership and add-on order record stored in integer paise.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderRef": { "type": "string", "maxLength": 64 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "coupleNames": { "type": "string", "maxLength": 140 },
+        "orderType": {
+          "type": "string",
+          "enum": ["membership_purchase", "membership_upgrade", "addon_purchase", "complimentary_grant"]
+        },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planName": { "type": "string", "maxLength": 80 },
+        "planVersion": { "type": "number" },
+        "planBasePricePaise": { "type": "number" },
+        "upgradeCreditPaise": { "type": "number" },
+        "addOnsTotalPaise": { "type": "number" },
+        "promoDiscountPaise": { "type": "number" },
+        "netPayablePaise": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["test_mode_simulated", "complimentary_admin"] },
+        "paymentStatus": { "type": "string", "enum": ["succeeded_test_mode", "refunded_test_mode"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "orderRef",
+        "weddingId",
+        "ownerUserId",
+        "orderType",
+        "planId",
+        "planName",
+        "planVersion",
+        "planBasePricePaise",
+        "addOnsTotalPaise",
+        "netPayablePaise",
+        "paymentMode",
+        "paymentStatus",
+        "createdAt"
+      ]
+    },
+    "Promotion": {
+      "title": "Promotion",
+      "description": "Super Admin promotional discount code for paid membership purchases.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 120 },
+        "discountType": { "type": "string", "enum": ["percentage", "flat_paise"] },
+        "discountValue": { "type": "number" },
+        "minOrderPaise": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "validUntilIso": { "type": "string", "maxLength": 64 },
+        "usageCount": { "type": "number" },
+        "maxRedemptions": { "type": "number" }
+      },
+      "required": ["id", "code", "title", "discountType", "discountValue", "minOrderPaise", "isActive"]
+    },
+    "FeatureEntitlement": {
+      "title": "FeatureEntitlement",
+      "description": "Platform feature entitlement definition with minimum required plan and implementation status.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 64 },
+        "label": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 64 },
+        "minPlanSlug": {
+          "type": "string",
+          "enum": ["shubh", "samriddhi", "saubhagya", "utsav", "maharaja", "rajsi", "shahi"]
+        },
+        "implementationStatus": { "type": "string", "enum": ["active", "coming_soon"] }
+      },
+      "required": ["key", "label", "category", "minPlanSlug", "implementationStatus"]
+    },
+    "SecureQrConfig": {
+      "title": "SecureQrConfig",
+      "description": "Protected recipient UPI payment configuration controlled exclusively by Secure QR Lock. Never stores plaintext OTPs.",
+      "type": "object",
+      "properties": {
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "lockStatus": {
+          "type": "string",
+          "enum": [
+            "unregistered",
+            "locked_active",
+            "cooling_replacement_frozen",
+            "emergency_frozen",
+            "cancelled_frozen",
+            "admin_security_frozen"
+          ]
+        },
+        "giftingFrozen": { "type": "boolean" },
+        "freezeReason": { "type": "string", "maxLength": 400 },
+        "activeRecipientName": { "type": "string", "maxLength": 100 },
+        "activeUpiId": { "type": "string", "maxLength": 100 },
+        "activeVersion": { "type": "number" },
+        "activeConfigHash": { "type": "string", "maxLength": 64 },
+        "lockedAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "weddingId",
+        "ownerUserId",
+        "lockStatus",
+        "giftingFrozen",
+        "activeVersion",
+        "updatedAt"
+      ]
+    },
+    "SecurityAuditLog": {
+      "title": "SecurityAuditLog",
+      "description": "Immutable security audit record for Secure QR Lock, Google reauthentication, OTP challenges, and emergency freezes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "configVersion": { "type": "number" },
+        "configHash": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "weddingId",
+        "ownerUserId",
+        "actorEmail",
+        "actorRole",
+        "eventType",
+        "summary",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -461,7 +739,7 @@
     },
     "/commissionSettings/{settingId}": {
       "schema": { "$ref": "#/entities/CommissionSetting" },
-      "description": "Active platform commission setting."
+      "description": "Legacy V1 platform commission setting archive."
     },
     "/commissionHistory/{revisionId}": {
       "schema": { "$ref": "#/entities/CommissionHistory" },
@@ -498,6 +776,42 @@
     "/weddingCardTemplates/{templateId}": {
       "schema": { "$ref": "#/entities/WeddingCardTemplate" },
       "description": "Global wedding card templates catalog managed by Super Admin."
+    },
+    "/membershipPlans/{planId}": {
+      "schema": { "$ref": "#/entities/MembershipPlan" },
+      "description": "V2.0 one-time celebration membership plans catalog."
+    },
+    "/membershipPlanVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/MembershipPlanVersion" },
+      "description": "Immutable versioned snapshots of membership plans."
+    },
+    "/userMemberships/{weddingId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Active tenant membership snapshots storing locked entitlements and limits."
+    },
+    "/addOnPackages/{addOnId}": {
+      "schema": { "$ref": "#/entities/AddOnPackage" },
+      "description": "Configurable guest, event, and premium add-on packages."
+    },
+    "/membershipOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/MembershipOrder" },
+      "description": "Immutable test-mode membership and add-on order records."
+    },
+    "/promotions/{promoId}": {
+      "schema": { "$ref": "#/entities/Promotion" },
+      "description": "Super Admin promotional discount codes."
+    },
+    "/featureEntitlements/{featureKey}": {
+      "schema": { "$ref": "#/entities/FeatureEntitlement" },
+      "description": "Feature entitlement definitions and minimum required plan."
+    },
+    "/secureQrConfigs/{weddingId}": {
+      "schema": { "$ref": "#/entities/SecureQrConfig" },
+      "description": "Protected authoritative Secure QR Lock configuration."
+    },
+    "/securityAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityAuditLog" },
+      "description": "Append-only security audit trail for Secure QR Lock and payment protection."
     }
   }
 }
