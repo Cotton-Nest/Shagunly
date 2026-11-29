@@ -73,19 +73,41 @@ export type CommonBahiKhataGiftCategory =
   | 'direct_shagun'
   | 'gift_wishlist'
   | 'cash_gift'
-  | 'physical_gift';
+  | 'physical_gift'
+  | 'other_manual_gift';
 
 export type CommonBahiKhataPaymentMethod =
   | 'direct_upi_qr_demo'
   | 'provider_dynamic_qr_demo'
   | 'offline_cash'
-  | 'physical_gift_handover';
+  | 'physical_gift_handover'
+  | 'other_manual_entry';
 
 export type CommonBahiKhataVerificationSource =
   | 'host_manual_bahi_khata'
   | 'simulated_provider_webhook'
   | 'host_offline_record'
   | 'unverified_guest_report';
+
+/**
+ * Phase 7 Section 2 Corrective Requirement:
+ * Do not assume all future providers use identical webhook authentication mechanisms.
+ */
+export type ProviderWebhookAuthMechanism =
+  | 'sandbox_synthetic_signature_header'
+  | 'not_applicable_manual_bahi_khata'
+  | 'hmac_sha256_timestamp_plus_raw_body'
+  | 'hmac_sha256_raw_body_signature_header'
+  | 'asymmetric_rsa_or_partner_api_signature'
+  | 'bank_mtls_and_jws_detached_signature';
+
+/**
+ * Phase 7 Section 2 Corrective Requirement:
+ * Distinguish client/repository simulations from genuine atomic backend transactions.
+ */
+export type PaymentTransactionPersistenceMode =
+  | 'client_repository_simulation'
+  | 'option_c_atomic_backend_required';
 
 export interface ProviderAvailabilityStatusSpec {
   adapterId: PaymentProviderAdapterId;
@@ -94,7 +116,10 @@ export interface ProviderAvailabilityStatusSpec {
   availabilityStatus: 'active_development_sandbox' | 'inactive_candidate_pre_launch';
   supportsDynamicQrSimulation: boolean;
   supportsWebhookSimulation: boolean;
-  liveApiConnected: false; // Strictly locked to false in Phase 6
+  liveApiConnected: false; // Strictly locked to false in Phase 6 & 7
+  webhookAuthMechanism: ProviderWebhookAuthMechanism;
+  webhookAuthMechanismDescription: string;
+  persistenceMode: PaymentTransactionPersistenceMode;
   configurationReadiness:
     | 'ready_for_isolated_simulation'
     | 'awaiting_provider_selection_and_kyc'
@@ -111,6 +136,10 @@ export const PAYMENT_PROVIDER_ADAPTER_REGISTRY: ProviderAvailabilityStatusSpec[]
     supportsDynamicQrSimulation: true,
     supportsWebhookSimulation: true,
     liveApiConnected: false,
+    webhookAuthMechanism: 'sandbox_synthetic_signature_header',
+    webhookAuthMechanismDescription:
+      'Synthetic sandbox fixture header validation (development simulation only; not a production cryptographic webhook).',
+    persistenceMode: 'client_repository_simulation',
     configurationReadiness: 'ready_for_isolated_simulation',
     notes:
       'Active provider-neutral sandbox adapter for testing Direct UPI, Third-Party Verified Dynamic QR, 9-state payment lifecycle transitions, and synthetic webhook security fixtures.',
@@ -123,9 +152,13 @@ export const PAYMENT_PROVIDER_ADAPTER_REGISTRY: ProviderAvailabilityStatusSpec[]
     supportsDynamicQrSimulation: true,
     supportsWebhookSimulation: false,
     liveApiConnected: false,
+    webhookAuthMechanism: 'not_applicable_manual_bahi_khata',
+    webhookAuthMechanismDescription:
+      'No provider webhook; relies on host manual review and verification in Smart Bahi-Khata.',
+    persistenceMode: 'client_repository_simulation',
     configurationReadiness: 'ready_for_isolated_simulation',
     notes:
-      'Generates amount-specific demonstration UPI QR payloads bound to the host’s Secure QR Lock configuration. Requires manual host verification in Digital Bahi-Khata.',
+      'Generates strictly non-payable demonstration QR badges in development bound to the host’s Secure QR Lock hash. Requires manual host verification in Smart Bahi-Khata.',
   },
   {
     adapterId: 'cashfree_candidate_adapter',
@@ -135,9 +168,13 @@ export const PAYMENT_PROVIDER_ADAPTER_REGISTRY: ProviderAvailabilityStatusSpec[]
     supportsDynamicQrSimulation: false,
     supportsWebhookSimulation: false,
     liveApiConnected: false,
+    webhookAuthMechanism: 'hmac_sha256_timestamp_plus_raw_body',
+    webhookAuthMechanismDescription:
+      'Timestamp + raw payload concatenation signed via HMAC-SHA256 (x-webhook-timestamp & x-webhook-signature). Requires Option C backend.',
+    persistenceMode: 'option_c_atomic_backend_required',
     configurationReadiness: 'awaiting_provider_selection_and_kyc',
     notes:
-      'Prepared adapter contract only. Requires formal provider approval for personal gifting/beneficiary settlement, commercial fee schedule confirmation, and Option C server-side HMAC webhook verification.',
+      'Prepared adapter contract only. Requires formal provider approval for personal gifting/beneficiary settlement, commercial fee schedule confirmation, and Option C server-side webhook verification.',
   },
   {
     adapterId: 'razorpay_candidate_adapter',
@@ -147,6 +184,10 @@ export const PAYMENT_PROVIDER_ADAPTER_REGISTRY: ProviderAvailabilityStatusSpec[]
     supportsDynamicQrSimulation: false,
     supportsWebhookSimulation: false,
     liveApiConnected: false,
+    webhookAuthMechanism: 'hmac_sha256_raw_body_signature_header',
+    webhookAuthMechanismDescription:
+      'Raw request body digest signed via HMAC-SHA256 (X-Razorpay-Signature header without timestamp prefix). Requires Option C backend.',
+    persistenceMode: 'option_c_atomic_backend_required',
     configurationReadiness: 'awaiting_provider_selection_and_kyc',
     notes:
       'Prepared adapter contract only. Personal gifting use-case, sub-merchant onboarding, and transaction charges are not assumed and must be contractually verified.',
@@ -159,6 +200,10 @@ export const PAYMENT_PROVIDER_ADAPTER_REGISTRY: ProviderAvailabilityStatusSpec[]
     supportsDynamicQrSimulation: false,
     supportsWebhookSimulation: false,
     liveApiConnected: false,
+    webhookAuthMechanism: 'asymmetric_rsa_or_partner_api_signature',
+    webhookAuthMechanismDescription:
+      'Provider-specific partner callback signature / asymmetric key or IP-allowlisted digest verification. Requires Option C backend.',
+    persistenceMode: 'option_c_atomic_backend_required',
     configurationReadiness: 'awaiting_provider_selection_and_kyc',
     notes:
       'Prepared adapter contract only. Flat-fee or bank-direct UPI virtual address suitability for individual celebration hosts must be verified before activation.',
@@ -171,6 +216,10 @@ export const PAYMENT_PROVIDER_ADAPTER_REGISTRY: ProviderAvailabilityStatusSpec[]
     supportsDynamicQrSimulation: false,
     supportsWebhookSimulation: false,
     liveApiConnected: false,
+    webhookAuthMechanism: 'bank_mtls_and_jws_detached_signature',
+    webhookAuthMechanismDescription:
+      'Mutual TLS (mTLS) client certificate authentication combined with JWS/RSA payload signature verification on Option C backend.',
+    persistenceMode: 'option_c_atomic_backend_required',
     configurationReadiness: 'awaiting_option_c_webhook_backend',
     notes:
       'Prepared adapter contract for future direct bank PSP callback integration under Option C independent backend hosting.',
@@ -275,6 +324,7 @@ export interface ProviderIndependentPaymentRequest {
   expiresAtIso: string;
   confirmedAtIso?: string;
   linkedBahiKhataContributionId?: string;
+  persistenceMode: PaymentTransactionPersistenceMode;
   isSimulatedDevelopmentRecord: true;
 }
 
@@ -774,16 +824,16 @@ export class MockSandboxPaymentAdapter implements AbstractPaymentProviderAdapter
       ? 'Direct Shagun Blessing'
       : input.goal!.title;
 
-    // Construct amount-specific or provider-dynamic demonstration UPI URI bound strictly to Secure QR Lock
-    const encodedPayeeName = encodeURIComponent(lockedRef.recipientName);
-    const encodedNote = encodeURIComponent(
-      `ShagunShri Demo ${paymentRequestId} (${goalTitle})`
-    );
-    const upiUriPayload = `upi://pay?pa=${lockedRef.recipientUpiId}&pn=${encodedPayeeName}&am=${safeAmountInr}.00&cu=INR&tr=${providerOrderReference}&tn=${encodedNote}`;
+    // Phase 7 Section 2 Corrective Requirement:
+    // Ensure all simulated QR codes are strictly non-payable and NEVER generate a functional
+    // payment QR (`upi://pay?pa=...`) using actual recipient information during development.
+    const upiUriPayload = `shagunshri-sim-nonpayable://demo-qr?configHash=${encodeURIComponent(
+      lockedRef.lockedConfigHash
+    )}&orderRef=${encodeURIComponent(providerOrderReference)}&amountInr=${safeAmountInr}&currency=INR&payable=false`;
 
     const qrSvgDataUrl = buildSimulatedDynamicQrSvgDataUrl({
       qrReferenceId,
-      recipientUpiId: lockedRef.recipientUpiId,
+      recipientUpiId: `LOCKED-HASH-${lockedRef.lockedConfigHash.slice(0, 12)}`,
       amountInr: safeAmountInr,
       giftingMode,
     });
@@ -853,6 +903,7 @@ export class MockSandboxPaymentAdapter implements AbstractPaymentProviderAdapter
       createdAtIso,
       updatedAtIso: createdAtIso,
       expiresAtIso,
+      persistenceMode: 'client_repository_simulation',
       isSimulatedDevelopmentRecord: true,
     };
 
@@ -1003,16 +1054,21 @@ export class MockSandboxPaymentAdapter implements AbstractPaymentProviderAdapter
     const previousState = targetRequest.lifecycleState;
 
     // 2. Repeated / Duplicate event ID delivery (Idempotent No-Op)
+    // Phase 7 Section 2 Corrective Requirement:
+    // Ensure duplicate notifications are idempotent no-ops and NEVER downgrade verified payments!
     if (
       processedEventIds.has(event.eventId) ||
       (targetRequest.lifecycleState === 'verified' &&
         event.eventType === 'payment.verified' &&
         targetRequest.providerTransactionReference === event.providerTransactionReference)
     ) {
+      const preservedLifecycleState: PaymentLifecycleState =
+        previousState === 'verified' ? 'verified' : 'duplicate_notification';
       const updatedDuplicateReq: ProviderIndependentPaymentRequest = {
         ...targetRequest,
+        lifecycleState: preservedLifecycleState,
         duplicateAttemptCount: targetRequest.duplicateAttemptCount + 1,
-        statusReason: `Duplicate notification (${event.eventId}, attempt #${event.deliveryAttemptNumber}) safely ignored. Wishlist & Bahi-Khata were not incremented again.`,
+        statusReason: `Duplicate notification (${event.eventId}, attempt #${event.deliveryAttemptNumber}) safely ignored as idempotent no-op. Verified state preserved; Wishlist & Bahi-Khata were not incremented again.`,
         updatedAtIso: nowIso,
       };
       return {
@@ -1020,9 +1076,9 @@ export class MockSandboxPaymentAdapter implements AbstractPaymentProviderAdapter
         isIdempotentDuplicate: true,
         rejectionCode: 'DUPLICATE_EVENT_IDEMPOTENT_NOOP',
         previousState,
-        resultingState: 'duplicate_notification',
+        resultingState: preservedLifecycleState,
         shouldCreditBahiKhataAndWishlist: false,
-        summaryMessage: `Duplicate notification ${event.eventId} detected. Prevented double-crediting of ₹${targetRequest.amountInr}.`,
+        summaryMessage: `Duplicate notification ${event.eventId} detected (idempotent no-op). Preserved state "${preservedLifecycleState}" and prevented double-crediting of ₹${targetRequest.amountInr}.`,
         updatedRequest: updatedDuplicateReq,
       };
     }
@@ -1345,7 +1401,7 @@ export function runAllSyntheticWebhookSecurityFixtures(): {
       amountInr: 2101,
       amountPaise: 210100,
       currency: 'INR',
-      upiUriPayload: 'upi://pay?pa=aarav.ananya@okicici&am=2101.00&cu=INR',
+      upiUriPayload: `shagunshri-sim-nonpayable://demo-qr?configHash=${lockedHashA}&orderRef=ORD-TEST-${idSuffix}&amountInr=2101&payable=false`,
       qrSvgDataUrl: '',
       generatedAtIso: new Date(baseNow).toISOString(),
       expiresAtIso: new Date(baseNow + 15 * 60 * 1000).toISOString(),
@@ -1360,6 +1416,7 @@ export function runAllSyntheticWebhookSecurityFixtures(): {
     createdAtIso: new Date(baseNow).toISOString(),
     updatedAtIso: new Date(baseNow).toISOString(),
     expiresAtIso: new Date(baseNow + 15 * 60 * 1000).toISOString(),
+    persistenceMode: 'client_repository_simulation',
     isSimulatedDevelopmentRecord: true,
   });
 
@@ -1411,6 +1468,8 @@ export function runAllSyntheticWebhookSecurityFixtures(): {
         firstRun.accepted &&
         !secondRun.accepted &&
         secondRun.isIdempotentDuplicate &&
+        secondRun.resultingState === 'verified' &&
+        secondRun.updatedRequest?.lifecycleState === 'verified' &&
         credits === 1,
       rejectionCode: secondRun.rejectionCode,
       resultingState: secondRun.resultingState,
@@ -1850,6 +1909,19 @@ export function buildBahiKhataRecordFromPaymentRequest(params: {
     dynamicQrRef: request.dynamicQrMetadata.qrReferenceId,
     confirmedAtIso: request.confirmedAtIso,
     isSimulatedSandboxRecord: true,
+    // Phase 7 Smart Bahi-Khata Classifications
+    verificationClassification: isVerified
+      ? 'simulated_provider_verification'
+      : 'guest_reported_unverified',
+    thankYouStatus: 'pending',
+    persistenceMode: request.persistenceMode || 'client_repository_simulation',
+    reconciliationDiscrepancyType: isDuplicateUtr
+      ? 'duplicate_transaction_warning'
+      : request.lifecycleState === 'reconciliation_required'
+      ? 'conflicting_status'
+      : isVerified
+      ? 'none'
+      : 'pending_contribution',
   };
 }
 

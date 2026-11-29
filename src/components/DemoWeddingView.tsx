@@ -70,6 +70,7 @@ import {
   tLabel,
 } from '../utils/phase5EngagementEngine';
 import {
+  buildSimulatedDynamicQrSvgDataUrl,
   evaluateCelebrationGiftingAvailability,
   type GiftingExecutionMode,
   type ProviderIndependentPaymentRequest,
@@ -964,18 +965,18 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     ? secureQrState!.activeConfig!.recipientName
     : '';
   const demoUpiId = lockedUpiId;
+  // Phase 7 Section 2 Corrective Requirement:
+  // Ensure all simulated QR codes are strictly non-payable and NEVER generate a functional
+  // payment QR (`upi://pay?pa=...`) using actual recipient information during development.
   const demoUpiQrDataUrl =
     !hasVerifiedActiveQr || !lockedUpiId
       ? ''
-      : generateSvgQrCodeDataUrl(
-          `upi://pay?pa=${lockedUpiId}&pn=${encodeURIComponent(
-            lockedRecipientName
-          )}&am=${giftAmount}&cu=INR&tn=${encodeURIComponent(
-            selectedGoal?.title || 'Shagun Blessing'
-          )}`,
-          primaryColor,
-          '#FFFFFF'
-        );
+      : buildSimulatedDynamicQrSvgDataUrl({
+          qrReferenceId: `DEMO-NONPAYABLE-${(secureQrState?.activeConfig?.configHash || 'LOCKED').slice(0, 12)}`,
+          recipientUpiId: 'SIMULATED-NON-PAYABLE-DEMO',
+          amountInr: giftAmount,
+          giftingMode: modalGiftingMode,
+        });
 
   // Background pattern / texture CSS overlay
   const backgroundPatternStyle = useMemo<React.CSSProperties>(() => {

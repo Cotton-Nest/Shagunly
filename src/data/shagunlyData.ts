@@ -205,6 +205,56 @@ export interface WishlistGoal {
   orderIndex?: number;
   hideTargetPublicly?: boolean;
   hideProgressPublicly?: boolean;
+  /** Phase 7 Section 11: Wishlist overfunding and delayed contribution tracking */
+  overfundedAmountInr?: number;
+  overfundingNote?: string;
+}
+
+export type BahiKhataVerificationClassification =
+  | 'guest_reported_unverified'
+  | 'host_manually_confirmed'
+  | 'host_recorded_cash_gift'
+  | 'host_recorded_physical_gift'
+  | 'simulated_provider_verification'
+  | 'future_genuine_provider_verification';
+
+export type BahiKhataThankYouStatus =
+  | 'pending'
+  | 'draft_prepared'
+  | 'sent_acknowledged';
+
+export type BahiKhataReconciliationDiscrepancyType =
+  | 'none'
+  | 'pending_contribution'
+  | 'unmatched_reference'
+  | 'duplicate_transaction_warning'
+  | 'amount_discrepancy'
+  | 'delayed_notification'
+  | 'conflicting_status'
+  | 'incorrect_recipient_warning';
+
+export interface BahiKhataCorrectionAuditEntry {
+  correctionId: string;
+  originalContributionId: string;
+  correctionReason: string;
+  correctedFields: Array<{
+    fieldName: string;
+    previousValue: string;
+    updatedValue: string;
+  }>;
+  authorisedActorReference: string;
+  correctionTimestamp: string;
+  previousStatus: string;
+  updatedStatus: string;
+}
+
+export interface HostCelebrationModeConfig {
+  enabled: boolean;
+  activatedAtIso?: string;
+  deactivatedAtIso?: string;
+  suppressNonCriticalNotifications: boolean;
+  accumulatedPendingContributionIds: string[];
+  postCelebrationReviewRequired: boolean;
 }
 
 export interface GuestBlessing {
@@ -260,12 +310,18 @@ export interface ContributionRecord {
   /** Phase 6: Provider-Independent Digital Gifting & Common Smart Bahi-Khata fields */
   paymentRequestId?: string;
   giftingMode?: 'direct_upi_mode' | 'third_party_verified_mode';
-  giftCategory?: 'direct_shagun' | 'gift_wishlist' | 'cash_gift' | 'physical_gift';
+  giftCategory?:
+    | 'direct_shagun'
+    | 'gift_wishlist'
+    | 'cash_gift'
+    | 'physical_gift'
+    | 'other_manual_gift';
   paymentMethod?:
     | 'direct_upi_qr_demo'
     | 'provider_dynamic_qr_demo'
     | 'offline_cash'
-    | 'physical_gift_handover';
+    | 'physical_gift_handover'
+    | 'other_manual_entry';
   verificationSource?:
     | 'host_manual_bahi_khata'
     | 'simulated_provider_webhook'
@@ -285,6 +341,21 @@ export interface ContributionRecord {
   dynamicQrRef?: string;
   confirmedAtIso?: string;
   isSimulatedSandboxRecord?: boolean;
+  /** Phase 7: Smart Bahi-Khata & Intelligent Reconciliation fields */
+  verificationClassification?: BahiKhataVerificationClassification;
+  /** Optional host-estimated value for physical gifts — kept strictly separate from monetary gift totals */
+  estimatedPhysicalValueInr?: number;
+  giftDescription?: string;
+  privateNotes?: string;
+  thankYouStatus?: BahiKhataThankYouStatus;
+  thankYouAcknowledgedAtIso?: string;
+  thankYouLanguage?: 'en' | 'hi';
+  isExplicitManualWishlistAllocation?: boolean;
+  reconciliationDiscrepancyType?: BahiKhataReconciliationDiscrepancyType;
+  hostReconciliationReviewNote?: string;
+  reconciledAtIso?: string;
+  persistenceMode?: 'client_repository_simulation' | 'option_c_atomic_backend_required';
+  correctionHistory?: BahiKhataCorrectionAuditEntry[];
 }
 
 export interface GuestbookEntry {
@@ -472,6 +543,8 @@ export interface DemoWeddingData {
   recipientUpiId?: string;
   recipientAccountHolder?: string;
   managedGuests?: ManagedCelebrationGuest[];
+  /** Phase 7 Section 9: Host Celebration Mode (Quiet Event-Day Gifting Mode) */
+  celebrationModeConfig?: HostCelebrationModeConfig;
 }
 
 export interface WeddingThemeSpec {

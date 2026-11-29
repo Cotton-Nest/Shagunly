@@ -124,6 +124,19 @@ import {
   type SimulatedProviderWebhookEvent,
   type ProviderWebhookProcessResult,
 } from '../services/providerIndependentGiftingEngine';
+import {
+  DEFAULT_SUPER_ADMIN_BAHI_KHATA_GOVERNANCE_CONFIG,
+  buildManualBahiKhataGiftRecord,
+  applyControlledBahiKhataCorrection,
+  buildUpdatedCelebrationModeState,
+  type SuperAdminBahiKhataGovernanceConfig,
+  type CreateManualBahiKhataGiftInput,
+} from '../utils/smartBahiKhataEngine';
+import type {
+  BahiKhataCorrectionAuditEntry,
+  BahiKhataReconciliationDiscrepancyType,
+  BahiKhataThankYouStatus,
+} from '../data/shagunlyData';
 
 const TENANT_STORAGE_KEY = 'shagunly_saas_tenants_v4';
 const DRAFTS_STORAGE_KEY = 'shagunly_saas_drafts_v3';
@@ -153,9 +166,10 @@ const CONSUMED_LEDGER_STORAGE_KEY = 'shagunshri_v3_consumed_ledger';
 const GUEST_GROUPS_STORAGE_KEY = 'shagunshri_v3_guest_groups';
 // Phase 5 Storage Keys
 const REMINDER_TEMPLATES_STORAGE_KEY = 'shagunshri_v5_reminder_templates';
-// Phase 6 Isolated Sandbox Storage Keys
+// Phase 6 & 7 Isolated Sandbox Storage Keys
 const PAYMENT_GOVERNANCE_STORAGE_KEY = 'shagunshri_v6_payment_governance_sandbox';
 const ISOLATED_PAYMENT_REQUESTS_STORAGE_KEY = 'shagunshri_v6_isolated_payment_requests_sandbox';
+const BAHI_KHATA_GOVERNANCE_STORAGE_KEY = 'shagunshri_v7_bahi_khata_governance_sandbox';
 
 export interface CommissionSettingsState {
   id: string;
@@ -646,6 +660,57 @@ interface TenantContextType {
     success: boolean;
     error?: string;
     record?: ContributionRecord;
+  };
+  // Phase 7 — Smart Bahi-Khata & Intelligent Reconciliation Methods
+  bahiKhataGovernanceConfig: SuperAdminBahiKhataGovernanceConfig;
+  updateBahiKhataGovernanceConfig: (
+    patch: Partial<SuperAdminBahiKhataGovernanceConfig>,
+    adminEmail?: string
+  ) => void;
+  recordManualSmartBahiKhataGift: (
+    input: Omit<CreateManualBahiKhataGiftInput, 'explicitManualWishlistGoal'> & {
+      explicitManualWishlistGoalId?: string;
+    }
+  ) => {
+    success: boolean;
+    error?: string;
+    record?: ContributionRecord;
+  };
+  updateContributionThankYouStatus: (params: {
+    weddingId: string;
+    contributionId: string;
+    thankYouStatus: BahiKhataThankYouStatus;
+    language?: 'en' | 'hi';
+  }) => { success: boolean; error?: string };
+  applySmartBahiKhataCorrection: (params: {
+    weddingId: string;
+    contributionId: string;
+    actorRole: 'host' | 'super_admin' | 'guest';
+    authorisedActorReference: string;
+    correctionReason: string;
+    updates: {
+      contributorName?: string;
+      relation?: string;
+      giftDescription?: string;
+      privateNotes?: string;
+      bahiKhataStatus?: 'pending_verification' | 'confirmed' | 'rejected';
+      reconciliationDiscrepancyType?: BahiKhataReconciliationDiscrepancyType;
+      hostReconciliationReviewNote?: string;
+      estimatedPhysicalValueInr?: number;
+    };
+  }) => {
+    success: boolean;
+    error?: string;
+    updatedRecord?: ContributionRecord;
+    auditEntry?: BahiKhataCorrectionAuditEntry;
+  };
+  toggleHostCelebrationMode: (
+    weddingId: string,
+    enable: boolean
+  ) => {
+    success: boolean;
+    bannerMessage: string;
+    postCelebrationQueueCount: number;
   };
 }
 
@@ -1146,6 +1211,23 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     )
   );
   const [processedWebhookEventIds, setProcessedWebhookEventIds] = useState<string[]>([]);
+
+  // Phase 7: Super Admin Smart Bahi-Khata Governance Config
+  const [bahiKhataGovernanceConfig, setBahiKhataGovernanceConfig] =
+    useState<SuperAdminBahiKhataGovernanceConfig>(() => ({
+      ...DEFAULT_SUPER_ADMIN_BAHI_KHATA_GOVERNANCE_CONFIG,
+      ...loadFromStorage<Partial<SuperAdminBahiKhataGovernanceConfig>>(
+        BAHI_KHATA_GOVERNANCE_STORAGE_KEY,
+        {}
+      ),
+    }));
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(
+      BAHI_KHATA_GOVERNANCE_STORAGE_KEY,
+      bahiKhataGovernanceConfig
+    );
+  }, [bahiKhataGovernanceConfig]);
 
   useEffect(() => {
     defaultCelebrationRepository.saveLocal(
@@ -4015,9 +4097,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               paymentStatus: 'succeeded' as const,
               settlementStatus: 'allocated_demo' as const,
               verifiedAtIso: nowIso,
-              displayDate: 'Verified in Digital Bahi-Khata',
+              reconciledAtIso: nowIso,
+              displayDate: 'Host Manually Confirmed in Smart Bahi-Khata',
               isDuplicateUtr: false,
               suspiciousReason: undefined,
+              // Phase 7 Section 7: Host manually confirming a contribution must NEVER make it appear bank/provider verified
+              verificationClassification: 'host_manually_confirmed' as const,
+              reconciliationDiscrepancyType: 'none' as const,
             };
           } else {
             return {
@@ -4026,7 +4112,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               paymentStatus: 'failed' as const,
               settlementStatus: 'held_for_review' as const,
               verifiedAtIso: nowIso,
-              displayDate: 'Rejected in Digital Bahi-Khata',
+              reconciledAtIso: nowIso,
+              displayDate: 'Rejected in Smart Bahi-Khata',
             };
           }
         });
@@ -4040,6 +4127,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           const nextPendingCount = Math.max(0, (g.pendingContributorsCount || 1) - 1);
           if (action === 'confirm') {
             const nextConfirmed = g.raisedAmount + currentTarget.giftAmountInr;
+            const excess = Math.max(0, nextConfirmed - g.targetAmount);
             return {
               ...g,
               raisedAmount: nextConfirmed,
@@ -4047,6 +4135,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               contributorsCount: g.contributorsCount + 1,
               pendingContributorsCount: nextPendingCount,
               isFulfilled: Boolean(g.isFulfilled) || nextConfirmed >= g.targetAmount,
+              overfundedAmountInr: excess > 0 ? excess : g.overfundedAmountInr,
+              overfundingNote:
+                excess > 0
+                  ? `Goal exceeded target of ₹${g.targetAmount.toLocaleString(
+                      'en-IN'
+                    )} by ₹${excess.toLocaleString(
+                      'en-IN'
+                    )}. Full contribution preserved in Smart Bahi-Khata.`
+                  : g.overfundingNote,
             };
           } else {
             return {
@@ -4195,7 +4292,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   paymentStatus: 'succeeded' as const,
                   settlementStatus: 'allocated_demo' as const,
                   verifiedAtIso: nowIso,
-                  displayDate: 'Bulk Verified by Host in Digital Bahi-Khata',
+                  reconciledAtIso: nowIso,
+                  displayDate: 'Bulk Confirmed by Host in Smart Bahi-Khata',
+                  verificationClassification: 'host_manually_confirmed' as const,
+                  reconciliationDiscrepancyType: 'none' as const,
                 }
               : c
           ),
@@ -4203,6 +4303,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             const delta = deltaByGoal[g.id];
             if (!delta) return g;
             const nextConfirmed = g.raisedAmount + delta.amount;
+            const excess = Math.max(0, nextConfirmed - g.targetAmount);
             return {
               ...g,
               raisedAmount: nextConfirmed,
@@ -4213,6 +4314,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 (g.pendingContributorsCount || 0) - delta.count
               ),
               isFulfilled: Boolean(g.isFulfilled) || nextConfirmed >= g.targetAmount,
+              overfundedAmountInr: excess > 0 ? excess : g.overfundedAmountInr,
+              overfundingNote:
+                excess > 0
+                  ? `Goal exceeded target of ₹${g.targetAmount.toLocaleString(
+                      'en-IN'
+                    )} by ₹${excess.toLocaleString('en-IN')}.`
+                  : g.overfundingNote,
             };
           }),
         };
@@ -5630,6 +5738,334 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { success: true, record };
   };
 
+  /**
+   * Phase 7 Section 16: Super Admin Smart Bahi-Khata Governance Controls
+   */
+  const updateBahiKhataGovernanceConfig = (
+    patch: Partial<SuperAdminBahiKhataGovernanceConfig>,
+    adminEmail = 'adityaa.451485@gmail.com'
+  ) => {
+    const nowIso = new Date().toISOString();
+    setBahiKhataGovernanceConfig((prev) => ({
+      ...prev,
+      ...patch,
+      csvExportPermissionsByPlan: {
+        ...prev.csvExportPermissionsByPlan,
+        ...(patch.csvExportPermissionsByPlan || {}),
+      },
+      updatedAtIso: nowIso,
+      updatedByEmail: adminEmail,
+    }));
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'BAHI_KHATA_GOVERNANCE_UPDATED',
+      'smart_bahi_khata_governance',
+      `Updated Smart Bahi-Khata & Reconciliation governance configuration.`
+    );
+  };
+
+  /**
+   * Phase 7 Section 5, 7, 11: Record manual cash gift, physical gift, or other manual gift
+   */
+  const recordManualSmartBahiKhataGift = (
+    input: Omit<CreateManualBahiKhataGiftInput, 'explicitManualWishlistGoal'> & {
+      explicitManualWishlistGoalId?: string;
+    }
+  ): {
+    success: boolean;
+    error?: string;
+    record?: ContributionRecord;
+  } => {
+    const targetWedding = weddings.find((w) => w.id === input.celebrationId);
+    if (!targetWedding) {
+      return { success: false, error: 'Celebration not found.' };
+    }
+
+    if (
+      input.giftCategory === 'cash_gift' &&
+      !bahiKhataGovernanceConfig.manualCashGiftRecordingEnabled
+    ) {
+      return {
+        success: false,
+        error: 'Manual cash gift recording is currently paused by Super Admin.',
+      };
+    }
+    if (
+      input.giftCategory === 'physical_gift' &&
+      !bahiKhataGovernanceConfig.manualPhysicalGiftRecordingEnabled
+    ) {
+      return {
+        success: false,
+        error: 'Manual physical gift recording is currently paused by Super Admin.',
+      };
+    }
+    if (
+      input.giftCategory === 'other_manual_gift' &&
+      !bahiKhataGovernanceConfig.otherManualGiftRecordingEnabled
+    ) {
+      return {
+        success: false,
+        error: 'Manual celebration gift recording is currently paused by Super Admin.',
+      };
+    }
+
+    const explicitGoal =
+      input.explicitManualWishlistGoalId &&
+      input.giftCategory !== 'physical_gift'
+        ? targetWedding.wishlist.find((g) => g.id === input.explicitManualWishlistGoalId) ||
+          null
+        : null;
+
+    const creation = buildManualBahiKhataGiftRecord({
+      ...input,
+      contributorName: sanitizeUserText(input.contributorName, 80),
+      contributorRelation: sanitizeUserText(input.contributorRelation || '', 60),
+      giftDescription: sanitizeUserText(input.giftDescription, 160),
+      privateNotes: sanitizeUserText(input.privateNotes || '', 300),
+      explicitManualWishlistGoal: explicitGoal,
+    });
+
+    if (!creation.success || !creation.record) {
+      return creation;
+    }
+
+    const newRecord = creation.record;
+
+    setWeddings((prev) =>
+      prev.map((w) => {
+        if (w.id !== targetWedding.id) return w;
+
+        const nextWishlist =
+          explicitGoal && newRecord.giftAmountInr > 0
+            ? w.wishlist.map((g) => {
+                if (g.id !== explicitGoal.id) return g;
+                const nextRaised = g.raisedAmount + newRecord.giftAmountInr;
+                const excess = Math.max(0, nextRaised - g.targetAmount);
+                return {
+                  ...g,
+                  raisedAmount: nextRaised,
+                  contributorsCount: g.contributorsCount + 1,
+                  isFulfilled: Boolean(g.isFulfilled) || nextRaised >= g.targetAmount,
+                  overfundedAmountInr: excess > 0 ? excess : g.overfundedAmountInr,
+                  overfundingNote:
+                    excess > 0
+                      ? `Goal exceeded target of ₹${g.targetAmount.toLocaleString(
+                          'en-IN'
+                        )} by ₹${excess.toLocaleString(
+                          'en-IN'
+                        )} via explicit manual host allocation.`
+                      : g.overfundingNote,
+                };
+              })
+            : w.wishlist;
+
+        return {
+          ...w,
+          wishlist: nextWishlist,
+          contributions: [newRecord, ...(w.contributions || [])],
+        };
+      })
+    );
+
+    recordAuditLog(
+      targetWedding.ownerEmail || 'host@shagunshri.in',
+      'couple_host',
+      'SMART_BAHI_KHATA_MANUAL_GIFT_RECORDED',
+      newRecord.id,
+      `Recorded manual ${newRecord.giftCategory} (${newRecord.transactionRef}) from ${
+        newRecord.contributorName
+      } in Smart Bahi-Khata.`
+    );
+
+    recordSparkWrite(1);
+    return { success: true, record: newRecord };
+  };
+
+  /**
+   * Phase 7 Section 12: Update Thank-You Status on a Bahi-Khata Contribution
+   */
+  const updateContributionThankYouStatus = (params: {
+    weddingId: string;
+    contributionId: string;
+    thankYouStatus: BahiKhataThankYouStatus;
+    language?: 'en' | 'hi';
+  }): { success: boolean; error?: string } => {
+    const targetWedding = weddings.find((w) => w.id === params.weddingId);
+    if (!targetWedding) {
+      return { success: false, error: 'Celebration not found.' };
+    }
+    const nowIso = new Date().toISOString();
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === params.weddingId
+          ? {
+              ...w,
+              contributions: (w.contributions || []).map((c) =>
+                c.id === params.contributionId
+                  ? {
+                      ...c,
+                      thankYouStatus: params.thankYouStatus,
+                      thankYouLanguage: params.language || c.thankYouLanguage || 'en',
+                      thankYouAcknowledgedAtIso:
+                        params.thankYouStatus === 'sent_acknowledged'
+                          ? nowIso
+                          : c.thankYouAcknowledgedAtIso,
+                    }
+                  : c
+              ),
+            }
+          : w
+      )
+    );
+    recordSparkWrite(1);
+    return { success: true };
+  };
+
+  /**
+   * Phase 7 Section 15: Controlled Correction Workflow with Immutable Audit History
+   */
+  const applySmartBahiKhataCorrection = (params: {
+    weddingId: string;
+    contributionId: string;
+    actorRole: 'host' | 'super_admin' | 'guest';
+    authorisedActorReference: string;
+    correctionReason: string;
+    updates: {
+      contributorName?: string;
+      relation?: string;
+      giftDescription?: string;
+      privateNotes?: string;
+      bahiKhataStatus?: 'pending_verification' | 'confirmed' | 'rejected';
+      reconciliationDiscrepancyType?: BahiKhataReconciliationDiscrepancyType;
+      hostReconciliationReviewNote?: string;
+      estimatedPhysicalValueInr?: number;
+    };
+  }): {
+    success: boolean;
+    error?: string;
+    updatedRecord?: ContributionRecord;
+    auditEntry?: BahiKhataCorrectionAuditEntry;
+  } => {
+    const targetWedding = weddings.find((w) => w.id === params.weddingId);
+    if (!targetWedding) {
+      return { success: false, error: 'Celebration not found.' };
+    }
+    const targetRecord = (targetWedding.contributions || []).find(
+      (c) => c.id === params.contributionId
+    );
+    if (!targetRecord) {
+      return { success: false, error: 'Contribution record not found.' };
+    }
+
+    const correction = applyControlledBahiKhataCorrection({
+      record: targetRecord,
+      actorRole: params.actorRole,
+      authorisedActorReference: params.authorisedActorReference,
+      correctionReason: sanitizeUserText(params.correctionReason, 240),
+      updates: {
+        ...params.updates,
+        contributorName:
+          params.updates.contributorName !== undefined
+            ? sanitizeUserText(params.updates.contributorName, 80)
+            : undefined,
+        relation:
+          params.updates.relation !== undefined
+            ? sanitizeUserText(params.updates.relation, 60)
+            : undefined,
+        giftDescription:
+          params.updates.giftDescription !== undefined
+            ? sanitizeUserText(params.updates.giftDescription, 160)
+            : undefined,
+        privateNotes:
+          params.updates.privateNotes !== undefined
+            ? sanitizeUserText(params.updates.privateNotes, 300)
+            : undefined,
+        hostReconciliationReviewNote:
+          params.updates.hostReconciliationReviewNote !== undefined
+            ? sanitizeUserText(params.updates.hostReconciliationReviewNote, 240)
+            : undefined,
+      },
+    });
+
+    if (!correction.success || !correction.updatedRecord || !correction.auditEntry) {
+      return correction;
+    }
+
+    const updatedRec = correction.updatedRecord;
+    const auditEntry = correction.auditEntry;
+
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === params.weddingId
+          ? {
+              ...w,
+              contributions: (w.contributions || []).map((c) =>
+                c.id === params.contributionId ? updatedRec : c
+              ),
+            }
+          : w
+      )
+    );
+
+    recordAuditLog(
+      params.authorisedActorReference,
+      params.actorRole,
+      'SMART_BAHI_KHATA_RECORD_CORRECTED',
+      params.contributionId,
+      `Correction ${auditEntry.correctionId} on ${targetRecord.transactionRef}: ${auditEntry.correctionReason} (${auditEntry.previousStatus} -> ${auditEntry.updatedStatus})`
+    );
+
+    recordSparkWrite(1);
+    return correction;
+  };
+
+  /**
+   * Phase 7 Section 9: Toggle Host Celebration Mode
+   * Never automatically approves pending contributions when Celebration Mode ends!
+   */
+  const toggleHostCelebrationMode = (
+    weddingId: string,
+    enable: boolean
+  ): {
+    success: boolean;
+    bannerMessage: string;
+    postCelebrationQueueCount: number;
+  } => {
+    const targetWedding = weddings.find((w) => w.id === weddingId) || activeWedding;
+    const evaluation = buildUpdatedCelebrationModeState({
+      currentConfig: targetWedding.celebrationModeConfig,
+      enable,
+      contributions: targetWedding.contributions || [],
+    });
+
+    setWeddings((prev) =>
+      prev.map((w) =>
+        w.id === targetWedding.id
+          ? {
+              ...w,
+              celebrationModeConfig: evaluation.updatedConfig,
+            }
+          : w
+      )
+    );
+
+    recordAuditLog(
+      targetWedding.ownerEmail || 'host@shagunshri.in',
+      'couple_host',
+      enable ? 'CELEBRATION_MODE_ACTIVATED' : 'CELEBRATION_MODE_DEACTIVATED',
+      targetWedding.id || weddingId,
+      evaluation.bannerMessage
+    );
+
+    recordSparkWrite(1);
+    return {
+      success: true,
+      bannerMessage: evaluation.bannerMessage,
+      postCelebrationQueueCount: evaluation.postCelebrationQueueIds.length,
+    };
+  };
+
   const resetAllDemoTenants = () => {
     localStorage.removeItem(TENANT_STORAGE_KEY);
     localStorage.removeItem(DRAFTS_STORAGE_KEY);
@@ -5794,6 +6230,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         markGuestIHavePaid,
         triggerSimulatedProviderNotification,
         recordOfflineCashOrPhysicalGift,
+        bahiKhataGovernanceConfig,
+        updateBahiKhataGovernanceConfig,
+        recordManualSmartBahiKhataGift,
+        updateContributionThankYouStatus,
+        applySmartBahiKhataCorrection,
+        toggleHostCelebrationMode,
       }}
     >
       {children}

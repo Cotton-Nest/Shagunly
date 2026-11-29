@@ -66,6 +66,10 @@ import {
   runAllSyntheticWebhookSecurityFixtures,
   type SyntheticWebhookSecurityScenarioResult,
 } from '../services/providerIndependentGiftingEngine';
+import {
+  computeSuperAdminFourWayFinancialSeparation,
+} from '../utils/smartBahiKhataEngine';
+import type { MembershipPlanId } from '../data/membershipArchitecture';
 
 type SuperAdminTab =
   | 'overview'
@@ -162,6 +166,9 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     toggleCelebrationGiftingSuspension,
     isolatedPaymentRequests,
     membershipOrders,
+    membershipPlans,
+    bahiKhataGovernanceConfig,
+    updateBahiKhataGovernanceConfig,
   } = useTenant();
 
   const [syntheticWebhookResults, setSyntheticWebhookResults] = useState<
@@ -1278,10 +1285,10 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 </div>
               </div>
 
-              {/* 2. Provider Adapter Availability & Configuration Readiness Matrix */}
+              {/* 2. Provider Adapter Availability, Webhook Auth Mechanism & Persistence Mode Matrix */}
               <div className="space-y-2.5">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#782F40]">
-                  Provider-Independent Adapter Registry &amp; Configuration Readiness
+                  Provider-Independent Adapter Registry, Polymorphic Webhook Auth &amp; Persistence Mode
                 </h3>
                 <div className="overflow-x-auto border border-[#E5DDD0] rounded-xl">
                   <table className="w-full text-left border-collapse text-xs">
@@ -1289,8 +1296,9 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                       <tr className="bg-[#FAF7F2] border-b border-[#E5DDD0] text-[10px] uppercase text-[#6E6366]">
                         <th className="py-2.5 px-3">Provider Adapter</th>
                         <th className="py-2.5 px-3">Supported Modes</th>
-                        <th className="py-2.5 px-3">Availability Status</th>
-                        <th className="py-2.5 px-3">Readiness Indicator</th>
+                        <th className="py-2.5 px-3">Webhook Auth Mechanism</th>
+                        <th className="py-2.5 px-3">Persistence Mode</th>
+                        <th className="py-2.5 px-3">Availability &amp; Readiness</th>
                         <th className="py-2.5 px-3">Live API Gate</th>
                       </tr>
                     </thead>
@@ -1305,18 +1313,31 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                             {prov.supportedGiftingModes.join(', ')}
                           </td>
                           <td className="py-2.5 px-3">
-                            <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                prov.availabilityStatus === 'active_development_sandbox'
-                                  ? 'bg-emerald-100 text-emerald-900'
-                                  : 'bg-amber-100 text-amber-900'
-                              }`}
-                            >
-                              {prov.availabilityStatus.replace(/_/g, ' ')}
-                            </span>
+                            <div className="font-mono text-[10px] font-bold text-[#782F40]">
+                              {prov.webhookAuthMechanism}
+                            </div>
+                            <div className="text-[10px] text-[#6E6366]">
+                              {prov.webhookAuthMechanismDescription}
+                            </div>
                           </td>
-                          <td className="py-2.5 px-3 text-[11px] font-medium">
-                            {prov.configurationReadiness.replace(/_/g, ' ')}
+                          <td className="py-2.5 px-3 font-mono text-[10px]">
+                            {prov.persistenceMode}
+                          </td>
+                          <td className="py-2.5 px-3 space-y-1">
+                            <div>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                  prov.availabilityStatus === 'active_development_sandbox'
+                                    ? 'bg-emerald-100 text-emerald-900'
+                                    : 'bg-amber-100 text-amber-900'
+                                }`}
+                              >
+                                {prov.availabilityStatus.replace(/_/g, ' ')}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-[#6E6366]">
+                              {prov.configurationReadiness.replace(/_/g, ' ')}
+                            </div>
                           </td>
                           <td className="py-2.5 px-3">
                             <span className="px-2 py-0.5 rounded bg-red-100 text-red-900 text-[10px] font-bold">
@@ -1501,6 +1522,192 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* 6. Phase 7 Section 16: Smart Bahi-Khata Governance, 4-Way Financial Separation & Export Permissions */}
+              {(() => {
+                const membershipRevInr = Math.round(
+                  membershipOrders.reduce((s, o) => s + (o.baseMembershipFeePaise || 0), 0) / 100
+                );
+                const addOnRevInr = Math.round(
+                  membershipOrders.reduce(
+                    (s, o) =>
+                      s +
+                      (o.guestAddOnsTotalPaise || 0) +
+                      (o.eventAddOnsTotalPaise || 0) +
+                      (o.validityAddOnsTotalPaise || 0) +
+                      (o.premiumAddOnsTotalPaise || 0),
+                    0
+                  ) / 100
+                );
+                const fourWay = computeSuperAdminFourWayFinancialSeparation({
+                  membershipRevenueInr: membershipRevInr,
+                  addOnRevenueInr: addOnRevInr,
+                  allWeddings: weddings,
+                  allPaymentRequests: isolatedPaymentRequests,
+                });
+
+                return (
+                  <div className="space-y-4 pt-4 border-t border-[#EFE8DC]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#782F40]">
+                          Phase 7 Section 16 · Smart Bahi-Khata &amp; Intelligent Reconciliation Governance
+                        </span>
+                        <h3 className="font-serif text-xl text-[#1F1A1C]">
+                          4-Way Financial Separation, Duplicate Transaction Monitor &amp; Export Permissions
+                        </h3>
+                      </div>
+                      <span className="px-3 py-1 rounded-lg bg-emerald-100 text-emerald-950 text-xs font-bold">
+                        Duplicate Attempts Blocked: {fourWay.duplicateTransactionAttemptCount} · Reconciliation Queue: {fourWay.reconciliationRequiredAcrossPlatformCount}
+                      </span>
+                    </div>
+
+                    {/* Strict 4-Way Financial Separation Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                      <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1">
+                        <div className="text-[11px] font-bold uppercase text-[#782F40]">
+                          1. Membership Package Revenue
+                        </div>
+                        <div className="font-serif text-2xl font-bold text-[#1F1A1C] tabular-nums">
+                          ₹{fourWay.membershipRevenueInr.toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[11px] text-[#6E6366]">
+                          ShagunShri SaaS tier joining fees (Test Mode)
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1">
+                        <div className="text-[11px] font-bold uppercase text-[#782F40]">
+                          2. Add-On Capacity Revenue
+                        </div>
+                        <div className="font-serif text-2xl font-bold text-[#1F1A1C] tabular-nums">
+                          ₹{fourWay.addOnRevenueInr.toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[11px] text-[#6E6366]">
+                          Guest &amp; Celebration add-on packs (SaaS Revenue)
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+                        <div className="text-[11px] font-bold uppercase text-emerald-950">
+                          3. Recipient Gift Amounts (Host Principal)
+                        </div>
+                        <div className="font-serif text-2xl font-bold text-emerald-900 tabular-nums">
+                          ₹{fourWay.recipientConfirmedGiftAmountsInr.toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[11px] text-emerald-800">
+                          100% host gift funds (₹0 platform revenue · Pending: ₹
+                          {fourWay.recipientPendingGiftAmountsInr.toLocaleString('en-IN')})
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1">
+                        <div className="text-[11px] font-bold uppercase text-amber-950">
+                          4. Future Confirmed Provider Charges
+                        </div>
+                        <div className="font-serif text-lg font-bold text-amber-900">
+                          {fourWay.futureConfirmedProviderChargesDisplay}
+                        </div>
+                        <div className="text-[11px] text-amber-800">
+                          Strictly separated from 0% ShagunShri commission
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Gift Recording Feature Controls & Reconciliation Switches */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
+                      {[
+                        {
+                          key: 'manualCashGiftRecordingEnabled' as const,
+                          label: 'Manual Cash Envelopes',
+                          val: bahiKhataGovernanceConfig.manualCashGiftRecordingEnabled,
+                        },
+                        {
+                          key: 'manualPhysicalGiftRecordingEnabled' as const,
+                          label: 'Manual Physical Gifts',
+                          val: bahiKhataGovernanceConfig.manualPhysicalGiftRecordingEnabled,
+                        },
+                        {
+                          key: 'otherManualGiftRecordingEnabled' as const,
+                          label: 'Other Manual Gifts',
+                          val: bahiKhataGovernanceConfig.otherManualGiftRecordingEnabled,
+                        },
+                        {
+                          key: 'syntheticBankStatementMatcherEnabled' as const,
+                          label: 'Synthetic Bank Matcher',
+                          val: bahiKhataGovernanceConfig.syntheticBankStatementMatcherEnabled,
+                        },
+                        {
+                          key: 'celebrationModeFeatureEnabled' as const,
+                          label: 'Host Celebration Mode',
+                          val: bahiKhataGovernanceConfig.celebrationModeFeatureEnabled,
+                        },
+                      ].map((ctrl) => (
+                        <label
+                          key={ctrl.key}
+                          className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="font-semibold text-[#1F1A1C]">{ctrl.label}</span>
+                          <input
+                            type="checkbox"
+                            checked={ctrl.val}
+                            onChange={(e) =>
+                              updateBahiKhataGovernanceConfig(
+                                { [ctrl.key]: e.target.checked },
+                                actorEmail
+                              )
+                            }
+                            className="w-4 h-4 accent-[#782F40]"
+                          />
+                        </label>
+                      ))}
+                    </div>
+
+                    {/* Membership-Wise CSV Export Permissions */}
+                    <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-2.5">
+                      <div className="text-xs font-bold text-[#1F1A1C]">
+                        Membership-Wise Smart Bahi-Khata CSV Export Permissions
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
+                        {membershipPlans.map((plan) => {
+                          const isAllowed = Boolean(
+                            bahiKhataGovernanceConfig.csvExportPermissionsByPlan?.[plan.id]
+                          );
+                          return (
+                            <label
+                              key={plan.id}
+                              className="p-2.5 rounded-lg bg-white border border-[#E5DDD0] flex items-center justify-between gap-1.5 cursor-pointer"
+                            >
+                              <div>
+                                <div className="font-bold text-[#1F1A1C]">{plan.name}</div>
+                                <div className="text-[10px] text-[#6E6366]">
+                                  {plan.joiningFeeInr === 0 ? 'Free' : `₹${plan.joiningFeeInr}`}
+                                </div>
+                              </div>
+                              <input
+                                type="checkbox"
+                                checked={isAllowed}
+                                onChange={(e) =>
+                                  updateBahiKhataGovernanceConfig(
+                                    {
+                                      csvExportPermissionsByPlan: {
+                                        ...bahiKhataGovernanceConfig.csvExportPermissionsByPlan,
+                                        [plan.id as MembershipPlanId]: e.target.checked,
+                                      },
+                                    },
+                                    actorEmail
+                                  )
+                                }
+                                className="w-4 h-4 accent-[#782F40]"
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Filters */}
