@@ -97,6 +97,25 @@ export type FontPairingStyle =
   | 'bodoni-jakarta'
   | 'lora-poppins';
 
+export type WebsiteLayoutStyleId =
+  | 'classic-scroll'
+  | 'premium-tab-grid'
+  | 'elegant-tile-list';
+
+export type WebsiteTileIconId =
+  | 'calendar'
+  | 'map-pin'
+  | 'book-open'
+  | 'images'
+  | 'mail-check'
+  | 'message-heart'
+  | 'camera'
+  | 'sparkles'
+  | 'qr-code'
+  | 'heart-handshake'
+  | 'gift'
+  | 'star';
+
 export type WebsiteSectionId =
   | 'welcome'
   | 'honoree'
@@ -106,10 +125,11 @@ export type WebsiteSectionId =
   | 'gallery'
   | 'venue'
   | 'rsvp'
-  | 'direct_shagun'
-  | 'wishlist'
   | 'guestbook'
   | 'memories'
+  | 'digital_invitation'
+  | 'direct_shagun'
+  | 'wishlist'
   | 'thank_you'
   | 'footer';
 
@@ -119,6 +139,7 @@ export interface WebsiteSectionSetting {
   orderIndex: number;
   customHeading?: string;
   customSubtitle?: string;
+  safeIconId?: WebsiteTileIconId;
   layoutVariant?: 'card-grid' | 'editorial-list' | 'compact-strip';
 }
 
@@ -412,6 +433,7 @@ export interface PostCelebrationModeConfig {
 
 export interface TenantThemeConfig {
   themeId: WeddingThemeId;
+  websiteLayout?: WebsiteLayoutStyleId;
   themeVersionLocked?: number;
   primaryColor: string;
   accentColor: string;
@@ -467,6 +489,7 @@ export interface TenantThemeConfig {
     venue?: boolean;
     rsvp?: boolean;
     countdown?: boolean;
+    digital_invitation?: boolean;
   };
 }
 

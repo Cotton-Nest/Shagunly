@@ -383,6 +383,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       wishlist: wishlistGoals,
       themeConfig: {
         themeId: selectedTheme.id,
+        websiteLayout: 'premium-tab-grid',
         primaryColor: selectedTheme.primaryColor,
         accentColor: selectedTheme.accentColor,
         canvasBg: selectedTheme.canvasBg,
@@ -397,6 +398,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           gallery: true,
           guestbook: !disableGuestbook,
           thankYou: true,
+          digital_invitation: true,
         },
       },
       privacy: {

@@ -443,6 +443,9 @@ export function App() {
                     navigateToTab('dashboard');
                   }}
                   onSwitchCoupleSlug={(slug) => navigateToTab('wedding-page', slug)}
+                  onOpenWebInvitationCard={(cardSlug) =>
+                    navigateToTab('wedding-card-view', cardSlug)
+                  }
                 />
               ) : (
                 <section className="max-w-3xl mx-auto px-4 py-16">

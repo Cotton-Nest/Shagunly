@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import {
   MapPin,
   Heart,
@@ -27,6 +27,14 @@ import {
   Navigation,
   Users,
   Eye,
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  Images,
+  MailCheck,
+  Camera,
+  HeartHandshake,
+  Star,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -34,6 +42,7 @@ import {
   GuestBlessing,
   WeddingThemeSpec,
   WebsiteSectionId,
+  WebsiteTileIconId,
   PRESET_SHAGUN_AMOUNTS,
   calculateShagunBreakdown,
   formatInr,
@@ -51,6 +60,12 @@ import {
   getHeadingFontClass,
   getBodyFontClass,
   sanitizeStudioUrl,
+  resolveEffectiveWebsiteLayout,
+  getModularNavigationSections,
+  getCategoryAdaptedSectionCopy,
+  resolveDirectSectionOpen,
+  sanitizeTileIconId,
+  WEBSITE_SECTION_CATALOG,
 } from '../utils/websiteStudioEngine';
 import {
   getImageObjectPositionCss,
@@ -77,6 +92,45 @@ import {
   type ProviderWebhookProcessResult,
 } from '../services/providerIndependentGiftingEngine';
 
+const LazyWeddingCardCanvasPreview = React.lazy(() =>
+  import('./WeddingCardCanvasPreview').then((m) => ({
+    default: m.WeddingCardCanvasPreview,
+  }))
+);
+
+function renderSafeWebsiteTileIcon(
+  iconId: WebsiteTileIconId | undefined,
+  className = 'w-6 h-6'
+): React.ReactNode {
+  switch (sanitizeTileIconId(iconId, 'sparkles')) {
+    case 'calendar':
+      return <Calendar className={className} />;
+    case 'map-pin':
+      return <MapPin className={className} />;
+    case 'book-open':
+      return <BookOpen className={className} />;
+    case 'images':
+      return <Images className={className} />;
+    case 'mail-check':
+      return <MailCheck className={className} />;
+    case 'message-heart':
+      return <MessageSquareHeart className={className} />;
+    case 'camera':
+      return <Camera className={className} />;
+    case 'qr-code':
+      return <QrCode className={className} />;
+    case 'heart-handshake':
+      return <HeartHandshake className={className} />;
+    case 'gift':
+      return <Gift className={className} />;
+    case 'star':
+      return <Star className={className} />;
+    case 'sparkles':
+    default:
+      return <Sparkles className={className} />;
+  }
+}
+
 interface DemoWeddingViewProps {
   demoData: DemoWeddingData;
   onAddSimulatedBlessing?: (goalId: string, blessing: GuestBlessing) => void;
@@ -84,6 +138,7 @@ interface DemoWeddingViewProps {
   onOpenCreateStudio: () => void;
   onOpenDashboard?: () => void;
   onSwitchCoupleSlug?: (slug: string) => void;
+  onOpenWebInvitationCard?: (cardSlug: string) => void;
   isStudioPreview?: boolean;
   studioViewport?: 'desktop' | 'tablet' | 'mobile';
 }
@@ -293,11 +348,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   onOpenCreateStudio,
   onOpenDashboard,
   onSwitchCoupleSlug,
+  onOpenWebInvitationCard,
   isStudioPreview = false,
   studioViewport = 'desktop',
 }) => {
   const {
     weddings,
+    weddingCards,
     managedThemes,
     membershipPlans,
     platformSettings,
@@ -1228,6 +1285,186 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     if (s.id === 'memories' && !entitlements.canUseMemoriesBook && !isStudioPreview) return false;
     return true;
   });
+
+  const effectiveWebsiteLayout = resolveEffectiveWebsiteLayout(resolvedConfig);
+  const isModularLayout =
+    effectiveWebsiteLayout === 'premium-tab-grid' ||
+    effectiveWebsiteLayout === 'elegant-tile-list';
+
+  const modularTileSections = useMemo(
+    () =>
+      getModularNavigationSections({
+        sections: resolvedConfig.sections || [],
+        disableGuestbook: privacy.disableGuestbook,
+        canUseMemoriesBook: entitlements.canUseMemoriesBook,
+        isStudioPreview,
+        closeGifting: isPostCelebrationGiftingClosed,
+        hasGalleryPhotos: Boolean(demoData.gallery && demoData.gallery.length > 0),
+        hasThankYouNote: true,
+      }),
+    [
+      resolvedConfig.sections,
+      privacy.disableGuestbook,
+      entitlements.canUseMemoriesBook,
+      isStudioPreview,
+      isPostCelebrationGiftingClosed,
+      demoData.gallery,
+    ]
+  );
+
+  const matchingPublishedCards = useMemo(() => {
+    return (weddingCards || []).filter(
+      (c) =>
+        (c.weddingId === weddingIdKey || c.weddingSlug === demoData.slug) &&
+        (c.status === 'published' || (isStudioPreview && c.status !== 'archived'))
+    );
+  }, [weddingCards, weddingIdKey, demoData.slug, isStudioPreview]);
+
+  const [activeCardPreviewIndex, setActiveCardPreviewIndex] = useState<number>(0);
+  const [activeTileSection, setActiveTileSection] = useState<WebsiteSectionId | null>(null);
+  const savedScrollYRef = useRef<number>(0);
+  const studioExpandedViewRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isStudioPreview && activeTileSection && studioExpandedViewRef.current) {
+      studioExpandedViewRef.current.scrollIntoView({ behavior: 'auto', block: 'start' });
+    }
+  }, [isStudioPreview, activeTileSection]);
+
+  const scrollToWishlistSection = () => {
+    const el = document.getElementById('sec-wishlist');
+    if (el) {
+      el.scrollIntoView({
+        behavior: effectiveAnimationsEnabled ? 'smooth' : 'auto',
+        block: 'start',
+      });
+    }
+  };
+
+  const restoreSavedScrollPosition = () => {
+    if (isStudioPreview || typeof window === 'undefined') return;
+    const targetY = savedScrollYRef.current;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+    });
+  };
+
+  const handleOpenSectionTile = (sectionId: WebsiteSectionId) => {
+    if (!modularTileSections.some((s) => s.id === sectionId)) return;
+    if (!isStudioPreview && typeof window !== 'undefined') {
+      savedScrollYRef.current = window.scrollY;
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('section', sectionId);
+        window.history.pushState(
+          { ...(window.history.state || {}), shagunSection: sectionId },
+          '',
+          url.pathname + url.search
+        );
+      } catch {
+        // Ignore history mutation errors in restricted sandboxes
+      }
+    }
+    setActiveTileSection(sectionId);
+  };
+
+  const handleCloseSectionTile = (viaPopState = false) => {
+    if (
+      !viaPopState &&
+      !isStudioPreview &&
+      typeof window !== 'undefined'
+    ) {
+      try {
+        const url = new URL(window.location.href);
+        if (window.history.state?.shagunSection && url.searchParams.has('section')) {
+          window.history.back();
+          return;
+        }
+        if (url.searchParams.has('section')) {
+          url.searchParams.delete('section');
+          window.history.replaceState(
+            window.history.state,
+            '',
+            url.pathname + url.search
+          );
+        }
+      } catch {
+        // Ignore history mutation errors
+      }
+    }
+    setActiveTileSection(null);
+    restoreSavedScrollPosition();
+  };
+
+  // Reset open section panel on tenant/slug/layout switch & inspect direct ?section= query param
+  useEffect(() => {
+    setActiveCardPreviewIndex(0);
+    if (!isModularLayout) {
+      setActiveTileSection(null);
+      return;
+    }
+    if (isStudioPreview || typeof window === 'undefined') {
+      setActiveTileSection(null);
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const rawSection = params.get('section');
+    if (rawSection && rawSection.trim().toLowerCase() === 'wishlist') {
+      setActiveTileSection(null);
+      requestAnimationFrame(() => scrollToWishlistSection());
+      return;
+    }
+    const validInitial = resolveDirectSectionOpen(rawSection, modularTileSections);
+    setActiveTileSection(validInitial);
+  }, [demoData.id, demoData.slug, isModularLayout]);
+
+  // Listen to browser Back/Forward (popstate) and Escape key for expanded sections
+  useEffect(() => {
+    if (isStudioPreview || !isModularLayout || typeof window === 'undefined') return;
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const rawSection = params.get('section');
+      if (rawSection && rawSection.trim().toLowerCase() === 'wishlist') {
+        setActiveTileSection(null);
+        requestAnimationFrame(() => scrollToWishlistSection());
+        return;
+      }
+      const next = resolveDirectSectionOpen(rawSection, modularTileSections);
+      if (next) {
+        setActiveTileSection(next);
+      } else {
+        setActiveTileSection(null);
+        restoreSavedScrollPosition();
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isStudioPreview, isModularLayout, modularTileSections]);
+
+  useEffect(() => {
+    if (!activeTileSection || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' &&
+        !lightboxPhoto &&
+        !guestbookModalOpen &&
+        !memoryModalOpen &&
+        !selectedGoal &&
+        !reportModalOpen
+      ) {
+        handleCloseSectionTile(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeTileSection,
+    lightboxPhoto,
+    guestbookModalOpen,
+    memoryModalOpen,
+    selectedGoal,
+    reportModalOpen,
+  ]);
 
   const isCompactPreview = isStudioPreview && studioViewport === 'mobile';
   const showWhiteLabelFooter =
@@ -2385,6 +2622,160 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         );
       }
 
+      case 'digital_invitation': {
+        const adapted = getCategoryAdaptedSectionCopy(
+          'digital_invitation',
+          demoData.celebrationCategory,
+          guestLang
+        );
+        const safeCardIndex =
+          matchingPublishedCards.length > 0
+            ? Math.min(activeCardPreviewIndex, matchingPublishedCards.length - 1)
+            : 0;
+        const activeCard = matchingPublishedCards[safeCardIndex] || null;
+
+        return (
+          <section
+            id="sec-digital_invitation"
+            key="digital_invitation"
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            style={{ borderColor }}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+              <div>
+                <div
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider"
+                  style={{ color: primaryColor }}
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>{tLabel(guestLang, 'section_digital_invitation_kicker')}</span>
+                </div>
+                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
+                  {customHeading || adapted.title}
+                </h2>
+                <p className="text-xs sm:text-sm opacity-75 mt-1">
+                  {customSubtitle || adapted.subtitle}
+                </p>
+              </div>
+              {activeCard && onOpenWebInvitationCard && (
+                <button
+                  type="button"
+                  onClick={() => onOpenWebInvitationCard(activeCard.cardSlug)}
+                  className={`min-h-[44px] px-5 py-2.5 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${buttonRadiusClass}`}
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  <ExternalLink className="w-4 h-4" style={{ color: accentColor }} />
+                  <span>{tLabel(guestLang, 'tile_digital_invite_open_card')}</span>
+                </button>
+              )}
+            </div>
+
+            {activeCard ? (
+              <div
+                className="rounded-2xl border p-5 sm:p-8 space-y-6"
+                style={cardVariantStyle}
+              >
+                {matchingPublishedCards.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {matchingPublishedCards.map((c, idx) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setActiveCardPreviewIndex(idx)}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                          idx === safeCardIndex ? 'text-white' : ''
+                        }`}
+                        style={
+                          idx === safeCardIndex
+                            ? { backgroundColor: primaryColor, borderColor: primaryColor }
+                            : { borderColor, backgroundColor: canvasBg }
+                        }
+                      >
+                        {c.cardTitle || `Invitation Card ${idx + 1}`}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                  <div className="lg:col-span-6 flex justify-center">
+                    <div className="w-full max-w-md rounded-2xl overflow-hidden border shadow-sm" style={{ borderColor }}>
+                      <Suspense
+                        fallback={
+                          <div className="p-10 text-center text-xs opacity-70">
+                            Loading digital invitation card preview...
+                          </div>
+                        }
+                      >
+                        <LazyWeddingCardCanvasPreview
+                          card={activeCard}
+                          compactThumbnailMode={true}
+                          disableAnimations={!effectiveAnimationsEnabled}
+                          allowBrandingRemoval={entitlements.canRemoveBranding}
+                          hideVenuePrivacy={privacy.hideVenue}
+                        />
+                      </Suspense>
+                    </div>
+                  </div>
+                  <div className="lg:col-span-6 space-y-4">
+                    <div className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                      {activeCard.auspiciousInvocation || activeProfile.shortTag}
+                    </div>
+                    <h3 className={`${headingFontClass} text-2xl sm:text-3xl font-bold`}>
+                      {activeCard.coupleNamesDisplay || demoData.coupleNames}
+                    </h3>
+                    <p className="text-xs sm:text-sm opacity-80 leading-relaxed">
+                      {activeCard.invitationWording || demoData.welcomeNote}
+                    </p>
+                    <div className="p-4 rounded-xl border text-xs space-y-1.5" style={{ borderColor, backgroundColor: canvasBg }}>
+                      <div>
+                        <strong>{activeProfile.dateLabel}:</strong>{' '}
+                        {activeCard.weddingDate || demoData.weddingDate}
+                      </div>
+                      {!privacy.hideVenue && (
+                        <div>
+                          <strong>{activeProfile.venueLabel}:</strong>{' '}
+                          {activeCard.weddingVenue || `${demoData.venue}, ${demoData.city}`}
+                        </div>
+                      )}
+                      {activeCard.familyHostLine && (
+                        <div>
+                          <strong>Hosts:</strong> {activeCard.familyHostLine}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-[11px] opacity-70">
+                      {tLabel(guestLang, 'privacy_no_contact_exposed')}
+                    </div>
+                    {onOpenWebInvitationCard && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenWebInvitationCard(activeCard.cardSlug)}
+                        className={`min-h-[44px] px-5 py-2.5 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer ${buttonRadiusClass}`}
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        <span>{tLabel(guestLang, 'tile_digital_invite_open_card')}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border p-6 sm:p-8 text-center space-y-3" style={cardVariantStyle}>
+                <Sparkles className="w-7 h-7 mx-auto" style={{ color: primaryColor }} />
+                <h3 className={`${headingFontClass} text-2xl font-bold`}>
+                  {demoData.coupleNames} · {activeProfile.shortTag}
+                </h3>
+                <p className="text-xs sm:text-sm opacity-80 max-w-xl mx-auto">
+                  {tLabel(guestLang, 'tile_digital_invite_empty')}
+                </p>
+              </div>
+            )}
+          </section>
+        );
+      }
+
       case 'thank_you':
         return (
           <section
@@ -2579,7 +2970,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         }}
       />
 
-      {/* PHASE 5: RESPONSIVE GUEST MOBILE & DESKTOP QUICK-JUMP NAVIGATION + LANGUAGE SWITCHER */}
+      {/* RESPONSIVE QUICK HEADER NAVIGATION + LANGUAGE SWITCHER */}
       <nav
         aria-label="Celebration website quick navigation"
         className="sticky top-0 z-30 border-b px-4 sm:px-6 lg:px-8 py-2 backdrop-blur-md"
@@ -2589,52 +2980,82 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         }}
       >
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
-            <a
-              href="#sec-schedule"
-              className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-              style={{ color: primaryColor }}
-            >
-              {tLabel(guestLang, 'nav_schedule')}
-            </a>
-            <a
-              href="#sec-venue"
-              className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-            >
-              {tLabel(guestLang, 'nav_venue')}
-            </a>
-            <a
-              href="#sec-rsvp"
-              className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-            >
-              {tLabel(guestLang, 'nav_rsvp')}
-            </a>
-            {!privacy.disableGuestbook && (
-              <a
-                href="#sec-guestbook"
-                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+          {isModularLayout ? (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+              <span className={`${headingFontClass} text-sm sm:text-base font-bold truncate`} style={{ color: primaryColor }}>
+                {demoData.coupleNames}
+              </span>
+              <span className="opacity-40 hidden sm:inline">·</span>
+              <button
+                type="button"
+                onClick={scrollToWishlistSection}
+                className="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
+                style={{ borderColor, color: primaryColor, backgroundColor: canvasBg }}
               >
-                {tLabel(guestLang, 'nav_guestbook')}
-              </a>
-            )}
-            {(entitlements.canUseMemoriesBook || isStudioPreview) && (
+                <Gift className="w-3.5 h-3.5" />
+                <span>{tLabel(guestLang, 'nav_wishlist')}</span>
+              </button>
+              {!isPostCelebrationGiftingClosed &&
+                modularTileSections.some((s) => s.id === 'direct_shagun') && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenSectionTile('direct_shagun')}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 text-white"
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    <QrCode className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                    <span>{tLabel(guestLang, 'nav_gifting')}</span>
+                  </button>
+                )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
               <a
-                href="#sec-memories"
-                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-              >
-                {tLabel(guestLang, 'nav_memories')}
-              </a>
-            )}
-            {!isPostCelebrationGiftingClosed && (
-              <a
-                href="#sec-direct_shagun"
+                href="#sec-schedule"
                 className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
                 style={{ color: primaryColor }}
               >
-                {tLabel(guestLang, 'nav_gifting')}
+                {tLabel(guestLang, 'nav_schedule')}
               </a>
-            )}
-          </div>
+              <a
+                href="#sec-venue"
+                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+              >
+                {tLabel(guestLang, 'nav_venue')}
+              </a>
+              <a
+                href="#sec-rsvp"
+                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+              >
+                {tLabel(guestLang, 'nav_rsvp')}
+              </a>
+              {!privacy.disableGuestbook && (
+                <a
+                  href="#sec-guestbook"
+                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                >
+                  {tLabel(guestLang, 'nav_guestbook')}
+                </a>
+              )}
+              {(entitlements.canUseMemoriesBook || isStudioPreview) && (
+                <a
+                  href="#sec-memories"
+                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                >
+                  {tLabel(guestLang, 'nav_memories')}
+                </a>
+              )}
+              {!isPostCelebrationGiftingClosed && (
+                <a
+                  href="#sec-direct_shagun"
+                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                  style={{ color: primaryColor }}
+                >
+                  {tLabel(guestLang, 'nav_gifting')}
+                </a>
+              )}
+            </div>
+          )}
 
           {platformSettings.multilingualSupportEnabled !== false &&
             resolvedConfig.allowGuestLanguageSwitch !== false && (
@@ -2699,31 +3120,347 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 phase5Countdown.headlineEn}
             </p>
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <a
-                href="#sec-memories"
-                className={`px-4 py-2 text-white text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
-                style={{ backgroundColor: primaryColor }}
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>{tLabel(guestLang, 'nav_memories')}</span>
-              </a>
-              <a
-                href="#sec-guestbook"
-                className={`px-4 py-2 border text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
-                style={{ borderColor, backgroundColor: canvasBg }}
-              >
-                <MessageSquareHeart className="w-3.5 h-3.5" style={{ color: primaryColor }} />
-                <span>{tLabel(guestLang, 'nav_guestbook')}</span>
-              </a>
+              {isModularLayout ? (
+                <>
+                  {modularTileSections.some((s) => s.id === 'memories') && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSectionTile('memories')}
+                      className={`min-h-[44px] px-4 py-2 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${buttonRadiusClass}`}
+                      style={{ backgroundColor: primaryColor }}
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>{tLabel(guestLang, 'nav_memories')}</span>
+                    </button>
+                  )}
+                  {modularTileSections.some((s) => s.id === 'guestbook') && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSectionTile('guestbook')}
+                      className={`min-h-[44px] px-4 py-2 border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${buttonRadiusClass}`}
+                      style={{ borderColor, backgroundColor: canvasBg }}
+                    >
+                      <MessageSquareHeart className="w-3.5 h-3.5" style={{ color: primaryColor }} />
+                      <span>{tLabel(guestLang, 'nav_guestbook')}</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <a
+                    href="#sec-memories"
+                    className={`px-4 py-2 text-white text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>{tLabel(guestLang, 'nav_memories')}</span>
+                  </a>
+                  <a
+                    href="#sec-guestbook"
+                    className={`px-4 py-2 border text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                    style={{ borderColor, backgroundColor: canvasBg }}
+                  >
+                    <MessageSquareHeart className="w-3.5 h-3.5" style={{ color: primaryColor }} />
+                    <span>{tLabel(guestLang, 'nav_guestbook')}</span>
+                  </a>
+                </>
+              )}
             </div>
           </div>
         </section>
       )}
 
-      {/* ORDERED 14-SECTION CELEBRATION RENDERER */}
-      <main>
-        {orderedEnabledSections.map((sec) => renderSectionBlock(sec.id))}
-      </main>
+      {/* MAIN PUBLIC CELEBRATION CONTENT */}
+      {isModularLayout ? (
+        <main className="relative">
+          {!(isStudioPreview && activeTileSection) && (
+            <>
+              {/* 1. Always-visible Main Landing Sections (Cover Welcome, Honoree Spotlight, Countdown) */}
+              {orderedEnabledSections.some((s) => s.id === 'welcome') && renderSectionBlock('welcome')}
+              {orderedEnabledSections.some((s) => s.id === 'honoree') && renderSectionBlock('honoree')}
+              {orderedEnabledSections.some((s) => s.id === 'countdown') && renderSectionBlock('countdown')}
+
+          {/* 2. Large Interactive Section Navigation Tiles */}
+          {modularTileSections.length > 0 && (
+            <section
+              aria-label="Interactive Celebration Sections"
+              className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+              style={{ borderColor }}
+            >
+              <div className="mb-6">
+                <div
+                  className="text-xs font-bold uppercase tracking-wider"
+                  style={{ color: primaryColor }}
+                >
+                  {activeProfile.shortTag} · {demoData.weddingDate}
+                </div>
+                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
+                  {tLabel(guestLang, 'tile_explore_sections')}
+                </h2>
+                <p className="text-xs sm:text-sm opacity-75 mt-1 max-w-2xl">
+                  {tLabel(guestLang, 'tile_explore_sections_sub')}
+                </p>
+              </div>
+
+              {effectiveWebsiteLayout === 'elegant-tile-list' ? (
+                <div
+                  className={`grid gap-3.5 ${
+                    isStudioPreview && studioViewport === 'mobile'
+                      ? 'grid-cols-1'
+                      : 'grid-cols-1 md:grid-cols-2'
+                  }`}
+                >
+                  {modularTileSections.map((sec) => {
+                    const adapted = getCategoryAdaptedSectionCopy(
+                      sec.id,
+                      demoData.celebrationCategory,
+                      guestLang
+                    );
+                    const catalogMeta = WEBSITE_SECTION_CATALOG.find(
+                      (c) => c.id === sec.id
+                    );
+                    const displayTitle =
+                      sec.customHeading &&
+                      sec.customHeading !== catalogMeta?.defaultHeading
+                        ? sec.customHeading
+                        : adapted.title;
+                    const displaySubtitle =
+                      sec.customSubtitle &&
+                      sec.customSubtitle !== catalogMeta?.defaultSubtitle
+                        ? sec.customSubtitle
+                        : adapted.subtitle;
+                    const isDirectShagun = sec.id === 'direct_shagun';
+
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => handleOpenSectionTile(sec.id)}
+                        className={`group w-full min-h-[84px] p-4 sm:p-5 rounded-2xl border text-left flex items-center justify-between gap-4 cursor-pointer ${
+                          effectiveAnimationsEnabled
+                            ? 'transition-transform duration-200 hover:-translate-y-0.5'
+                            : ''
+                        }`}
+                        style={{
+                          ...cardVariantStyle,
+                          borderColor: isDirectShagun ? accentColor : borderColor,
+                        }}
+                      >
+                        <div className="flex items-center gap-4 min-w-0">
+                          <div
+                            className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: isDirectShagun
+                                ? primaryColor
+                                : activeTheme.isDarkTheme
+                                ? 'rgba(255,255,255,0.1)'
+                                : `${primaryColor}14`,
+                              color: isDirectShagun ? '#FFFFFF' : primaryColor,
+                            }}
+                          >
+                            {renderSafeWebsiteTileIcon(
+                              sec.safeIconId || adapted.defaultIconId,
+                              'w-5 h-5'
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className={`${headingFontClass} text-xl font-bold leading-snug truncate`}>
+                              {displayTitle}
+                            </div>
+                            <p className="text-xs opacity-75 line-clamp-2">{displaySubtitle}</p>
+                          </div>
+                        </div>
+                        <div
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0"
+                          style={{ color: primaryColor }}
+                        >
+                          <span className="hidden sm:inline">
+                            {tLabel(guestLang, 'tile_open_indicator')}
+                          </span>
+                          <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  className={`grid gap-3.5 sm:gap-4 ${
+                    isStudioPreview && studioViewport === 'mobile'
+                      ? 'grid-cols-2'
+                      : isStudioPreview && studioViewport === 'tablet'
+                      ? 'grid-cols-3'
+                      : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4'
+                  }`}
+                >
+                  {modularTileSections.map((sec) => {
+                    const adapted = getCategoryAdaptedSectionCopy(
+                      sec.id,
+                      demoData.celebrationCategory,
+                      guestLang
+                    );
+                    const catalogMeta = WEBSITE_SECTION_CATALOG.find(
+                      (c) => c.id === sec.id
+                    );
+                    const displayTitle =
+                      sec.customHeading &&
+                      sec.customHeading !== catalogMeta?.defaultHeading
+                        ? sec.customHeading
+                        : adapted.title;
+                    const displaySubtitle =
+                      sec.customSubtitle &&
+                      sec.customSubtitle !== catalogMeta?.defaultSubtitle
+                        ? sec.customSubtitle
+                        : adapted.subtitle;
+                    const isDirectShagun = sec.id === 'direct_shagun';
+
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => handleOpenSectionTile(sec.id)}
+                        className={`group min-h-[144px] sm:min-h-[164px] p-4 sm:p-5 rounded-2xl border text-left flex flex-col justify-between gap-3 cursor-pointer ${
+                          effectiveAnimationsEnabled
+                            ? 'transition-transform duration-200 hover:-translate-y-0.5'
+                            : ''
+                        }`}
+                        style={{
+                          ...cardVariantStyle,
+                          borderColor: isDirectShagun ? accentColor : borderColor,
+                        }}
+                      >
+                        <div className="space-y-3">
+                          <div
+                            className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: isDirectShagun
+                                ? primaryColor
+                                : activeTheme.isDarkTheme
+                                ? 'rgba(255,255,255,0.1)'
+                                : `${primaryColor}14`,
+                              color: isDirectShagun ? '#FFFFFF' : primaryColor,
+                            }}
+                          >
+                            {renderSafeWebsiteTileIcon(
+                              sec.safeIconId || adapted.defaultIconId,
+                              'w-5 h-5'
+                            )}
+                          </div>
+                          <div className="space-y-1">
+                            <div className={`${headingFontClass} text-lg sm:text-xl font-bold leading-snug`}>
+                              {displayTitle}
+                            </div>
+                            <p className="text-[11px] sm:text-xs opacity-75 line-clamp-2 leading-relaxed">
+                              {displaySubtitle}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div
+                          className="pt-2 border-t flex items-center justify-between text-[11px] font-semibold"
+                          style={{ borderColor, color: primaryColor }}
+                        >
+                          <span>{tLabel(guestLang, 'tile_open_indicator')}</span>
+                          <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 3. Gift Wishlist ALWAYS directly visible on Main Landing Page (never hidden behind an extra tab) */}
+          <div id="sec-wishlist">{renderSectionBlock('wishlist')}</div>
+
+          {/* 4. Signature Footer */}
+          {orderedEnabledSections.some((s) => s.id === 'footer') && renderSectionBlock('footer')}
+            </>
+          )}
+
+          {/* 5. Dedicated Expanded Single-Section View (Mobile Full-Screen / Desktop Panel) */}
+          {activeTileSection && (
+            <div
+              ref={isStudioPreview ? studioExpandedViewRef : undefined}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Section view: ${activeTileSection}`}
+              className={
+                isStudioPreview
+                  ? 'relative z-40 w-full min-h-[640px]'
+                  : 'fixed inset-0 z-40 md:bg-black/60 md:backdrop-blur-xs md:flex md:items-center md:justify-center md:p-6'
+              }
+              onClick={() => {
+                if (!isStudioPreview) handleCloseSectionTile(false);
+              }}
+            >
+              <div
+                className={
+                  isStudioPreview
+                    ? `w-full min-h-[640px] flex flex-col ${animationEntranceClass}`
+                    : `w-full h-full md:h-auto md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl ${animationEntranceClass}`
+                }
+                style={{
+                  backgroundColor: canvasBg,
+                  borderColor,
+                  color: textColor,
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Sticky Back & Close Bar */}
+                <div
+                  className="sticky top-0 z-10 px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md"
+                  style={{
+                    backgroundColor: `${activeTheme.surfaceBg}F5`,
+                    borderColor,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleCloseSectionTile(false)}
+                    className={`min-h-[44px] px-3.5 py-2 border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${buttonRadiusClass}`}
+                    style={{
+                      borderColor,
+                      backgroundColor: canvasBg,
+                      color: primaryColor,
+                    }}
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>{tLabel(guestLang, 'tile_back_to_page')}</span>
+                  </button>
+
+                  <div className="min-w-0 text-right hidden sm:block">
+                    <div className="text-[11px] font-semibold opacity-70 truncate">
+                      {demoData.coupleNames}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCloseSectionTile(false)}
+                    aria-label={tLabel(guestLang, 'tile_close_section')}
+                    className="min-h-[44px] min-w-[44px] rounded-xl border inline-flex items-center justify-center cursor-pointer hover:opacity-80 shrink-0"
+                    style={{ borderColor, backgroundColor: canvasBg }}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Single Section Content Body */}
+                <div className="flex-1 overflow-y-auto">
+                  {renderSectionBlock(activeTileSection)}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      ) : (
+        /* CLASSIC CONTINUOUS 15-SECTION CELEBRATION RENDERER (Legacy & Opt-In Default) */
+        <main>
+          {orderedEnabledSections.map((sec) => renderSectionBlock(sec.id))}
+        </main>
+      )}
 
       {/* FLOATING VISITOR-CONSENTED BACKGROUND MUSIC WIDGET */}
       {isMusicFeatureEligible && !isStudioPreview && (

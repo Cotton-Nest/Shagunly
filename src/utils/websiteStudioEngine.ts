@@ -13,11 +13,17 @@ import type {
   DemoWeddingData,
   TenantPrivacySettings,
   TenantThemeConfig,
+  WebsiteLayoutStyleId,
   WebsiteSectionId,
   WebsiteSectionSetting,
+  WebsiteTileIconId,
   WeddingThemeSpec,
 } from '../data/shagunlyData';
 import type { CelebrationCategoryType } from '../data/membershipArchitecture';
+import {
+  normalizeCelebrationCategorySlug,
+  type CanonicalCelebrationSlug,
+} from '../data/celebrationProfiles';
 import type { SavedWeddingCard } from '../data/weddingCardData';
 import {
   ALL_WEBSITE_THEMES,
@@ -32,6 +38,92 @@ export interface SectionRegistryMeta {
   description: string;
   defaultHeading: string;
   defaultSubtitle: string;
+  defaultIconId: WebsiteTileIconId;
+}
+
+export interface WebsiteLayoutOptionMeta {
+  id: WebsiteLayoutStyleId;
+  label: string;
+  badge: string;
+  description: string;
+}
+
+export const WEBSITE_LAYOUT_OPTIONS: ReadonlyArray<WebsiteLayoutOptionMeta> = [
+  {
+    id: 'premium-tab-grid',
+    label: 'Premium Tab Grid',
+    badge: 'Recommended Default',
+    description:
+      'Clean landing hero, countdown & direct Gift Wishlist with large tap-friendly interactive section tiles.',
+  },
+  {
+    id: 'elegant-tile-list',
+    label: 'Elegant Tile List',
+    badge: 'Editorial',
+    description:
+      'Main landing hero, countdown & direct Gift Wishlist paired with wide horizontal interactive section tiles.',
+  },
+  {
+    id: 'classic-scroll',
+    label: 'Classic Scroll',
+    badge: 'Traditional',
+    description:
+      'Displays all enabled celebration sections continuously down one vertical page.',
+  },
+];
+
+export const MODULAR_INTERACTIVE_SECTION_IDS: ReadonlyArray<WebsiteSectionId> = [
+  'schedule',
+  'venue',
+  'story',
+  'gallery',
+  'rsvp',
+  'guestbook',
+  'memories',
+  'digital_invitation',
+  'direct_shagun',
+  'thank_you',
+];
+
+export const SAFE_WEBSITE_TILE_ICONS: ReadonlyArray<{
+  id: WebsiteTileIconId;
+  label: string;
+}> = [
+  { id: 'calendar', label: 'Schedule / Calendar' },
+  { id: 'map-pin', label: 'Venue / Map Pin' },
+  { id: 'book-open', label: 'Story / Keepsake Book' },
+  { id: 'images', label: 'Photo Gallery' },
+  { id: 'mail-check', label: 'RSVP Confirmation' },
+  { id: 'message-heart', label: 'Guestbook & Wishes' },
+  { id: 'camera', label: 'Memories Book' },
+  { id: 'sparkles', label: 'Digital Invitation' },
+  { id: 'qr-code', label: 'Direct Shagun QR' },
+  { id: 'heart-handshake', label: 'Thank-You Note' },
+  { id: 'gift', label: 'Gift & Blessings' },
+  { id: 'star', label: 'Celebration Highlight' },
+];
+
+const SAFE_TILE_ICON_SET = new Set<string>(SAFE_WEBSITE_TILE_ICONS.map((i) => i.id));
+
+export function sanitizeTileIconId(
+  iconId: string | undefined | null,
+  fallback: WebsiteTileIconId = 'sparkles'
+): WebsiteTileIconId {
+  if (iconId && SAFE_TILE_ICON_SET.has(iconId)) {
+    return iconId as WebsiteTileIconId;
+  }
+  return fallback;
+}
+
+export function resolveEffectiveWebsiteLayout(
+  config?: Partial<TenantThemeConfig> | null
+): WebsiteLayoutStyleId {
+  const raw = config?.websiteLayout;
+  if (raw === 'premium-tab-grid' || raw === 'elegant-tile-list' || raw === 'classic-scroll') {
+    return raw;
+  }
+  // Preserve Classic Scroll as safe backward-compatible fallback for pre-redesign websites
+  return 'classic-scroll';
 }
 
 export const WEBSITE_SECTION_CATALOG: SectionRegistryMeta[] = [
@@ -41,6 +133,7 @@ export const WEBSITE_SECTION_CATALOG: SectionRegistryMeta[] = [
     description: 'Primary hero frame, celebration title, hashtag & date.',
     defaultHeading: 'Warm Welcome',
     defaultSubtitle: 'Together with our loved ones',
+    defaultIconId: 'sparkles',
   },
   {
     id: 'honoree',
@@ -48,6 +141,7 @@ export const WEBSITE_SECTION_CATALOG: SectionRegistryMeta[] = [
     description: 'Dedicated portrait card celebrating single or dual honorees.',
     defaultHeading: 'Celebration Honoree',
     defaultSubtitle: 'Moments, warmth, and cherished blessings',
+    defaultIconId: 'star',
   },
   {
     id: 'countdown',
@@ -55,13 +149,23 @@ export const WEBSITE_SECTION_CATALOG: SectionRegistryMeta[] = [
     description: 'Live countdown to your celebration date and muhurat.',
     defaultHeading: 'Counting the Moments',
     defaultSubtitle: 'We look forward to celebrating with you',
+    defaultIconId: 'calendar',
   },
   {
     id: 'schedule',
     label: 'Ceremony Schedule & Itinerary',
     description: 'Synchronised directly from your Phase 3 Event & Schedule manager.',
-    defaultHeading: 'Celebration Itinerary',
+    defaultHeading: 'Itinerary & Schedule',
     defaultSubtitle: 'Join us across our auspicious gatherings',
+    defaultIconId: 'calendar',
+  },
+  {
+    id: 'venue',
+    label: 'Venue & Directions',
+    description: 'Venue details, arrival notes, and one-tap maps direction.',
+    defaultHeading: 'Venue & Directions',
+    defaultSubtitle: 'Directions & hospitality notes for guests',
+    defaultIconId: 'map-pin',
   },
   {
     id: 'story',
@@ -69,34 +173,55 @@ export const WEBSITE_SECTION_CATALOG: SectionRegistryMeta[] = [
     description: 'Personal narrative & relationship/family milestone chapters.',
     defaultHeading: 'Our Story',
     defaultSubtitle: 'A journey of gratitude and togetherness',
+    defaultIconId: 'book-open',
   },
   {
     id: 'gallery',
     label: 'Photo Gallery',
     description: 'Curated celebration photographs with full-screen lightbox.',
-    defaultHeading: 'Photo Moments',
+    defaultHeading: 'Photo Gallery',
     defaultSubtitle: 'Candid highlights from our journey',
-  },
-  {
-    id: 'venue',
-    label: 'Venue & Directions',
-    description: 'Venue details, arrival notes, and one-tap maps direction.',
-    defaultHeading: 'Venue & Arrival',
-    defaultSubtitle: 'Directions & hospitality notes for guests',
+    defaultIconId: 'images',
   },
   {
     id: 'rsvp',
     label: 'RSVP Invitation Info',
     description: 'Guides invited guests to use their personalised `/rsvp/:token` invite.',
-    defaultHeading: 'Kindly Confirm Attendance',
-    defaultSubtitle: 'Respond via your personalised family RSVP invitation link',
+    defaultHeading: 'RSVP',
+    defaultSubtitle: 'Confirm attendance via your family RSVP invite',
+    defaultIconId: 'mail-check',
+  },
+  {
+    id: 'guestbook',
+    label: 'Guestbook & Blessings',
+    description: 'Moderation-safe wall of warm blessings from loved ones.',
+    defaultHeading: 'Guestbook & Blessings',
+    defaultSubtitle: 'Leave a cherished note for our family',
+    defaultIconId: 'message-heart',
+  },
+  {
+    id: 'memories',
+    label: 'Memories Book',
+    description: 'Keepsake album of family notes, photographs & milestone reflections.',
+    defaultHeading: 'Memories Book',
+    defaultSubtitle: 'A digital keepsake treasured for years to come',
+    defaultIconId: 'camera',
+  },
+  {
+    id: 'digital_invitation',
+    label: 'Digital Invitation',
+    description: 'Showcases your published Digital Invitation Card with secure view & link.',
+    defaultHeading: 'Digital Invitation',
+    defaultSubtitle: 'View the official celebration e-invitation card',
+    defaultIconId: 'sparkles',
   },
   {
     id: 'direct_shagun',
-    label: 'Direct UPI Shagun',
+    label: 'Direct Shagun',
     description: 'Protected by Secure QR Lock · 0% platform commission.',
-    defaultHeading: 'Direct UPI Shagun Blessing',
-    defaultSubtitle: '100% goes directly to the family with zero commission',
+    defaultHeading: 'Direct Shagun',
+    defaultSubtitle: '100% direct to family with 0% commission',
+    defaultIconId: 'qr-code',
   },
   {
     id: 'wishlist',
@@ -104,27 +229,15 @@ export const WEBSITE_SECTION_CATALOG: SectionRegistryMeta[] = [
     description: 'Contribute towards curated future dreams and milestones.',
     defaultHeading: 'Dedicated Gift Wishlist',
     defaultSubtitle: 'Every blessing builds our cherished next chapter',
-  },
-  {
-    id: 'guestbook',
-    label: 'Blessings & Guestbook',
-    description: 'Moderation-safe wall of warm blessings from loved ones.',
-    defaultHeading: 'Wall of Blessings',
-    defaultSubtitle: 'Leave a cherished note for our family',
-  },
-  {
-    id: 'memories',
-    label: 'Celebration Memories Book',
-    description: 'Keepsake album of family notes, photographs & milestone reflections.',
-    defaultHeading: 'Celebration Memories Book',
-    defaultSubtitle: 'A digital keepsake treasured for years to come',
+    defaultIconId: 'gift',
   },
   {
     id: 'thank_you',
-    label: 'Thank-You Gratitude Note',
+    label: 'Thank-You Message',
     description: 'Closing heartfelt appreciation note from the host family.',
-    defaultHeading: 'With Heartfelt Gratitude',
+    defaultHeading: 'Thank-You Message',
     defaultSubtitle: 'Your presence and blessings mean everything',
+    defaultIconId: 'heart-handshake',
   },
   {
     id: 'footer',
@@ -132,12 +245,242 @@ export const WEBSITE_SECTION_CATALOG: SectionRegistryMeta[] = [
     description: 'Displays ShagunShri signature or White-Label celebration footer.',
     defaultHeading: 'Celebration Signature',
     defaultSubtitle: 'Shagun se sapno tak...',
+    defaultIconId: 'star',
   },
 ];
 
 export const DEFAULT_SECTION_ORDER: WebsiteSectionId[] = WEBSITE_SECTION_CATALOG.map(
   (s) => s.id
 );
+
+const STORY_COPY_BY_CATEGORY: Record<
+  CanonicalCelebrationSlug,
+  {
+    enTitle: string;
+    enSubtitle: string;
+    hiTitle: string;
+    hiSubtitle: string;
+  }
+> = {
+  wedding: {
+    enTitle: 'Our Story',
+    enSubtitle: 'How two hearts and families came together',
+    hiTitle: 'हमारी कहानी',
+    hiSubtitle: 'दो दिलों और परिवारों के मिलन की यात्रा',
+  },
+  engagement: {
+    enTitle: 'Our Story',
+    enSubtitle: 'The promise and moments before our forever',
+    hiTitle: 'हमारी कहानी',
+    hiSubtitle: 'सगाई और हमारे नए सफर की शुरुआत',
+  },
+  birthday: {
+    enTitle: 'Celebration Journey',
+    enSubtitle: 'Cherished memories, laughter & milestones',
+    hiTitle: 'जन्मदिन की यात्रा',
+    hiSubtitle: 'यादगार पल और जीवन की सुंदर उपलब्धियां',
+  },
+  anniversary: {
+    enTitle: 'Our Journey Together',
+    enSubtitle: 'Years of love, companionship & family memories',
+    hiTitle: 'साथ के सुनहरे वर्ष',
+    hiSubtitle: 'प्रेम, विश्वास और परिवार की अनमोल यादें',
+  },
+  housewarming: {
+    enTitle: 'Our New Home Story',
+    enSubtitle: 'From blueprint dreams to an auspicious Griha Pravesh',
+    hiTitle: 'नए घर की कहानी',
+    hiSubtitle: 'सपनों के आशियाने और गृह प्रवेश की यात्रा',
+  },
+  naming_ceremony: {
+    enTitle: 'Little One’s Arrival Story',
+    enSubtitle: 'First blessings & precious family moments',
+    hiTitle: 'नन्हे मेहमान की कहानी',
+    hiSubtitle: 'नामकरण और परिवार के पहले आशीर्वाद',
+  },
+  baby_shower: {
+    enTitle: 'Journey to Parenthood',
+    enSubtitle: 'Warm anticipation and family blessings for baby',
+    hiTitle: 'मातृत्व एवं परिवार यात्रा',
+    hiSubtitle: 'गोद भराई और नन्हे जीवन के लिए स्नेहिल आशीर्वाद',
+  },
+  farewell: {
+    enTitle: 'Memories & Tribute',
+    enSubtitle: 'Celebrating shared years, mentorship & friendships',
+    hiTitle: 'यादें एवं सम्मान',
+    hiSubtitle: 'साथ बिताए वर्षों और मित्रता की झलक',
+  },
+  graduation: {
+    enTitle: 'Academic Journey',
+    enSubtitle: 'Dedication, late nights & proud milestone moments',
+    hiTitle: 'शैक्षणिक यात्रा',
+    hiSubtitle: 'परिश्रम, उपलब्धियां और गौरव के पल',
+  },
+  retirement: {
+    enTitle: 'Career & Legacy Story',
+    enSubtitle: 'Honouring decades of service and the chapter ahead',
+    hiTitle: 'सेवा एवं सम्मान यात्रा',
+    hiSubtitle: 'गौरवशाली कार्यकाल और नए जीवन की शुरुआत',
+  },
+  business_inauguration: {
+    enTitle: 'Our Venture & Vision',
+    enSubtitle: 'The purpose, team and dream behind our grand opening',
+    hiTitle: 'हमारी व्यावसायिक यात्रा',
+    hiSubtitle: 'नए प्रतिष्ठान का उद्देश्य और शुभ शुभारंभ',
+  },
+  religious_celebration: {
+    enTitle: 'Sacred Significance',
+    enSubtitle: 'Devotion, family tradition and auspicious prayers',
+    hiTitle: 'पावन महत्व एवं परंपरा',
+    hiSubtitle: 'भक्ति, पारिवारिक परंपरा और मंगल कामना',
+  },
+  custom_celebration: {
+    enTitle: 'Celebration Story',
+    enSubtitle: 'Moments & meaning behind our gathering',
+    hiTitle: 'समारोह की कहानी',
+    hiSubtitle: 'हमारे विशेष उत्सव के पीछे की सुंदर यात्रा',
+  },
+};
+
+export function getCategoryAdaptedSectionCopy(
+  sectionId: WebsiteSectionId,
+  category?: CelebrationCategoryType | string,
+  lang: 'en' | 'hi' = 'en'
+): { title: string; subtitle: string; defaultIconId: WebsiteTileIconId } {
+  const catSlug = normalizeCelebrationCategorySlug(category);
+  const isHi = lang === 'hi';
+  const catalogMeta = WEBSITE_SECTION_CATALOG.find((c) => c.id === sectionId);
+  const fallbackIcon = catalogMeta?.defaultIconId || 'sparkles';
+
+  switch (sectionId) {
+    case 'schedule':
+      return {
+        title: isHi ? 'समारोह कार्यक्रम' : 'Itinerary & Schedule',
+        subtitle: isHi
+          ? 'शुभ मुहूर्त, समय और समारोह विवरण देखें'
+          : 'Ceremony timings, dress notes & gatherings',
+        defaultIconId: 'calendar',
+      };
+    case 'venue':
+      return {
+        title: isHi ? 'स्थान एवं दिशाएं' : 'Venue & Directions',
+        subtitle: isHi
+          ? 'समारोह स्थल, पता और मैप निर्देश'
+          : 'Location details, arrival & maps directions',
+        defaultIconId: 'map-pin',
+      };
+    case 'story': {
+      const s = STORY_COPY_BY_CATEGORY[catSlug] || STORY_COPY_BY_CATEGORY.custom_celebration;
+      return {
+        title: isHi ? s.hiTitle : s.enTitle,
+        subtitle: isHi ? s.hiSubtitle : s.enSubtitle,
+        defaultIconId: 'book-open',
+      };
+    }
+    case 'gallery':
+      return {
+        title: isHi ? 'फोटो गैलरी' : 'Photo Gallery',
+        subtitle: isHi
+          ? 'समारोह की चुनिंदा यादगार तस्वीरें'
+          : 'Curated celebration portraits & highlights',
+        defaultIconId: 'images',
+      };
+    case 'rsvp':
+      return {
+        title: isHi ? 'आरएसवीपी (उपस्थिति)' : 'RSVP',
+        subtitle: isHi
+          ? 'अपनी उपस्थिति और आमंत्रित कार्यक्रम देखें'
+          : 'Confirm attendance via personal /rsvp invite',
+        defaultIconId: 'mail-check',
+      };
+    case 'guestbook':
+      return {
+        title: isHi ? 'शुभकामना पुस्तिका' : 'Guestbook & Blessings',
+        subtitle: isHi
+          ? 'स्नेहिल आशीर्वाद और शुभकामना संदेश पढ़े व लिखें'
+          : 'Read & share warm blessings for the family',
+        defaultIconId: 'message-heart',
+      };
+    case 'memories':
+      return {
+        title: isHi ? 'मेमोरीज़ बुक' : 'Memories Book',
+        subtitle: isHi
+          ? 'तस्वीरें, स्मृतियां और पारिवारिक संदेश'
+          : 'Keepsake album & guest photo memories',
+        defaultIconId: 'camera',
+      };
+    case 'digital_invitation':
+      return {
+        title: isHi ? 'डिजिटल निमंत्रण' : 'Digital Invitation',
+        subtitle: isHi
+          ? 'आधिकारिक डिजिटल निमंत्रण कार्ड देखें'
+          : 'View the official published e-invitation card',
+        defaultIconId: 'sparkles',
+      };
+    case 'direct_shagun':
+      return {
+        title: isHi ? 'डायरेक्ट शगुन' : 'Direct Shagun',
+        subtitle: isHi
+          ? '0% कमीशन · सीधा परिवार को सुरक्षित शगुन'
+          : '0% commission · Secure QR Lock direct gifting',
+        defaultIconId: 'qr-code',
+      };
+    case 'thank_you':
+      return {
+        title: isHi ? 'आभार संदेश' : 'Thank-You Message',
+        subtitle: isHi
+          ? 'मेजबान परिवार की ओर से हार्दिक धन्यवाद'
+          : 'Heartfelt gratitude note from the hosts',
+        defaultIconId: 'heart-handshake',
+      };
+    default:
+      return {
+        title: catalogMeta?.defaultHeading || sectionId,
+        subtitle: catalogMeta?.defaultSubtitle || '',
+        defaultIconId: fallbackIcon,
+      };
+  }
+}
+
+export function getModularNavigationSections(params: {
+  sections: WebsiteSectionSetting[];
+  disableGuestbook?: boolean;
+  canUseMemoriesBook?: boolean;
+  isStudioPreview?: boolean;
+  closeGifting?: boolean;
+  hasGalleryPhotos?: boolean;
+  hasThankYouNote?: boolean;
+}): WebsiteSectionSetting[] {
+  const interactiveSet = new Set<WebsiteSectionId>(MODULAR_INTERACTIVE_SECTION_IDS);
+  return (params.sections || []).filter((s) => {
+    if (!interactiveSet.has(s.id)) return false;
+    if (!s.enabled) return false;
+    if (s.id === 'guestbook' && params.disableGuestbook) return false;
+    if (s.id === 'memories' && !params.canUseMemoriesBook && !params.isStudioPreview) return false;
+    if (s.id === 'direct_shagun' && params.closeGifting) return false;
+    if (s.id === 'gallery' && params.hasGalleryPhotos === false && !params.isStudioPreview) {
+      return false;
+    }
+    if (s.id === 'thank_you' && params.hasThankYouNote === false && !params.isStudioPreview) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function resolveDirectSectionOpen(
+  rawSectionParam: string | null | undefined,
+  eligibleInteractiveSections: WebsiteSectionSetting[]
+): WebsiteSectionId | null {
+  if (!rawSectionParam || typeof rawSectionParam !== 'string') return null;
+  const cleaned = rawSectionParam
+    .replace(/<\/?[^>]+(>|$)/g, '')
+    .trim()
+    .toLowerCase();
+  if (!cleaned || cleaned.length > 32) return null;
+  const matched = eligibleInteractiveSections.find((s) => s.id === cleaned);
+  return matched ? matched.id : null;
+}
 
 export function sanitizeStudioCopy(value: string | undefined | null, maxLen = 400): string {
   if (!value || typeof value !== 'string') return '';
@@ -212,6 +555,7 @@ export function getDefaultSectionsForWedding(
     else if (meta.id === 'wishlist') enabled = vis?.wishlist ?? true;
     else if (meta.id === 'guestbook') enabled = (vis?.guestbook ?? true) && !wedding.privacy?.disableGuestbook;
     else if (meta.id === 'memories') enabled = vis?.memories ?? false;
+    else if (meta.id === 'digital_invitation') enabled = vis?.digital_invitation ?? true;
     else if (meta.id === 'thank_you') enabled = vis?.thankYou ?? true;
 
     return {
@@ -220,6 +564,7 @@ export function getDefaultSectionsForWedding(
       orderIndex: index,
       customHeading: meta.defaultHeading,
       customSubtitle: meta.defaultSubtitle,
+      safeIconId: meta.defaultIconId,
       layoutVariant: 'card-grid',
     };
   });
@@ -242,6 +587,7 @@ export function mergeAndNormalizeSections(
       byId.set(item.id, {
         ...def,
         ...item,
+        safeIconId: sanitizeTileIconId(item.safeIconId, def.safeIconId || 'sparkles'),
         customHeading: sanitizeStudioCopy(item.customHeading, 90) || def.customHeading,
         customSubtitle: sanitizeStudioCopy(item.customSubtitle, 160) || def.customSubtitle,
       });
@@ -275,10 +621,15 @@ export function buildResolvedWebsiteStudioConfig(
     venue: sections.find((s) => s.id === 'venue')?.enabled ?? existing?.sectionVisibility?.venue ?? true,
     rsvp: sections.find((s) => s.id === 'rsvp')?.enabled ?? existing?.sectionVisibility?.rsvp ?? true,
     countdown: sections.find((s) => s.id === 'countdown')?.enabled ?? existing?.sectionVisibility?.countdown ?? true,
+    digital_invitation:
+      sections.find((s) => s.id === 'digital_invitation')?.enabled ??
+      existing?.sectionVisibility?.digital_invitation ??
+      true,
   };
 
   const config: TenantThemeConfig = {
     themeId: spec.id,
+    websiteLayout: resolveEffectiveWebsiteLayout(existing),
     themeVersionLocked: existing?.themeVersionLocked ?? spec.version ?? 1,
     primaryColor: existing?.primaryColor || spec.primaryColor,
     accentColor: existing?.accentColor || spec.accentColor,
@@ -462,6 +813,7 @@ export function serializeCompactWebsiteConfigSummary(
   const { theme, config } = buildResolvedWebsiteStudioConfig(wedding);
   const compact = {
     t: theme.id,
+    wl: config.websiteLayout || 'classic-scroll',
     v: config.themeVersionLocked || 1,
     p: config.primaryColor,
     a: config.accentColor,
@@ -478,12 +830,13 @@ export function serializeCompactWebsiteConfigSummary(
     sec: (config.sections || [])
       .filter((s) => s.enabled)
       .map((s) => s.id)
-      .slice(0, 14),
+      .slice(0, 15),
   };
   const json = JSON.stringify(compact);
   if (json.length <= 1900) return json;
   return JSON.stringify({
     t: compact.t,
+    wl: compact.wl,
     v: compact.v,
     p: compact.p,
     a: compact.a,

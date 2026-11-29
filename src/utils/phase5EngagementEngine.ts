@@ -161,7 +161,17 @@ export type UiTranslationKey =
   | 'gifting_unavailable'
   | 'gifting_thank_you_message'
   | 'gifting_mode_direct_upi'
-  | 'gifting_mode_third_party';
+  | 'gifting_mode_third_party'
+  | 'nav_digital_invitation'
+  | 'section_digital_invitation_kicker'
+  | 'section_digital_invitation_title'
+  | 'tile_explore_sections'
+  | 'tile_explore_sections_sub'
+  | 'tile_back_to_page'
+  | 'tile_close_section'
+  | 'tile_open_indicator'
+  | 'tile_digital_invite_open_card'
+  | 'tile_digital_invite_empty';
 
 export const UI_TRANSLATION_DICTIONARY: Record<
   SupportedLanguageCode,
@@ -242,6 +252,16 @@ export const UI_TRANSLATION_DICTIONARY: Record<
     gifting_thank_you_message: 'Thank you for your generous blessing and contribution!',
     gifting_mode_direct_upi: 'Direct UPI Mode (Manual Bahi-Khata Verification)',
     gifting_mode_third_party: 'Third-Party Verified Mode (Simulated Dynamic QR)',
+    nav_digital_invitation: 'Digital Invite',
+    section_digital_invitation_kicker: 'Curated E-Invitation Card',
+    section_digital_invitation_title: 'Digital Invitation Card',
+    tile_explore_sections: 'Explore Celebration Sections',
+    tile_explore_sections_sub: 'Select any tile below to open ceremony details, venue directions, memories, RSVP, or blessings.',
+    tile_back_to_page: 'Back to Celebration Page',
+    tile_close_section: 'Close Section',
+    tile_open_indicator: 'Tap to Open',
+    tile_digital_invite_open_card: 'Open Full Digital Card',
+    tile_digital_invite_empty: 'The host family is finalising the published Digital Invitation Card. Meanwhile, explore schedules, RSVP info, and gift wishlist below.',
   },
   hi: {
     nav_overview: 'समारोह परिचय',
@@ -318,6 +338,16 @@ export const UI_TRANSLATION_DICTIONARY: Record<
     gifting_thank_you_message: 'आपके स्नेहिल आशीर्वाद एवं शगुन सहयोग के लिए हार्दिक धन्यवाद!',
     gifting_mode_direct_upi: 'डायरेक्ट UPI मोड (मैनुअल बही-खाता सत्यापन)',
     gifting_mode_third_party: 'थर्ड-पार्टी ऑटो-सत्यापित मोड (सिम्युलेटेड डायनामिक QR)',
+    nav_digital_invitation: 'डिजिटल निमंत्रण',
+    section_digital_invitation_kicker: 'विशेष डिजिटल निमंत्रण पत्र',
+    section_digital_invitation_title: 'डिजिटल निमंत्रण कार्ड',
+    tile_explore_sections: 'समारोह अनुभाग देखें',
+    tile_explore_sections_sub: 'कार्यक्रम विवरण, स्थान, हमारी कहानी, यादें, आरएसवीपी या आशीर्वाद खोलने के लिए किसी भी टाइल पर टैप करें।',
+    tile_back_to_page: 'मुख्य समारोह पृष्ठ पर लौटें',
+    tile_close_section: 'अनुभाग बंद करें',
+    tile_open_indicator: 'खोलने के लिए टैप करें',
+    tile_digital_invite_open_card: 'पूर्ण डिजिटल कार्ड खोलें',
+    tile_digital_invite_empty: 'मेजबान परिवार शीघ्र ही प्रकाशित डिजिटल निमंत्रण कार्ड जोड़ रहा है। तब तक आप कार्यक्रम, आरएसवीपी और विशलिस्ट देख सकते हैं।',
   },
 };
 

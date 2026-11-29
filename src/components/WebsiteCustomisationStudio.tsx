@@ -35,12 +35,15 @@ import {
   ExternalLink,
   Calendar,
   BookOpen,
+  LayoutGrid,
 } from 'lucide-react';
 import type {
   DemoWeddingData,
   TenantThemeConfig,
   TenantPrivacySettings,
+  WebsiteLayoutStyleId,
   WebsiteSectionId,
+  WebsiteTileIconId,
   WeddingThemeSpec,
   WebsiteVisibilityType,
 } from '../data/shagunlyData';
@@ -68,6 +71,11 @@ import { useTenant } from '../context/TenantContext';
 import { DemoWeddingView } from './DemoWeddingView';
 import {
   WEBSITE_SECTION_CATALOG,
+  WEBSITE_LAYOUT_OPTIONS,
+  SAFE_WEBSITE_TILE_ICONS,
+  MODULAR_INTERACTIVE_SECTION_IDS,
+  resolveEffectiveWebsiteLayout,
+  sanitizeTileIconId,
   sanitizeStudioCopy,
   sanitizeStudioUrl,
   applyChildCelebrationPrivacyDefaults,
@@ -489,6 +497,13 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       themeId: snapshot.themeId,
       themeConfig: {
         ...snapshot.themeConfig,
+        websiteLayout: resolveEffectiveWebsiteLayout(snapshot.themeConfig),
+        sections: (snapshot.themeConfig.sections || []).map((s) => ({
+          ...s,
+          safeIconId: sanitizeTileIconId(s.safeIconId, s.safeIconId || 'sparkles'),
+          customHeading: sanitizeStudioCopy(s.customHeading, 90),
+          customSubtitle: sanitizeStudioCopy(s.customSubtitle, 160),
+        })),
         rsvpSectionTitle: sanitizeStudioCopy(snapshot.themeConfig.rsvpSectionTitle, 90),
         rsvpButtonLabel: sanitizeStudioCopy(snapshot.themeConfig.rsvpButtonLabel, 50),
         venueDirectionsNote: sanitizeStudioCopy(
@@ -2221,15 +2236,75 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
               </div>
             )}
 
-            {/* 7. SECTIONS, SCHEDULE LINK & MEMORIES BOOK */}
+            {/* 7. SECTIONS, WEBSITE LAYOUT MODE, SCHEDULE LINK & MEMORIES BOOK */}
             {activeTool === 'sections' && (
               <div className="space-y-4">
                 <div>
                   <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                    Section Visibility, Ordering &amp; Memories
+                    Website Layout, Section Tabs &amp; Memories
                   </h3>
                   <p className="text-xs text-[#262626]/70 mt-0.5">
-                    Ceremony dates and venues pull live from Phase 3 Event &amp; Schedule Manager.
+                    Choose between Modular Interactive Tiles or Classic Scroll, customise tile icons &amp; headings, and sync Phase 3 ceremony schedules.
+                  </p>
+                </div>
+
+                {/* Public Website Layout Style Selector (All 7 Memberships) */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#782F40] flex items-center gap-1.5">
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>Public Website Layout Style</span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#262626]/65">
+                      All Plans Included
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {WEBSITE_LAYOUT_OPTIONS.map((opt) => {
+                      const activeLayout =
+                        resolveEffectiveWebsiteLayout(snapshot.themeConfig) === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            commitSnapshotUpdate((prev) => ({
+                              ...prev,
+                              themeConfig: {
+                                ...prev.themeConfig,
+                                websiteLayout: opt.id as WebsiteLayoutStyleId,
+                              },
+                            }))
+                          }
+                          className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                            activeLayout
+                              ? 'bg-white border-[#782F40] shadow-xs'
+                              : 'bg-white/70 border-[#E4D5C3] hover:border-[#782F40]/45'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#262626]">
+                              {opt.label}
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
+                                activeLayout
+                                  ? 'bg-[#782F40] text-white'
+                                  : 'bg-[#FAF7F2] text-[#782F40] border border-[#E4D5C3]'
+                              }`}
+                            >
+                              {activeLayout ? 'Selected' : opt.badge}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#262626]/70 mt-1 leading-snug">
+                            {opt.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-[#262626]/70">
+                    In <strong>Premium Tab Grid</strong> and <strong>Elegant Tile List</strong>, your cover hero, countdown, and <strong>Gift Wishlist</strong> remain directly visible on the main landing page while selected sections open as large interactive tabs.
                   </p>
                 </div>
 
@@ -2253,12 +2328,13 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                   </button>
                 </div>
 
-                {/* Drag & Drop / Reorderable 14 Sections */}
+                {/* Drag & Drop / Reorderable 15 Sections */}
                 <div className="space-y-2">
                   {sortedSections.map((sec, index) => {
                     const meta = WEBSITE_SECTION_CATALOG.find((m) => m.id === sec.id);
                     const isMemories = sec.id === 'memories';
                     const memoriesLocked = isMemories && !entitlements.canUseMemoriesBook;
+                    const isInteractiveTile = MODULAR_INTERACTIVE_SECTION_IDS.includes(sec.id);
 
                     return (
                       <div
@@ -2272,10 +2348,17 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <GripVertical className="w-3.5 h-3.5 text-[#262626]/40 shrink-0 cursor-grab" />
-                            <span className="text-xs font-bold text-[#262626] truncate">
-                              {meta?.label || sec.id}
-                            </span>
-                            {memoriesLocked && <Lock className="w-3 h-3 text-[#782F40]" />}
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold text-[#262626] truncate block">
+                                {meta?.label || sec.id}
+                              </span>
+                              {sec.id === 'wishlist' && (
+                                <span className="text-[10px] text-[#782F40] font-medium block">
+                                  Pinned directly on Landing Page in Modular Tab layouts
+                                </span>
+                              )}
+                            </div>
+                            {memoriesLocked && <Lock className="w-3 h-3 text-[#782F40] shrink-0" />}
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
@@ -2332,6 +2415,9 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                         prev.themeConfig.sectionVisibility?.guestbook ?? true,
                                       thankYou:
                                         prev.themeConfig.sectionVisibility?.thankYou ?? true,
+                                      digital_invitation:
+                                        prev.themeConfig.sectionVisibility?.digital_invitation ??
+                                        true,
                                       [nextVisKey]: e.target.checked,
                                     },
                                     sections: sortedSections.map((item) =>
@@ -2347,10 +2433,92 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                           </div>
                         </div>
 
-                        {sec.enabled && entitlements.canEditSectionCopy && (
+                        {sec.enabled && isInteractiveTile && (
+                          <div className="grid grid-cols-1 gap-1.5">
+                            {entitlements.canEditSectionCopy && (
+                              <>
+                                <input
+                                  type="text"
+                                  value={sec.customHeading ?? meta?.defaultHeading ?? ''}
+                                  onChange={(e) =>
+                                    commitSnapshotUpdate((prev) => ({
+                                      ...prev,
+                                      themeConfig: {
+                                        ...prev.themeConfig,
+                                        sections: sortedSections.map((item) =>
+                                          item.id === sec.id
+                                            ? { ...item, customHeading: e.target.value }
+                                            : item
+                                        ),
+                                      },
+                                    }))
+                                  }
+                                  placeholder="Tile / section heading"
+                                  className="w-full px-2.5 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
+                                />
+                                <input
+                                  type="text"
+                                  value={sec.customSubtitle ?? meta?.defaultSubtitle ?? ''}
+                                  onChange={(e) =>
+                                    commitSnapshotUpdate((prev) => ({
+                                      ...prev,
+                                      themeConfig: {
+                                        ...prev.themeConfig,
+                                        sections: sortedSections.map((item) =>
+                                          item.id === sec.id
+                                            ? { ...item, customSubtitle: e.target.value }
+                                            : item
+                                        ),
+                                      },
+                                    }))
+                                  }
+                                  placeholder="Short tile description (optional)"
+                                  className="w-full px-2.5 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
+                                />
+                              </>
+                            )}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold text-[#262626]/70">
+                                Tile Icon:
+                              </span>
+                              <select
+                                aria-label={`Tile icon for ${meta?.label || sec.id}`}
+                                value={sanitizeTileIconId(
+                                  sec.safeIconId,
+                                  meta?.defaultIconId || 'sparkles'
+                                )}
+                                onChange={(e) =>
+                                  commitSnapshotUpdate((prev) => ({
+                                    ...prev,
+                                    themeConfig: {
+                                      ...prev.themeConfig,
+                                      sections: sortedSections.map((item) =>
+                                        item.id === sec.id
+                                          ? {
+                                              ...item,
+                                              safeIconId: e.target.value as WebsiteTileIconId,
+                                            }
+                                          : item
+                                      ),
+                                    },
+                                  }))
+                                }
+                                className="px-2 py-1 rounded bg-white border border-[#E4D5C3] text-[11px] font-medium"
+                              >
+                                {SAFE_WEBSITE_TILE_ICONS.map((iconOpt) => (
+                                  <option key={iconOpt.id} value={iconOpt.id}>
+                                    {iconOpt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        )}
+
+                        {sec.enabled && !isInteractiveTile && entitlements.canEditSectionCopy && (
                           <input
                             type="text"
-                            value={sec.customHeading || meta?.defaultHeading || ''}
+                            value={sec.customHeading ?? meta?.defaultHeading ?? ''}
                             onChange={(e) =>
                               commitSnapshotUpdate((prev) => ({
                                 ...prev,
