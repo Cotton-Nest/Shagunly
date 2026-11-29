@@ -9,13 +9,22 @@ import {
   Monitor,
   Palette,
   Layers,
+  Lock,
+  Crown,
 } from 'lucide-react';
 import {
   WeddingCardTemplateSpec,
   WeddingCardTemplateId,
+  WeddingCardTemplateCategoryGroup,
   SavedWeddingCard,
   WEDDING_CARD_TEMPLATES,
 } from '../data/weddingCardData';
+import {
+  TEMPLATE_CATEGORY_GROUPS,
+  isCardTemplateUnlocked,
+  type InvitationStudioEntitlementSnapshot,
+} from '../utils/advancedInvitationEngine';
+import { getCelebrationProfile, normalizeCelebrationCategorySlug } from '../data/celebrationProfiles';
 import { WeddingCardCanvasPreview } from './WeddingCardCanvasPreview';
 
 export interface TemplateGalleryProps {
@@ -26,19 +35,14 @@ export interface TemplateGalleryProps {
   weddingDate: string;
   city: string;
   personalisedWebsiteUrl: string;
+  celebrationCategory?: string;
+  entitlements?: InvitationStudioEntitlementSnapshot;
   onSelectTemplate: (templateId: WeddingCardTemplateId) => void;
   onPreviewTemplate?: (templateId: WeddingCardTemplateId) => void;
   onCreateNewCardWithTemplate?: (templateId: WeddingCardTemplateId, title: string) => void;
   onOpenWeddingWebsite?: (url: string) => void;
+  onRequestUpgradeNotice?: (message: string) => void;
 }
-
-const CATEGORIES = [
-  'All',
-  'Royal & Traditional',
-  'Minimal & Editorial',
-  'Floral & Pastel',
-  'Heritage & Festive',
-] as const;
 
 export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
   templates = WEDDING_CARD_TEMPLATES,
@@ -48,25 +52,38 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
   weddingDate,
   city,
   personalisedWebsiteUrl,
+  celebrationCategory,
+  entitlements,
   onSelectTemplate,
   onPreviewTemplate,
   onCreateNewCardWithTemplate,
   onOpenWeddingWebsite,
+  onRequestUpgradeNotice,
 }) => {
-  const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [groupFilter, setGroupFilter] = useState<
+    'all' | 'recommended' | WeddingCardTemplateCategoryGroup
+  >('all');
   const [previewModalTemplate, setPreviewModalTemplate] =
     useState<WeddingCardTemplateSpec | null>(null);
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [previewPageIndex, setPreviewPageIndex] = useState<number>(0);
 
+  const normalizedCelebrationSlug = normalizeCelebrationCategorySlug(
+    celebrationCategory || workingCard.celebrationCategory
+  );
+  const celebrationProfile = getCelebrationProfile(normalizedCelebrationSlug);
+
   const visibleTemplates = templates
     .filter((t) => t.isEnabled || t.id === selectedTemplateId)
     .sort((a, b) => a.orderIndex - b.orderIndex);
 
-  const filteredTemplates =
-    categoryFilter === 'All'
-      ? visibleTemplates
-      : visibleTemplates.filter((t) => t.category === categoryFilter);
+  const filteredTemplates = visibleTemplates.filter((t) => {
+    if (groupFilter === 'all') return true;
+    if (groupFilter === 'recommended') {
+      return (t.recommendedCategories || []).includes(normalizedCelebrationSlug);
+    }
+    return t.templateCategoryGroup === groupFilter;
+  });
 
   const buildTemplatePreviewCard = (tpl: WeddingCardTemplateSpec): SavedWeddingCard => ({
     ...workingCard,
@@ -83,6 +100,21 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
     sectionAlignment: tpl.layoutVariant === 'modern-asymmetric' ? 'left' : 'center',
   });
 
+  const checkAccess = (tpl: WeddingCardTemplateSpec) => {
+    if (!entitlements) {
+      return {
+        unlocked: true,
+        requiredTierLabel: tpl.tier,
+        reason: undefined,
+      };
+    }
+    return isCardTemplateUnlocked({
+      template: tpl,
+      entitlements,
+      existingCardTemplateId: workingCard.templateId,
+    });
+  };
+
   const handlePreviewClick = (tpl: WeddingCardTemplateSpec) => {
     setPreviewModalTemplate(tpl);
     setPreviewPageIndex(0);
@@ -91,53 +123,115 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
     }
   };
 
+  const handleAttemptSelect = (tpl: WeddingCardTemplateSpec) => {
+    const access = checkAccess(tpl);
+    if (!access.unlocked) {
+      onRequestUpgradeNotice?.(
+        access.reason || `"${tpl.name}" requires ${access.requiredTierLabel}.`
+      );
+      return;
+    }
+    onSelectTemplate(tpl.id);
+  };
+
+  const handleAttemptCreateNew = (tpl: WeddingCardTemplateSpec) => {
+    const access = checkAccess(tpl);
+    if (!access.unlocked) {
+      onRequestUpgradeNotice?.(
+        access.reason || `"${tpl.name}" requires ${access.requiredTierLabel}.`
+      );
+      return;
+    }
+    onCreateNewCardWithTemplate?.(tpl.id, `${tpl.name} Invitation`);
+  };
+
+  const previewModalAccess = previewModalTemplate ? checkAccess(previewModalTemplate) : null;
+
   return (
     <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
-      {/* Header & Category Filter Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E4D5C3]/70 pb-5">
-        <div>
-          <div className="text-xs font-semibold text-[#782F40] tracking-wide">
-            10 Curated Indian Wedding Card Templates · All Included Free
+      {/* Header & Collection Filter Bar */}
+      <div className="flex flex-col gap-4 border-b border-[#E4D5C3]/70 pb-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-[#782F40] tracking-wide">
+              {visibleTemplates.length} Curated Indian Invitation Templates · Tiered &amp; Category-Aligned
+            </div>
+            <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626] mt-0.5">
+              Invitation Template Gallery
+            </h2>
+            <p className="text-xs text-[#262626]/70 mt-1">
+              Hover to inspect details, click <strong>Preview</strong> on any card (including
+              Exclusive Shahi), or click <strong>Select</strong> to apply to your working invitation.
+            </p>
           </div>
-          <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626] mt-0.5">
-            Template Gallery
-          </h2>
-          <p className="text-xs text-[#262626]/70 mt-1">
-            Hover over any card design to zoom in, click <strong>Preview</strong> to inspect full
-            ceremony &amp; QR details, or click <strong>Select</strong> to apply.
-          </p>
+
+          {entitlements && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs space-y-0.5 shrink-0">
+              <div className="font-bold text-[#782F40]">
+                Active Plan: {entitlements.planName}
+              </div>
+              <div className="text-[#262626]/75 tabular-nums">
+                Unlocked Catalog Tier: up to {entitlements.unlockedCardTemplatesLimit} templates
+                {entitlements.canUseExclusiveShahiTemplates ? ' (Includes Exclusive Shahi)' : ''}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {CATEGORIES.map((cat) => (
+          {TEMPLATE_CATEGORY_GROUPS.map((grp) => (
             <button
-              key={cat}
+              key={grp.id}
               type="button"
-              onClick={() => setCategoryFilter(cat)}
+              onClick={() => setGroupFilter(grp.id)}
+              title={grp.description}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                categoryFilter === cat
+                groupFilter === grp.id
                   ? 'bg-[#782F40] text-white'
                   : 'bg-[#FAF7F2] text-[#262626] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3]'
               }`}
             >
-              {cat}
+              {grp.id === 'all'
+                ? `All Collections (${visibleTemplates.length})`
+                : grp.label}
             </button>
           ))}
+
+          <button
+            type="button"
+            onClick={() => setGroupFilter('recommended')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+              groupFilter === 'recommended'
+                ? 'bg-[#9C6A2C] text-white'
+                : 'bg-[#FAF7F2] text-[#782F40] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3]'
+            }`}
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>For {celebrationProfile.shortTag}</span>
+          </button>
         </div>
       </div>
 
-      {/* Grid of 10 Wedding Card Templates with Hover-to-Zoom & Preview / Select Actions */}
+      {/* Grid of Invitation Templates */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {filteredTemplates.map((tpl) => {
           const isSelected = selectedTemplateId === tpl.id;
+          const access = checkAccess(tpl);
+          const isExclusive =
+            tpl.tierCategory === 'exclusive' ||
+            tpl.templateCategoryGroup === 'exclusive_shahi' ||
+            tpl.tier === 'Future Premium Preview';
+          const isRecommended = (tpl.recommendedCategories || []).includes(
+            normalizedCelebrationSlug
+          );
 
           return (
             <div
               key={tpl.id}
               className={`group rounded-2xl border p-4 flex flex-col justify-between gap-4 transition-all duration-300 ${
                 isSelected
-                  ? 'border-[#782F40] ring-2 ring-[#782F40]/20 bg-[#FAF7F2]/70 shadow-md'
-                  : 'border-[#E4D5C3] bg-white hover:border-[#9C6A2C] hover:shadow-lg'
+                  ? 'border-[#782F40] ring-2 ring-[#782F40]/20 bg-[#FAF7F2]/70'
+                  : 'border-[#E4D5C3] bg-white hover:border-[#9C6A2C]'
               }`}
             >
               <div className="space-y-3.5">
@@ -192,7 +286,7 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                         className="text-[10px] uppercase tracking-[0.18em] opacity-85"
                         style={{ color: tpl.secondaryTextColor }}
                       >
-                        Wedding Invitation
+                        {celebrationProfile.shortTag} Invitation
                       </div>
 
                       <div
@@ -238,23 +332,44 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                     </span>
                   </div>
 
-                  {/* Active indicator badge */}
-                  {isSelected && (
+                  {/* Top-Left Collection / Recommended Indicator */}
+                  {isRecommended && !isSelected && (
+                    <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-[#FAF7F2]/95 text-[#782F40] border border-[#E4D5C3] text-[10px] font-semibold shadow-2xs">
+                      Suggested for {celebrationProfile.shortTag}
+                    </div>
+                  )}
+
+                  {/* Active or Lock indicator badge */}
+                  {isSelected ? (
                     <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md bg-[#782F40] text-[#FAF7F2] text-[10px] font-semibold inline-flex items-center gap-1 shadow">
                       <CheckCircle2 className="w-3 h-3 text-[#D4AF37]" />
                       Selected
                     </div>
-                  )}
+                  ) : !access.unlocked ? (
+                    <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded-md bg-[#262626]/90 text-[#FAF7F2] text-[10px] font-semibold inline-flex items-center gap-1 shadow">
+                      <Lock className="w-3 h-3 text-[#D4AF37]" />
+                      <span>{isExclusive ? 'Shahi / ₹149' : access.requiredTierLabel}</span>
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* Template Metadata & Color Swatches */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <h3 className="font-serif-luxury text-lg font-bold text-[#262626]">
                       {tpl.name}
                     </h3>
-                    <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                      {tpl.tier}
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 inline-flex items-center gap-1 border ${
+                        isExclusive
+                          ? 'text-amber-900 bg-amber-50 border-amber-300'
+                          : access.unlocked
+                            ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                            : 'text-[#782F40] bg-[#FAF7F2] border-[#E4D5C3]'
+                      }`}
+                    >
+                      {isExclusive && <Crown className="w-2.5 h-2.5" />}
+                      {access.unlocked ? access.requiredTierLabel : `Unlocks: ${access.requiredTierLabel}`}
                     </span>
                   </div>
 
@@ -282,7 +397,7 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                 </div>
               </div>
 
-              {/* Action Buttons: 'Preview' and 'Select' (+ optional New Card) */}
+              {/* Action Buttons: 'Preview' (Always Available) and 'Select' / 'Locked Notice' */}
               <div className="flex items-center gap-2 pt-3 border-t border-[#E4D5C3]">
                 <button
                   type="button"
@@ -295,11 +410,13 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onSelectTemplate(tpl.id)}
+                  onClick={() => handleAttemptSelect(tpl)}
                   className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#5E2331] text-white'
-                      : 'bg-[#782F40] hover:bg-[#5E2331] text-white'
+                      : access.unlocked
+                        ? 'bg-[#782F40] hover:bg-[#5E2331] text-white'
+                        : 'bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 text-[#782F40] border border-[#E4D5C3]'
                   }`}
                 >
                   {isSelected ? (
@@ -307,20 +424,23 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#D4AF37]" />
                       <span>Selected</span>
                     </>
-                  ) : (
+                  ) : access.unlocked ? (
                     <>
                       <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
                       <span>Select</span>
                     </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5 text-[#782F40]" />
+                      <span>Upgrade / Add-On</span>
+                    </>
                   )}
                 </button>
 
-                {onCreateNewCardWithTemplate && (
+                {onCreateNewCardWithTemplate && access.unlocked && (
                   <button
                     type="button"
-                    onClick={() =>
-                      onCreateNewCardWithTemplate(tpl.id, `${tpl.name} Invitation`)
-                    }
+                    onClick={() => handleAttemptCreateNew(tpl)}
                     title={`Create a new saved card using ${tpl.name}`}
                     className="py-2 px-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/50 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] inline-flex items-center justify-center cursor-pointer"
                   >
@@ -345,7 +465,7 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                     {previewModalTemplate.name}
                   </span>
                   <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    {previewModalTemplate.tier}
+                    {previewModalAccess?.requiredTierLabel || previewModalTemplate.tier}
                   </span>
                 </div>
                 <p className="text-xs text-[#9C6A2C] font-medium">
@@ -407,6 +527,8 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                     activePageIndex={previewPageIndex}
                     onPageChange={setPreviewPageIndex}
                     onVisitWeddingWebsite={onOpenWeddingWebsite}
+                    allowBrandingRemoval={Boolean(entitlements?.canRemoveBranding)}
+                    maxMultiPages={entitlements?.maxMultiPageCount || 8}
                     isInteractiveWebCard={true}
                   />
                 </div>
@@ -478,26 +600,52 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                     Auto-Populated for {coupleNames}
                   </div>
                   <p>
-                    Includes your wedding date ({weddingDate}), ceremony schedule, polite Shagun
+                    Includes your celebration date ({weddingDate}), ceremony schedule, polite Shagun
                     blessing note, and scannable QR code linking to{' '}
                     <span className="font-mono text-[#782F40]">{personalisedWebsiteUrl}</span>.
                   </p>
                 </div>
 
+                {!previewModalAccess?.unlocked && previewModalAccess?.reason && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                    {previewModalAccess.reason}
+                  </div>
+                )}
+
                 <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
                   <button
                     type="button"
                     onClick={() => {
+                      if (!previewModalAccess?.unlocked) {
+                        onRequestUpgradeNotice?.(
+                          previewModalAccess?.reason ||
+                            `Upgrade to ${previewModalAccess?.requiredTierLabel} to apply this template.`
+                        );
+                        return;
+                      }
                       onSelectTemplate(previewModalTemplate.id);
                       setPreviewModalTemplate(null);
                     }}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer ${
+                      previewModalAccess?.unlocked
+                        ? 'bg-[#782F40] hover:bg-[#5E2331] text-white'
+                        : 'bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300'
+                    }`}
                   >
-                    <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                    <span>Select This Template</span>
+                    {previewModalAccess?.unlocked ? (
+                      <>
+                        <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                        <span>Select This Template</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4 text-amber-800" />
+                        <span>Locked ({previewModalAccess?.requiredTierLabel})</span>
+                      </>
+                    )}
                   </button>
 
-                  {onCreateNewCardWithTemplate && (
+                  {onCreateNewCardWithTemplate && previewModalAccess?.unlocked && (
                     <button
                       type="button"
                       onClick={() => {
@@ -522,3 +670,4 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
     </div>
   );
 };
+

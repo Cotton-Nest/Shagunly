@@ -410,30 +410,45 @@ export function syncWebsiteThemeToWeddingCard(params: {
   themeConfig: TenantThemeConfig;
   canRemoveBranding: boolean;
 }): SavedWeddingCard {
-  const { card, wedding, themeSpec, themeConfig } = params;
+  const { card, wedding, themeSpec, themeConfig, canRemoveBranding } = params;
   const primary = themeConfig.primaryColor || themeSpec.primaryColor;
   const accent = themeConfig.accentColor || themeSpec.accentColor;
   const canvas = themeConfig.canvasBg || themeSpec.canvasBg;
   const secondarySurface = themeSpec.surfaceBg || canvas;
   const textCol = themeConfig.textColor || themeSpec.textColor || '#1C1412';
+  const contrastCanvasPrimary = getRelativeContrastRatio(canvas, primary);
+  const resolvedPrimaryText = contrastCanvasPrimary >= 3.2 ? primary : textCol;
+  const urlBgDarkContrast = getRelativeContrastRatio(resolvedPrimaryText, '#FFFFFF');
+  const resolvedUrlText = urlBgDarkContrast >= 3.5 ? '#FFFFFF' : '#18181B';
+  const syncedAtIso = new Date().toISOString();
 
   return {
     ...card,
     coupleNamesDisplay: wedding.coupleNames,
     weddingDate: wedding.weddingDate,
     weddingVenue: wedding.privacy?.hideVenue
-      ? 'Private Family Celebration Venue'
+      ? ''
       : `${wedding.venue}, ${wedding.city}`,
     city: wedding.city,
-    couplePhotoUrl: sanitizeStudioUrl(wedding.coupleImage, SHAGUNLY_IMAGES.demoCouple),
+    couplePhotoUrl: wedding.coupleImage
+      ? sanitizeStudioUrl(wedding.coupleImage, SHAGUNLY_IMAGES.demoCouple)
+      : card.couplePhotoUrl,
     backgroundColor: canvas,
     secondaryBgColor: secondarySurface,
-    primaryTextColor: primary,
+    primaryTextColor: resolvedPrimaryText,
     secondaryTextColor: textCol,
     accentGoldColor: accent,
-    websiteUrlTextColor: primary,
+    websiteUrlTextColor: resolvedUrlText,
     fontStyle: mapWebsiteFontToCardFontStyle(themeConfig.fontPairing),
-    updatedAtIso: new Date().toISOString(),
+    hideShagunShriBranding: canRemoveBranding
+      ? Boolean(themeConfig.hideShagunShriBranding ?? card.hideShagunShriBranding)
+      : false,
+    linkedThemeSyncMeta: {
+      themeId: themeSpec.id,
+      themeName: themeSpec.name,
+      syncedAtIso,
+    },
+    updatedAtIso: syncedAtIso,
   };
 }
 

@@ -446,6 +446,9 @@ interface TenantContextType {
   saveWeddingCard: (card: SavedWeddingCard, isDraft?: boolean) => SavedWeddingCard;
   duplicateWeddingCard: (cardId: string) => SavedWeddingCard | null;
   renameWeddingCard: (cardId: string, newTitle: string) => void;
+  archiveWeddingCard: (cardId: string) => SavedWeddingCard | null;
+  restoreWeddingCard: (cardId: string, targetStatus?: 'draft' | 'published') => SavedWeddingCard | null;
+  syncSingleCardWithWebsiteTheme: (cardId: string) => SavedWeddingCard | null;
   deleteWeddingCard: (cardId: string) => void;
   recordCardDownload: (cardId: string) => void;
   recordCardInvitationVisit: (cardSlug: string) => void;
@@ -1078,18 +1081,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [cardTemplates, setCardTemplates] = useState<WeddingCardTemplateSpec[]>(() => {
     const parsed = loadFromStorage<WeddingCardTemplateSpec[] | null>(CARD_TEMPLATES_STORAGE_KEY, null);
     if (Array.isArray(parsed) && parsed.length >= 10) {
-      return WEDDING_CARD_TEMPLATES.map((freshTpl) => {
+      const mergedDefaults = WEDDING_CARD_TEMPLATES.map((freshTpl) => {
         const existing = parsed.find((p) => p.id === freshTpl.id);
         return existing
           ? {
               ...freshTpl,
               isEnabled: existing.isEnabled ?? freshTpl.isEnabled,
               tier: existing.tier ?? freshTpl.tier,
+              tierCategory: existing.tierCategory ?? freshTpl.tierCategory,
+              minTierOrder: existing.minTierOrder ?? freshTpl.minTierOrder,
+              templateVersion: existing.templateVersion ?? freshTpl.templateVersion ?? 1,
+              defaultAnimationEffect:
+                existing.defaultAnimationEffect ?? freshTpl.defaultAnimationEffect,
               orderIndex: existing.orderIndex ?? freshTpl.orderIndex,
               popularityCount: existing.popularityCount ?? freshTpl.popularityCount,
             }
           : freshTpl;
       });
+      const customExtras = parsed.filter(
+        (p) => !WEDDING_CARD_TEMPLATES.some((d) => d.id === p.id)
+      );
+      return [...mergedDefaults, ...customExtras];
     }
     return WEDDING_CARD_TEMPLATES;
   });
@@ -3487,6 +3499,62 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       })
     );
+  };
+
+  const archiveWeddingCard = (cardId: string): SavedWeddingCard | null => {
+    const target = weddingCards.find((c) => c.id === cardId);
+    if (!target) return null;
+    if (target.weddingId !== activeWedding.id && target.weddingSlug !== activeWedding.slug) {
+      return null;
+    }
+    const archived: SavedWeddingCard = {
+      ...target,
+      status: 'archived',
+      archivedAtIso: new Date().toISOString(),
+      updatedAtIso: new Date().toISOString(),
+    };
+    setWeddingCards((prev) => prev.map((c) => (c.id === cardId ? archived : c)));
+    void syncWeddingCardToFirestoreIfAuthenticated(archived);
+    return archived;
+  };
+
+  const restoreWeddingCard = (
+    cardId: string,
+    targetStatus: 'draft' | 'published' = 'draft'
+  ): SavedWeddingCard | null => {
+    const target = weddingCards.find((c) => c.id === cardId);
+    if (!target) return null;
+    if (target.weddingId !== activeWedding.id && target.weddingSlug !== activeWedding.slug) {
+      return null;
+    }
+    const restored: SavedWeddingCard = {
+      ...target,
+      status: targetStatus,
+      archivedAtIso: undefined,
+      updatedAtIso: new Date().toISOString(),
+    };
+    setWeddingCards((prev) => prev.map((c) => (c.id === cardId ? restored : c)));
+    void syncWeddingCardToFirestoreIfAuthenticated(restored);
+    return restored;
+  };
+
+  const syncSingleCardWithWebsiteTheme = (cardId: string): SavedWeddingCard | null => {
+    const target = weddingCards.find((c) => c.id === cardId);
+    if (!target) return null;
+    if (target.weddingId !== activeWedding.id && target.weddingSlug !== activeWedding.slug) {
+      return null;
+    }
+    const { theme, config } = buildResolvedWebsiteStudioConfig(activeWedding, managedThemes);
+    const synced = syncWebsiteThemeToWeddingCard({
+      card: target,
+      wedding: activeWedding,
+      themeSpec: theme,
+      themeConfig: config,
+      canRemoveBranding: activeMembership.removeBrandingEntitled || activeMembership.tierOrder >= 5,
+    });
+    setWeddingCards((prev) => prev.map((c) => (c.id === cardId ? synced : c)));
+    void syncWeddingCardToFirestoreIfAuthenticated(synced);
+    return synced;
   };
 
   const deleteWeddingCard = (cardId: string) => {
@@ -6181,6 +6249,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         saveWeddingCard,
         duplicateWeddingCard,
         renameWeddingCard,
+        archiveWeddingCard,
+        restoreWeddingCard,
+        syncSingleCardWithWebsiteTheme,
         deleteWeddingCard,
         recordCardDownload,
         recordCardInvitationVisit,

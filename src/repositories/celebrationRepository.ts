@@ -518,6 +518,9 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
         ? sanitizeUserText(String(card.celebrationCategory), 64)
         : undefined;
 
+      const firestoreSafeStatus: 'draft' | 'published' =
+        card.status === 'published' ? 'published' : 'draft';
+
       await setDoc(doc(db, 'weddingCards', card.id), {
         id: card.id,
         cardSlug: normalizeCoupleSlug(card.cardSlug),
@@ -529,7 +532,7 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
         templateVersion: card.templateVersion || 1,
         formatId: mappedFormatId,
         cardMode: mappedCardMode,
-        status: card.status,
+        status: firestoreSafeStatus,
         ...(cleanCategory ? { celebrationCategory: cleanCategory } : {}),
         coupleNamesDisplay: sanitizeUserText(card.coupleNamesDisplay, 140),
         weddingDate: sanitizeUserText(card.weddingDate, 60),
@@ -545,8 +548,8 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
         updatedAt: Date.now(),
       });
 
+      const cleanCardSlug = normalizeCoupleSlug(card.cardSlug);
       if (card.status === 'published' && weddingVisibility !== 'private') {
-        const cleanCardSlug = normalizeCoupleSlug(card.cardSlug);
         await setDoc(doc(db, 'publicWeddingCards', cleanCardSlug), {
           cardSlug: cleanCardSlug,
           cardId: card.id,
@@ -574,6 +577,11 @@ export class StarterLocalAndFirestoreRepository implements ShagunShriDataReposit
         });
         callbacks?.onWrite?.(2);
       } else {
+        try {
+          await deleteDoc(doc(db, 'publicWeddingCards', cleanCardSlug));
+        } catch {
+          // Ignore if public doc never existed
+        }
         callbacks?.onWrite?.(1);
       }
     } catch {

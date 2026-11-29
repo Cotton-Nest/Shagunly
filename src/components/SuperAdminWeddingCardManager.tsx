@@ -6,19 +6,25 @@ import {
   ArrowUp,
   ArrowDown,
   Sparkles,
-  CheckCircle2,
-  Ban,
   QrCode,
   HeartHandshake,
-  Download,
-  ExternalLink,
   Trash2,
+  ShieldCheck,
+  AlertTriangle,
 } from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
 import {
   WeddingCardTemplateSpec,
+  WeddingCardTemplateCategoryGroup,
+  TemplateTierCategory,
+  InvitationAnimationEffectId,
   buildDefaultCardFromWedding,
 } from '../data/weddingCardData';
+import {
+  TEMPLATE_CATEGORY_GROUPS,
+  INVITATION_ANIMATION_CATALOG,
+  detectInvitationEntitlementConflicts,
+} from '../utils/advancedInvitationEngine';
 import { SHAGUNLY_IMAGES } from '../data/shagunlyData';
 import { WeddingCardCanvasPreview } from './WeddingCardCanvasPreview';
 
@@ -33,6 +39,8 @@ export const SuperAdminWeddingCardManager: React.FC<
     weddings,
     weddingCards,
     cardTemplates,
+    membershipPlans,
+    upgradePolicy,
     managedShagunMessages,
     managedQrCaptions,
     createCardTemplate,
@@ -46,8 +54,16 @@ export const SuperAdminWeddingCardManager: React.FC<
   const [tplName, setTplName] = useState('');
   const [tplCategory, setTplCategory] =
     useState<WeddingCardTemplateSpec['category']>('Royal & Traditional');
+  const [tplCategoryGroup, setTplCategoryGroup] =
+    useState<WeddingCardTemplateCategoryGroup>('traditional_indian');
   const [tplTier, setTplTier] =
     useState<WeddingCardTemplateSpec['tier']>('Included Free');
+  const [tplTierCategory, setTplTierCategory] =
+    useState<TemplateTierCategory>('standard');
+  const [tplMinTierOrder, setTplMinTierOrder] = useState<number>(0);
+  const [tplDefaultAnim, setTplDefaultAnim] =
+    useState<InvitationAnimationEffectId>('soft-fade');
+  const [groupFilter, setGroupFilter] = useState<string>('all');
   const [tplDescription, setTplDescription] = useState('');
   const [tplThumb, setTplThumb] = useState(SHAGUNLY_IMAGES.heroWedding);
   const [tplBg, setTplBg] = useState('#5B1A28');
@@ -111,13 +127,18 @@ export const SuperAdminWeddingCardManager: React.FC<
       id: `${id}-${Date.now().toString(36).slice(-3)}`,
       name: cleanName,
       category: tplCategory,
+      templateCategoryGroup: tplCategoryGroup,
       tier: tplTier,
+      tierCategory: tplTierCategory,
+      minTierOrder: tplMinTierOrder,
+      templateVersion: 1,
+      defaultAnimationEffect: tplDefaultAnim,
       isEnabled: true,
       orderIndex: cardTemplates.length + 1,
       popularityCount: 1,
       description:
         tplDescription.trim() ||
-        `Custom ${tplCategory} Indian wedding card template crafted for ShagunShri.`,
+        `Custom ${tplCategory} Indian celebration card template crafted for ShagunShri.`,
       thumbnailUrl: tplThumb || SHAGUNLY_IMAGES.heroWedding,
       backgroundColor: tplBg,
       secondaryBgColor: tplSecondaryBg,
@@ -134,14 +155,18 @@ export const SuperAdminWeddingCardManager: React.FC<
     createCardTemplate(newTpl, adminEmail);
     setTplName('');
     setTplDescription('');
-    notify(`Created new wedding card template "${newTpl.name}"!`);
+    notify(`Created new invitation card template "${newTpl.name}" (v1)!`);
   };
 
   const handleSaveEditedTemplate = () => {
     if (!editingTemplate) return;
-    updateCardTemplate(editingTemplate.id, editingTemplate, adminEmail);
+    const bumped = {
+      ...editingTemplate,
+      templateVersion: (editingTemplate.templateVersion || 1) + 1,
+    };
+    updateCardTemplate(editingTemplate.id, bumped, adminEmail);
     notify(
-      `Saved updates to "${editingTemplate.name}". Existing cards created by couples remain intact.`
+      `Saved updates to "${editingTemplate.name}" (v${bumped.templateVersion}). Existing cards previously published by hosts retain full retroactive compatibility.`
     );
     setEditingTemplate(null);
   };
@@ -183,6 +208,11 @@ export const SuperAdminWeddingCardManager: React.FC<
   const orderedTemplates = [...cardTemplates].sort(
     (a, b) => a.orderIndex - b.orderIndex
   );
+  const filteredTemplates =
+    groupFilter === 'all'
+      ? orderedTemplates
+      : orderedTemplates.filter((t) => t.templateCategoryGroup === groupFilter);
+  const conflictNotes = detectInvitationEntitlementConflicts(membershipPlans, upgradePolicy);
 
   return (
     <div className="space-y-8">
@@ -190,14 +220,14 @@ export const SuperAdminWeddingCardManager: React.FC<
         <div>
           <div className="text-xs font-semibold text-[#782F40] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-[#9C6A2C]" />
-            <span>Super Admin Governance · Digital Wedding Card Studio</span>
+            <span>Super Admin Governance · Phase 8 Invitation &amp; Digital Card Studio</span>
           </div>
           <h2 className="font-serif text-3xl text-[#1F1A1C] mt-1">
-            Wedding Card Management
+            Invitation Card &amp; Template Management
           </h2>
           <p className="text-xs text-[#6E6366] mt-1">
-            Manage all 10+ wedding card templates, categories, free/future-premium tiers,
-            predefined polite shagun messages, QR code captions, and card usage metrics.
+            Manage all {orderedTemplates.length} invitation templates, collection groups,
+            membership unlock tiers, default animations, and polite Shagun/QR presets.
           </p>
         </div>
       </div>
@@ -246,22 +276,69 @@ export const SuperAdminWeddingCardManager: React.FC<
             {mostPopularTemplate?.name || 'Royal Heritage'}
           </div>
           <div className="text-[11px] text-[#9C6A2C] font-semibold tabular-nums">
-            {mostPopularTemplate?.popularityCount || 342} couple selections · All 10 Free
+            {mostPopularTemplate?.popularityCount || 342} host selections · {orderedTemplates.length} Templates
           </div>
+        </div>
+      </div>
+
+      {/* Membership Entitlement Conflict & Alignment Audit */}
+      <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-3">
+        <div className="flex items-center gap-2 text-[#782F40]">
+          <ShieldCheck className="w-4 h-4" />
+          <h3 className="font-serif text-lg font-bold text-[#1F1A1C]">
+            Phase 8 Membership Entitlement &amp; Pricing Alignment Audit
+          </h3>
+        </div>
+        <p className="text-xs text-[#6E6366]">
+          All 7 approved membership plans (Shubh Free through Shahi ₹4,299) and ₹149/₹199/₹299/₹999
+          add-ons remain strictly preserved. Transparent reconciliation notes:
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {conflictNotes.map((note) => (
+            <div
+              key={note.code}
+              className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E5DDD0] space-y-1 text-xs"
+            >
+              <div className="font-bold text-[#782F40] flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#9C6A2C] shrink-0" />
+                <span>{note.code}</span>
+              </div>
+              <div className="text-[11px] text-[#1F1A1C]/80">{note.approvedValueSummary}</div>
+              <div className="text-[11px] text-emerald-900 font-medium pt-1">
+                Resolution: {note.resolutionApplied}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
       {/* 2. All Available Wedding Card Templates Catalog */}
       <div className="bg-white border border-[#E5DDD0] rounded-2xl p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h3 className="font-serif text-xl text-[#1F1A1C]">
-              Wedding Card Templates Catalog ({orderedTemplates.length} Templates)
+              Invitation Card Templates Catalog ({filteredTemplates.length} of {orderedTemplates.length} Templates)
             </h3>
             <p className="text-xs text-[#6E6366]">
-              Disabling or editing a template preserves all existing wedding cards previously
-              created by couples. All templates are free initially.
+              Disabling or updating templates increments version metadata cleanly without breaking
+              previously saved or published cards.
             </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {TEMPLATE_CATEGORY_GROUPS.map((grp) => (
+              <button
+                key={grp.id}
+                type="button"
+                onClick={() => setGroupFilter(grp.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  groupFilter === grp.id
+                    ? 'bg-[#782F40] text-white'
+                    : 'bg-[#FAF7F2] text-[#1F1A1C] border border-[#D8CFC0]'
+                }`}
+              >
+                {grp.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -270,16 +347,17 @@ export const SuperAdminWeddingCardManager: React.FC<
             <thead>
               <tr className="border-b border-[#E5DDD0] text-[#6E6366]">
                 <th className="py-3 px-3">Order</th>
-                <th className="py-3 px-3">Template &amp; Swatch</th>
-                <th className="py-3 px-3">Category</th>
-                <th className="py-3 px-3">Pricing Tier</th>
+                <th className="py-3 px-3">Template &amp; Version</th>
+                <th className="py-3 px-3">Collection / Category</th>
+                <th className="py-3 px-3">Tier &amp; Min Plan</th>
+                <th className="py-3 px-3">Default Animation</th>
                 <th className="py-3 px-3 text-right">Popularity</th>
                 <th className="py-3 px-3">Status</th>
                 <th className="py-3 px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFE8DC]">
-              {orderedTemplates.map((tpl, idx) => (
+              {filteredTemplates.map((tpl, idx) => (
                 <tr key={tpl.id} className="hover:bg-[#FAF7F2]/60">
                   <td className="py-3 px-3 tabular-nums">
                     <div className="flex items-center gap-1">
@@ -295,7 +373,7 @@ export const SuperAdminWeddingCardManager: React.FC<
                       </button>
                       <button
                         type="button"
-                        disabled={idx === orderedTemplates.length - 1}
+                        disabled={idx === filteredTemplates.length - 1}
                         onClick={() => reorderCardTemplate(tpl.id, 'down', adminEmail)}
                         className="p-1 rounded hover:bg-[#E5DDD0]/50 disabled:opacity-30 cursor-pointer"
                         title="Move Down"
@@ -318,7 +396,12 @@ export const SuperAdminWeddingCardManager: React.FC<
                         {tpl.name.slice(0, 2)}
                       </div>
                       <div>
-                        <div className="font-bold text-[#1F1A1C]">{tpl.name}</div>
+                        <div className="font-bold text-[#1F1A1C] flex items-center gap-1.5">
+                          <span>{tpl.name}</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.2 bg-[#FAF7F2] border border-[#E5DDD0] rounded text-[#6E6366]">
+                            v{tpl.templateVersion || 1}
+                          </span>
+                        </div>
                         <div className="text-[11px] text-[#6E6366] max-w-xs truncate">
                           {tpl.description}
                         </div>
@@ -326,28 +409,71 @@ export const SuperAdminWeddingCardManager: React.FC<
                     </div>
                   </td>
 
-                  <td className="py-3 px-3 font-medium text-[#1F1A1C]">{tpl.category}</td>
+                  <td className="py-3 px-3 font-medium text-[#1F1A1C]">
+                    <div>{tpl.category}</div>
+                    <div className="text-[10px] text-[#9C6A2C]">
+                      {tpl.templateCategoryGroup || 'traditional_indian'}
+                    </div>
+                  </td>
 
-                  <td className="py-3 px-3">
+                  <td className="py-3 px-3 space-y-1">
                     <select
-                      value={tpl.tier}
-                      onChange={(e) =>
+                      value={tpl.tierCategory || 'standard'}
+                      onChange={(e) => {
+                        const tc = e.target.value as TemplateTierCategory;
                         updateCardTemplate(
                           tpl.id,
                           {
-                            tier: e.target.value as
-                              | 'Included Free'
-                              | 'Future Premium Preview',
+                            tierCategory: tc,
+                            tier: tc === 'exclusive' ? 'Future Premium Preview' : 'Included Free',
                           },
+                          adminEmail
+                        );
+                      }}
+                      className="w-full px-2 py-1 rounded border border-[#D8CFC0] bg-[#FAF7F2] text-[11px] font-medium"
+                    >
+                      <option value="standard">Standard</option>
+                      <option value="premium">Premium</option>
+                      <option value="exclusive">Exclusive (Shahi / ₹149)</option>
+                    </select>
+                    <select
+                      value={tpl.minTierOrder ?? 0}
+                      onChange={(e) =>
+                        updateCardTemplate(
+                          tpl.id,
+                          { minTierOrder: Number(e.target.value) },
                           adminEmail
                         )
                       }
-                      className="px-2.5 py-1 rounded border border-[#D8CFC0] bg-[#FAF7F2] text-xs font-medium"
+                      className="w-full px-2 py-1 rounded border border-[#D8CFC0] bg-white text-[11px]"
                     >
-                      <option value="Included Free">Included Free</option>
-                      <option value="Future Premium Preview">
-                        Future Premium Preview (Free Now)
-                      </option>
+                      <option value={0}>Shubh+ (Tier 0)</option>
+                      <option value={1}>Samriddhi+ (Tier 1)</option>
+                      <option value={2}>Saubhagya+ (Tier 2)</option>
+                      <option value={3}>Utsav+ (Tier 3)</option>
+                      <option value={4}>Maharaja+ (Tier 4)</option>
+                      <option value={5}>Rajsi+ (Tier 5)</option>
+                      <option value={6}>Shahi (Tier 6)</option>
+                    </select>
+                  </td>
+
+                  <td className="py-3 px-3">
+                    <select
+                      value={tpl.defaultAnimationEffect || 'soft-fade'}
+                      onChange={(e) =>
+                        updateCardTemplate(
+                          tpl.id,
+                          { defaultAnimationEffect: e.target.value as InvitationAnimationEffectId },
+                          adminEmail
+                        )
+                      }
+                      className="px-2 py-1 rounded border border-[#D8CFC0] bg-white text-[11px]"
+                    >
+                      {INVITATION_ANIMATION_CATALOG.map((anim) => (
+                        <option key={anim.id} value={anim.id}>
+                          {anim.label}
+                        </option>
+                      ))}
                     </select>
                   </td>
 
@@ -585,47 +711,69 @@ export const SuperAdminWeddingCardManager: React.FC<
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Category</label>
+            <label className="block font-medium mb-1">Collection Group</label>
             <select
-              value={tplCategory}
+              value={tplCategoryGroup}
               onChange={(e) =>
-                setTplCategory(
-                  e.target.value as WeddingCardTemplateSpec['category']
+                setTplCategoryGroup(
+                  e.target.value as WeddingCardTemplateCategoryGroup
                 )
               }
               className="w-full px-3 py-2 rounded-lg border border-[#D8CFC0] bg-[#FAF7F2]"
             >
-              <option value="Royal & Traditional">Royal &amp; Traditional</option>
-              <option value="Minimal & Editorial">Minimal &amp; Editorial</option>
-              <option value="Floral & Pastel">Floral &amp; Pastel</option>
-              <option value="Heritage & Festive">Heritage &amp; Festive</option>
+              {TEMPLATE_CATEGORY_GROUPS.filter((g) => g.id !== 'all').map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
             </select>
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Tier (All Free Initially)</label>
+            <label className="block font-medium mb-1">Tier Category &amp; Min Plan</label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                value={tplTierCategory}
+                onChange={(e) => {
+                  const tc = e.target.value as TemplateTierCategory;
+                  setTplTierCategory(tc);
+                  setTplTier(tc === 'exclusive' ? 'Future Premium Preview' : 'Included Free');
+                }}
+                className="px-2 py-2 rounded-lg border border-[#D8CFC0] bg-[#FAF7F2]"
+              >
+                <option value="standard">Standard</option>
+                <option value="premium">Premium</option>
+                <option value="exclusive">Exclusive</option>
+              </select>
+              <select
+                value={tplMinTierOrder}
+                onChange={(e) => setTplMinTierOrder(Number(e.target.value))}
+                className="px-2 py-2 rounded-lg border border-[#D8CFC0] bg-[#FAF7F2]"
+              >
+                <option value={0}>Shubh (0)</option>
+                <option value={1}>Samriddhi (1)</option>
+                <option value={2}>Saubhagya (2)</option>
+                <option value={3}>Utsav (3)</option>
+                <option value={4}>Maharaja (4)</option>
+                <option value={5}>Rajsi (5)</option>
+                <option value={6}>Shahi (6)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-medium mb-1">Default Animation &amp; Thumb</label>
             <select
-              value={tplTier}
-              onChange={(e) =>
-                setTplTier(e.target.value as WeddingCardTemplateSpec['tier'])
-              }
+              value={tplDefaultAnim}
+              onChange={(e) => setTplDefaultAnim(e.target.value as InvitationAnimationEffectId)}
               className="w-full px-3 py-2 rounded-lg border border-[#D8CFC0] bg-[#FAF7F2]"
             >
-              <option value="Included Free">Included Free</option>
-              <option value="Future Premium Preview">
-                Future Premium Preview (Free Initially)
-              </option>
+              {INVITATION_ANIMATION_CATALOG.map((anim) => (
+                <option key={anim.id} value={anim.id}>
+                  {anim.label}
+                </option>
+              ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block font-medium mb-1">Thumbnail Image URL</label>
-            <input
-              type="text"
-              value={tplThumb}
-              onChange={(e) => setTplThumb(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-[#D8CFC0] bg-[#FAF7F2]"
-            />
           </div>
         </div>
 

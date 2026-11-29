@@ -23,6 +23,12 @@ import {
 } from '../data/weddingCardData';
 import { drawQrCodeOnCanvas } from './qrCodeGenerator';
 import { formatDisplayWeddingUrl } from './slugEngine';
+import {
+  containsDevanagariText,
+  normalizeCardMultiPages,
+  resolveInvitationQrPayload,
+  type PersonalisedGuestInvitationItem,
+} from './advancedInvitationEngine';
 
 export interface RenderedPageCanvas {
   canvas: HTMLCanvasElement;
@@ -48,14 +54,20 @@ function getHeadingFontStack(fontStyle: SavedWeddingCard['fontStyle']): string {
 const BODY_FONT_STACK = '"Poppins", "Plus Jakarta Sans", "Noto Serif Devanagari", sans-serif';
 
 function isDarkTemplateBg(bg: string): boolean {
-  const lower = (bg || '').toLowerCase();
-  return (
-    lower === '#4a1222' ||
-    lower === '#5b1a28' ||
-    lower === '#13233a' ||
-    lower === '#1a1417' ||
-    lower === '#262626'
-  );
+  const clean = (bg || '').replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{3,6}$/.test(clean)) return false;
+  const norm =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.slice(0, 6);
+  const r = parseInt(norm.slice(0, 2), 16) / 255;
+  const g = parseInt(norm.slice(2, 4), 16) / 255;
+  const b = parseInt(norm.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum < 0.36;
 }
 
 function loadImageElement(src: string): Promise<HTMLImageElement | null> {
@@ -321,8 +333,12 @@ function drawShagunShriFooterBranding(
   template: WeddingCardTemplateSpec,
   W: number,
   footerY: number,
-  scale: number
+  scale: number,
+  allowBrandingRemoval = false
 ): void {
+  if (card.hideShagunShriBranding && allowBrandingRemoval) {
+    return;
+  }
   ctx.save();
   const gold = card.accentGoldColor || template.accentGoldColor || '#D4AF37';
   const bg = card.backgroundColor || template.backgroundColor;
@@ -376,7 +392,8 @@ export async function renderWeddingCardPageToCanvas(
   card: SavedWeddingCard,
   formatSpec: WeddingCardFormatSpec,
   template: WeddingCardTemplateSpec,
-  pageIndex = 0 // 0 = single page (or page 1 of multi-page), 1 = events page, 2 = shagun & QR page
+  pageIndex = 0, // 0 = single page (or page 1 of multi-page), 1..7 = multi-page deck pages
+  options?: { allowBrandingRemoval?: boolean }
 ): Promise<RenderedPageCanvas> {
   const W = formatSpec.widthPx;
   const H = formatSpec.heightPx;
@@ -463,8 +480,14 @@ export async function renderWeddingCardPageToCanvas(
     card.city
   );
 
-  // Clean display URL without https:// prefix
+  // Clean display URL without https:// prefix + safe validated QR destination
+  const resolvedQr = resolveInvitationQrPayload({ card });
+  const qrPayloadUrl = resolvedQr.resolvedUrl;
   const displayUrl = formatDisplayWeddingUrl(card.personalisedWebsiteUrl);
+  const hasHindiText = containsDevanagariText(
+    `${card.coupleNamesDisplay} ${card.invitationWording} ${card.shagunRequestMessage} ${card.auspiciousInvocation}`
+  );
+  const devanagariPadFactor = hasHindiText ? 1.12 : 1.0;
 
   // QR Code size: 220–280px on 1080px-wide card (Section 7)
   const baseQrPx =
@@ -478,10 +501,122 @@ export async function renderWeddingCardPageToCanvas(
 
   ctx.textAlign = 'center';
 
+  const customMultiPages = isMulti ? normalizeCardMultiPages(card, 8) : [];
+  const activeMultiPage = isMulti ? customMultiPages[pageIndex] : undefined;
+
   // =========================================================================
-  // MULTI-PAGE PAGE 2: DEDICATED WEDDING EVENTS & CEREMONY DETAILS
+  // MULTI-PAGE CUSTOM DECK PAGES (PAGES 2..8 WITH CEREMONY, SHAGUN & RSVP)
   // =========================================================================
-  if (isMulti && pageIndex === 1) {
+  if (isMulti && pageIndex >= 1 && activeMultiPage) {
+    if (activeMultiPage.kind === 'shagun_wishlist' || activeMultiPage.kind === 'rsvp_directions') {
+      let y = availableTopY + Math.round(42 * S);
+      if (card.showFloralIllustrations) {
+        drawTopTraditionalSymbol(ctx, gold, centerX, y, S);
+        y += Math.round(54 * S);
+      }
+      if (card.showAuspiciousInvocation !== false && card.auspiciousInvocation) {
+        ctx.fillStyle = gold;
+        ctx.font = `600 ${fInvocation}px "Noto Serif Devanagari", ${headingFont}`;
+        ctx.fillText(card.auspiciousInvocation, centerX, y);
+        y += Math.round(58 * S * devanagariPadFactor);
+      }
+
+      ctx.fillStyle = primaryText;
+      ctx.font = `700 ${Math.round(72 * S)}px ${headingFont}`;
+      const coupleDisplay =
+        card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`;
+      ctx.fillText(coupleDisplay, centerX, y);
+      y += Math.round(30 * S);
+      drawGoldDiamondDivider(ctx, gold, centerX, y, Math.round(180 * S));
+      y += Math.round(68 * S);
+
+      const boxX = innerPadX;
+      const boxW = contentWidth;
+      const boxH = Math.min(availableBottomY - y, Math.round(900 * S));
+
+      ctx.save();
+      ctx.fillStyle = isDark ? 'rgba(18, 8, 16, 0.56)' : 'rgba(255, 255, 255, 0.88)';
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(boxX, y, boxW, boxH, 24);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      let innerY = y + Math.round(76 * S);
+      ctx.fillStyle = isDark ? gold : primaryText;
+      ctx.font = `700 ${Math.round(50 * S)}px ${headingFont}`;
+      ctx.fillText(activeMultiPage.title || card.shagunSectionTitle || 'Your Blessings, Our Dreams', centerX, innerY);
+      innerY += Math.round(56 * S);
+
+      const bodyCopy = activeMultiPage.bodyText || card.shagunRequestMessage;
+      if (bodyCopy) {
+        ctx.fillStyle = isDark ? primaryText : secondaryText;
+        ctx.font = `500 ${Math.round(35 * S)}px ${BODY_FONT_STACK}`;
+        const msgLines = wrapCanvasText(ctx, bodyCopy, boxW - Math.round(90 * S));
+        for (const line of msgLines.slice(0, 4)) {
+          ctx.fillText(line, centerX, innerY);
+          innerY += Math.round(48 * S * devanagariPadFactor);
+        }
+        innerY += Math.round(22 * S);
+      }
+
+      if (card.showQrCode) {
+        const largeQr = Math.round(275 * S);
+        const qrX = centerX - largeQr / 2;
+        drawQrCodeOnCanvas(ctx, qrPayloadUrl, qrX, innerY, largeQr, '#000000', '#FFFFFF', gold);
+        innerY += largeQr + Math.round(44 * S);
+      }
+
+      if (activeMultiPage.subtitle || card.qrCodeCaption) {
+        ctx.fillStyle = secondaryText;
+        ctx.font = `500 ${fQrCaption}px ${BODY_FONT_STACK}`;
+        ctx.fillText(activeMultiPage.subtitle || card.qrCodeCaption, centerX, innerY);
+        innerY += Math.round(32 * S);
+      }
+
+      if (card.showWebsiteUrl && displayUrl) {
+        ctx.font = `700 ${fWebsiteUrl}px ${BODY_FONT_STACK}`;
+        const urlLines = wrapCanvasText(ctx, displayUrl, boxW - Math.round(110 * S)).slice(0, 2);
+        const pillPadX = Math.round(36 * S);
+        const pillPadY = Math.round(15 * S);
+        const lineH = Math.round(40 * S);
+        const maxLineW = Math.max(...urlLines.map((l) => ctx.measureText(l).width), 240);
+        const pillW = Math.min(boxW - Math.round(48 * S), maxLineW + pillPadX * 2);
+        const pillH = urlLines.length * lineH + pillPadY * 2;
+        const pillX = centerX - pillW / 2;
+        const pillY = innerY;
+
+        ctx.save();
+        ctx.fillStyle = isDark ? gold : '#782F40';
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, Math.round(pillH / 2));
+        ctx.fill();
+
+        ctx.fillStyle = isDark ? '#240812' : '#FAF7F2';
+        let textY = pillY + pillPadY + Math.round(fWebsiteUrl * 0.84);
+        for (const uLine of urlLines) {
+          ctx.fillText(uLine, centerX, textY);
+          textY += lineH;
+        }
+        ctx.restore();
+      }
+
+      clickableUrlRect = { x: boxX, y, width: boxW, height: boxH };
+      drawShagunShriFooterBranding(
+        ctx,
+        card,
+        template,
+        W,
+        footerBaselineY,
+        S,
+        Boolean(options?.allowBrandingRemoval)
+      );
+      return { canvas, width: W, height: H, clickableUrlRect };
+    }
+
+    // Ceremony or Schedule Multi-Page Screen
     let y = availableTopY + Math.round(35 * S);
     if (card.showFloralIllustrations) {
       drawTopTraditionalSymbol(ctx, gold, centerX, y, S);
@@ -491,176 +626,140 @@ export async function renderWeddingCardPageToCanvas(
       ctx.fillStyle = gold;
       ctx.font = `600 ${fInvocation}px "Noto Serif Devanagari", ${headingFont}`;
       ctx.fillText(card.auspiciousInvocation, centerX, y);
-      y += Math.round(58 * S);
+      y += Math.round(56 * S * devanagariPadFactor);
     }
 
     ctx.fillStyle = primaryText;
-    ctx.font = `700 ${Math.round(72 * S)}px ${headingFont}`;
+    ctx.font = `700 ${Math.round(70 * S)}px ${headingFont}`;
     const coupleDisplay =
       card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`;
     ctx.fillText(coupleDisplay, centerX, y);
-    y += Math.round(30 * S);
+    y += Math.round(28 * S);
     drawGoldDiamondDivider(ctx, gold, centerX, y, Math.round(180 * S));
-    y += Math.round(62 * S);
+    y += Math.round(58 * S);
 
     ctx.fillStyle = gold;
     ctx.font = `700 ${fSectionHead}px ${headingFont}`;
-    ctx.fillText('Wedding Ceremonies & Celebrations', centerX, y);
-    y += Math.round(56 * S);
+    ctx.fillText(activeMultiPage.title || 'Ceremony Details', centerX, y);
+    y += Math.round(52 * S);
 
-    const eventsToShow = card.events.slice(0, 5);
-    for (const ev of eventsToShow) {
-      const cardBoxH = Math.round(170 * S);
+    if (activeMultiPage.kind === 'ceremony') {
+      const boxH = Math.round(620 * S);
       ctx.save();
-      ctx.fillStyle = isDark ? 'rgba(0,0,0,0.24)' : 'rgba(255,255,255,0.72)';
+      ctx.fillStyle = isDark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.82)';
       ctx.strokeStyle = gold;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.roundRect(innerPadX, y, contentWidth, cardBoxH, 18);
+      ctx.roundRect(innerPadX, y, contentWidth, boxH, 22);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
 
-      let ey = y + Math.round(50 * S);
+      let ey = y + Math.round(92 * S);
       ctx.fillStyle = primaryText;
-      ctx.font = `700 ${Math.round(42 * S)}px ${headingFont}`;
-      ctx.fillText(formatCleanCeremonyTitle(ev.eventName), centerX, ey);
-      ey += Math.round(44 * S);
+      ctx.font = `700 ${Math.round(54 * S)}px ${headingFont}`;
+      ctx.fillText(
+        formatCleanCeremonyTitle(activeMultiPage.eventTitle || activeMultiPage.title),
+        centerX,
+        ey
+      );
+      ey += Math.round(72 * S);
 
       ctx.fillStyle = secondaryText;
-      ctx.font = `500 ${Math.round(34 * S)}px ${BODY_FONT_STACK}`;
-      ctx.fillText([ev.date, ev.time].filter(Boolean).join('  |  '), centerX, ey);
-      ey += Math.round(40 * S);
-
-      const evSub = [
-        formatCleanVenueAndCity(ev.venue, '').venueLine,
-        ev.dressCode ? `Dress Code: ${ev.dressCode}` : '',
-      ]
+      ctx.font = `600 ${Math.round(38 * S)}px ${BODY_FONT_STACK}`;
+      const dateTimeLine = [activeMultiPage.eventDate, activeMultiPage.eventTime]
         .filter(Boolean)
         .join('  ·  ');
-      if (evSub) {
+      if (dateTimeLine) {
+        ctx.fillText(dateTimeLine, centerX, ey);
+        ey += Math.round(58 * S);
+      }
+
+      if (activeMultiPage.eventVenue) {
+        ctx.font = `500 ${Math.round(35 * S)}px ${BODY_FONT_STACK}`;
+        const vLines = wrapCanvasText(
+          ctx,
+          activeMultiPage.eventVenue,
+          contentWidth - Math.round(80 * S)
+        ).slice(0, 2);
+        for (const vl of vLines) {
+          ctx.fillText(vl, centerX, ey);
+          ey += Math.round(48 * S * devanagariPadFactor);
+        }
+        ey += Math.round(16 * S);
+      }
+
+      if (activeMultiPage.dressCode) {
         ctx.fillStyle = gold;
-        ctx.font = `500 ${Math.round(30 * S)}px ${BODY_FONT_STACK}`;
-        ctx.fillText(evSub, centerX, ey);
+        ctx.font = `600 ${Math.round(32 * S)}px ${BODY_FONT_STACK}`;
+        ctx.fillText(`Attire: ${activeMultiPage.dressCode}`, centerX, ey);
+        ey += Math.round(54 * S);
       }
 
-      y += cardBoxH + Math.round(26 * S);
+      if (activeMultiPage.bodyText) {
+        ctx.fillStyle = secondaryText;
+        ctx.font = `400 ${Math.round(33 * S)}px ${BODY_FONT_STACK}`;
+        const descLines = wrapCanvasText(
+          ctx,
+          activeMultiPage.bodyText,
+          contentWidth - Math.round(90 * S)
+        ).slice(0, 4);
+        for (const dl of descLines) {
+          ctx.fillText(dl, centerX, ey);
+          ey += Math.round(46 * S * devanagariPadFactor);
+        }
+      }
+    } else {
+      const eventsToShow = card.events.slice(0, 5);
+      for (const ev of eventsToShow) {
+        const cardBoxH = Math.round(168 * S);
+        ctx.save();
+        ctx.fillStyle = isDark ? 'rgba(0,0,0,0.24)' : 'rgba(255,255,255,0.74)';
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(innerPadX, y, contentWidth, cardBoxH, 18);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        let ey = y + Math.round(48 * S);
+        ctx.fillStyle = primaryText;
+        ctx.font = `700 ${Math.round(40 * S)}px ${headingFont}`;
+        ctx.fillText(formatCleanCeremonyTitle(ev.eventName), centerX, ey);
+        ey += Math.round(42 * S);
+
+        ctx.fillStyle = secondaryText;
+        ctx.font = `500 ${Math.round(33 * S)}px ${BODY_FONT_STACK}`;
+        ctx.fillText([ev.date, ev.time].filter(Boolean).join('  |  '), centerX, ey);
+        ey += Math.round(38 * S);
+
+        const evSub = [
+          formatCleanVenueAndCity(ev.venue, '').venueLine,
+          ev.dressCode ? `Dress Code: ${ev.dressCode}` : '',
+        ]
+          .filter(Boolean)
+          .join('  ·  ');
+        if (evSub) {
+          ctx.fillStyle = gold;
+          ctx.font = `500 ${Math.round(29 * S)}px ${BODY_FONT_STACK}`;
+          ctx.fillText(evSub, centerX, ey);
+        }
+
+        y += cardBoxH + Math.round(24 * S);
+      }
     }
 
-    drawShagunShriFooterBranding(ctx, card, template, W, footerBaselineY, S);
+    drawShagunShriFooterBranding(
+      ctx,
+      card,
+      template,
+      W,
+      footerBaselineY,
+      S,
+      Boolean(options?.allowBrandingRemoval)
+    );
     return { canvas, width: W, height: H, clickableUrlRect: null };
-  }
-
-  // =========================================================================
-  // MULTI-PAGE PAGE 3: DEDICATED SHAGUN MESSAGE, WEBSITE URL & QR CODE
-  // =========================================================================
-  if (isMulti && pageIndex === 2) {
-    let y = availableTopY + Math.round(45 * S);
-    if (card.showFloralIllustrations) {
-      drawTopTraditionalSymbol(ctx, gold, centerX, y, S);
-      y += Math.round(58 * S);
-    }
-    if (card.showAuspiciousInvocation !== false && card.auspiciousInvocation) {
-      ctx.fillStyle = gold;
-      ctx.font = `600 ${fInvocation}px "Noto Serif Devanagari", ${headingFont}`;
-      ctx.fillText(card.auspiciousInvocation, centerX, y);
-      y += Math.round(64 * S);
-    }
-
-    ctx.fillStyle = primaryText;
-    ctx.font = `700 ${Math.round(76 * S)}px ${headingFont}`;
-    const coupleDisplay =
-      card.coupleNamesDisplay || `${card.partnerOneName} & ${card.partnerTwoName}`;
-    ctx.fillText(coupleDisplay, centerX, y);
-    y += Math.round(32 * S);
-    drawGoldDiamondDivider(ctx, gold, centerX, y, Math.round(180 * S));
-    y += Math.round(75 * S);
-
-    // Full-page Section E box
-    const boxX = innerPadX;
-    const boxW = contentWidth;
-    const boxH = Math.min(availableBottomY - y, Math.round(880 * S));
-
-    ctx.save();
-    ctx.fillStyle = isDark ? 'rgba(36, 7, 16, 0.62)' : 'rgba(255, 255, 255, 0.85)';
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(boxX, y, boxW, boxH, 24);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    let innerY = y + Math.round(78 * S);
-    ctx.fillStyle = isDark ? gold : primaryText;
-    ctx.font = `700 ${Math.round(52 * S)}px ${headingFont}`;
-    ctx.fillText(card.shagunSectionTitle || 'Your Blessings, Our Dreams', centerX, innerY);
-    innerY += Math.round(58 * S);
-
-    if (card.shagunRequestMessage) {
-      ctx.fillStyle = isDark ? primaryText : secondaryText;
-      ctx.font = `500 ${Math.round(36 * S)}px ${BODY_FONT_STACK}`;
-      const msgLines = wrapCanvasText(ctx, card.shagunRequestMessage, boxW - Math.round(90 * S));
-      for (const line of msgLines.slice(0, 4)) {
-        ctx.fillText(line, centerX, innerY);
-        innerY += Math.round(48 * S);
-      }
-      innerY += Math.round(24 * S);
-    }
-
-    if (card.showQrCode) {
-      const largeQr = Math.round(280 * S);
-      const qrX = centerX - largeQr / 2;
-      drawQrCodeOnCanvas(
-        ctx,
-        card.personalisedWebsiteUrl,
-        qrX,
-        innerY,
-        largeQr,
-        '#000000',
-        '#FFFFFF',
-        gold
-      );
-      innerY += largeQr + Math.round(48 * S);
-    }
-
-    if (card.qrCodeCaption) {
-      ctx.fillStyle = secondaryText;
-      ctx.font = `500 ${fQrCaption}px ${BODY_FONT_STACK}`;
-      ctx.fillText(card.qrCodeCaption, centerX, innerY);
-      innerY += Math.round(34 * S);
-    }
-
-    if (card.showWebsiteUrl && displayUrl) {
-      ctx.font = `700 ${fWebsiteUrl}px ${BODY_FONT_STACK}`;
-      const urlLines = wrapCanvasText(ctx, displayUrl, boxW - Math.round(110 * S)).slice(0, 2);
-      const pillPadX = Math.round(36 * S);
-      const pillPadY = Math.round(16 * S);
-      const lineH = Math.round(40 * S);
-      const maxLineW = Math.max(...urlLines.map((l) => ctx.measureText(l).width), 240);
-      const pillW = Math.min(boxW - Math.round(48 * S), maxLineW + pillPadX * 2);
-      const pillH = urlLines.length * lineH + pillPadY * 2;
-      const pillX = centerX - pillW / 2;
-      const pillY = innerY;
-
-      ctx.save();
-      ctx.fillStyle = isDark ? gold : '#782F40';
-      ctx.beginPath();
-      ctx.roundRect(pillX, pillY, pillW, pillH, Math.round(pillH / 2));
-      ctx.fill();
-
-      ctx.fillStyle = isDark ? '#380C18' : '#FAF7F2';
-      let textY = pillY + pillPadY + Math.round(fWebsiteUrl * 0.84);
-      for (const uLine of urlLines) {
-        ctx.fillText(uLine, centerX, textY);
-        textY += lineH;
-      }
-      ctx.restore();
-    }
-
-    clickableUrlRect = { x: boxX, y, width: boxW, height: boxH };
-    drawShagunShriFooterBranding(ctx, card, template, W, footerBaselineY, S);
-    return { canvas, width: W, height: H, clickableUrlRect };
   }
 
   // =========================================================================
@@ -1057,7 +1156,7 @@ export async function renderWeddingCardPageToCanvas(
 
       drawQrCodeOnCanvas(
         ctx,
-        card.personalisedWebsiteUrl,
+        qrPayloadUrl,
         qrX,
         innerY,
         qrBoxDim,
@@ -1115,7 +1214,15 @@ export async function renderWeddingCardPageToCanvas(
   // -------------------------------------------------------------------------
   // DRAW SECTION F — SHAGUNSHRI BRANDING
   // -------------------------------------------------------------------------
-  drawShagunShriFooterBranding(ctx, card, template, W, footerBaselineY, S);
+  drawShagunShriFooterBranding(
+    ctx,
+    card,
+    template,
+    W,
+    footerBaselineY,
+    S,
+    Boolean(options?.allowBrandingRemoval)
+  );
 
   return {
     canvas,
@@ -1170,14 +1277,21 @@ export async function exportWeddingCardAsImage(
   format: 'png' | 'jpg',
   customTemplates?: WeddingCardTemplateSpec[],
   pageIndex = 0,
-  forceWhatsAppPortrait = false
+  forceWhatsAppPortrait = false,
+  options?: { allowBrandingRemoval?: boolean; maxMultiPages?: number }
 ): Promise<Blob | null> {
   const formatSpec = forceWhatsAppPortrait
     ? WEDDING_CARD_FORMATS.find((f) => f.id === 'portrait') || WEDDING_CARD_FORMATS[0]
     : WEDDING_CARD_FORMATS.find((f) => f.id === card.formatId) || WEDDING_CARD_FORMATS[0];
   const template = resolveCardTemplate(card.templateId, customTemplates);
 
-  const rendered = await renderWeddingCardPageToCanvas(card, formatSpec, template, pageIndex);
+  const rendered = await renderWeddingCardPageToCanvas(
+    card,
+    formatSpec,
+    template,
+    pageIndex,
+    options
+  );
   const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
   const quality = format === 'png' ? undefined : 0.94;
 
@@ -1221,13 +1335,14 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 
 /**
  * Generates a standards-compliant PDF 1.4 document on the client side containing:
- * 1. High-resolution rendered wedding card page(s) (1 page for single-page, 3 pages for multi-page)
+ * 1. High-resolution rendered wedding card page(s) (1 page for single-page, 3–8 pages for multi-page)
  * 2. Interactive PDF `/Subtype /Link` `/A << /Type /Action /S /URI /URI (https://.../w/slug) >>`
  *    clickable hyperlink annotation over the couple's personalised wedding website URL and QR code!
  */
 export async function exportWeddingCardAsClickablePdf(
   card: SavedWeddingCard,
-  customTemplates?: WeddingCardTemplateSpec[]
+  customTemplates?: WeddingCardTemplateSpec[],
+  options?: { allowBrandingRemoval?: boolean; maxMultiPages?: number }
 ): Promise<void> {
   const formatSpec =
     WEDDING_CARD_FORMATS.find((f) => f.id === card.formatId) || WEDDING_CARD_FORMATS[0];
@@ -1236,11 +1351,20 @@ export async function exportWeddingCardAsClickablePdf(
     card.layoutMode === 'multi-page' ||
     card.cardMode === 'multi-page' ||
     formatSpec.id === 'multi-page';
-  const pageCount = isMulti ? 3 : 1;
+  const deckPages = isMulti
+    ? normalizeCardMultiPages(card, options?.maxMultiPages ?? 8)
+    : [];
+  const pageCount = isMulti ? Math.max(3, deckPages.length) : 1;
 
   const renderedPages: RenderedPageCanvas[] = [];
   for (let p = 0; p < pageCount; p++) {
-    const pageCanvas = await renderWeddingCardPageToCanvas(card, formatSpec, template, p);
+    const pageCanvas = await renderWeddingCardPageToCanvas(
+      card,
+      formatSpec,
+      template,
+      p,
+      options
+    );
     renderedPages.push(pageCanvas);
   }
 
@@ -1377,3 +1501,138 @@ export async function exportWeddingCardAsClickablePdf(
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
+
+/**
+ * Generates a multi-guest personalised PDF 1.4 pack on-demand in browser memory
+ * without uploading or storing duplicate guest binaries in Firestore.
+ */
+export async function exportBatchGuestPersonalisedPdf(
+  items: PersonalisedGuestInvitationItem[],
+  customTemplates?: WeddingCardTemplateSpec[],
+  options?: { allowBrandingRemoval?: boolean; filenameSlug?: string }
+): Promise<void> {
+  if (items.length === 0) return;
+  const formatSpec =
+    WEDDING_CARD_FORMATS.find((f) => f.id === items[0].personalisedCard.formatId) ||
+    WEDDING_CARD_FORMATS[0];
+  const template = resolveCardTemplate(items[0].personalisedCard.templateId, customTemplates);
+
+  const renderedPages: Array<{ page: RenderedPageCanvas; uri: string }> = [];
+  for (const item of items) {
+    const rendered = await renderWeddingCardPageToCanvas(
+      item.personalisedCard,
+      formatSpec,
+      template,
+      0,
+      options
+    );
+    renderedPages.push({ page: rendered, uri: item.rsvpLink });
+  }
+
+  const pdfScale = 0.5;
+  const pageW = Math.round(formatSpec.widthPx * pdfScale);
+  const pageH = Math.round(formatSpec.heightPx * pdfScale);
+  const pageCount = renderedPages.length;
+
+  const chunks: Uint8Array[] = [];
+  const encoder = new TextEncoder();
+  let byteOffset = 0;
+  const objectOffsets: number[] = [0];
+
+  const pushText = (str: string) => {
+    const bytes = encoder.encode(str);
+    chunks.push(bytes);
+    byteOffset += bytes.length;
+  };
+  const pushBytes = (bytes: Uint8Array) => {
+    chunks.push(bytes);
+    byteOffset += bytes.length;
+  };
+  const startObj = (objId: number) => {
+    objectOffsets[objId] = byteOffset;
+    pushText(`${objId} 0 obj\n`);
+  };
+  const endObj = () => {
+    pushText(`endobj\n`);
+  };
+
+  pushText(`%PDF-1.4\n%\xE2\xE3\xCF\xD3\n`);
+  startObj(1);
+  pushText(`<< /Type /Catalog /Pages 2 0 R >>\n`);
+  endObj();
+
+  const firstPageObjId = 3;
+  const pageObjIds = Array.from({ length: pageCount }, (_, p) => firstPageObjId + p * 4);
+  startObj(2);
+  pushText(
+    `<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageCount} >>\n`
+  );
+  endObj();
+
+  for (let p = 0; p < pageCount; p++) {
+    const baseId = firstPageObjId + p * 4;
+    const { page, uri } = renderedPages[p];
+    const safeTargetUri = (uri || '').replace(/[()\\]/g, '');
+    const jpegDataUrl = page.canvas.toDataURL('image/jpeg', 0.92);
+    const jpegBytes = dataUrlToUint8Array(jpegDataUrl);
+
+    let linkRectPdf = `[0 0 ${pageW} ${Math.round(pageH * 0.28)}]`;
+    if (page.clickableUrlRect) {
+      const rx1 = Math.round(page.clickableUrlRect.x * pdfScale);
+      const rx2 = Math.round((page.clickableUrlRect.x + page.clickableUrlRect.width) * pdfScale);
+      const ryTop = page.clickableUrlRect.y * pdfScale;
+      const ryBottom = (page.clickableUrlRect.y + page.clickableUrlRect.height) * pdfScale;
+      const pdfY1 = Math.max(0, Math.round(pageH - ryBottom));
+      const pdfY2 = Math.min(pageH, Math.round(pageH - ryTop));
+      linkRectPdf = `[${rx1} ${pdfY1} ${rx2} ${pdfY2}]`;
+    }
+
+    startObj(baseId);
+    pushText(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im${p} ${baseId + 2} 0 R >> >> /Contents ${baseId + 1} 0 R /Annots [${baseId + 3} 0 R] >>\n`
+    );
+    endObj();
+
+    const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im${p} Do\nQ\n`;
+    startObj(baseId + 1);
+    pushText(`<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\n`);
+    endObj();
+
+    startObj(baseId + 2);
+    pushText(
+      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+    );
+    pushBytes(jpegBytes);
+    pushText(`\nendstream\n`);
+    endObj();
+
+    startObj(baseId + 3);
+    pushText(
+      `<< /Type /Annot /Subtype /Link /Rect ${linkRectPdf} /Border [0 0 0] /A << /Type /Action /S /URI /URI (${safeTargetUri}) >> >>\n`
+    );
+    endObj();
+  }
+
+  const totalObjects = firstPageObjId + pageCount * 4;
+  const xrefOffset = byteOffset;
+  pushText(`xref\n0 ${totalObjects}\n`);
+  pushText(`0000000000 65535 f \n`);
+  for (let i = 1; i < totalObjects; i++) {
+    const padded = String(objectOffsets[i] || 0).padStart(10, '0');
+    pushText(`${padded} 00000 n \n`);
+  }
+  pushText(
+    `trailer\n<< /Size ${totalObjects} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+  );
+
+  const pdfBlob = new Blob(chunks as BlobPart[], { type: 'application/pdf' });
+  const url = URL.createObjectURL(pdfBlob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `shagunshri-personalised-invites-${options?.filenameSlug || 'guests'}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+

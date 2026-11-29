@@ -9,9 +9,12 @@ import {
   Calendar,
   MapPin,
   Share2,
+  EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
 import { getCelebrationProfile } from '../data/celebrationProfiles';
+import { evaluateInvitationStudioEntitlements, resolveInvitationQrPayload } from '../utils/advancedInvitationEngine';
 import { WeddingCardCanvasPreview } from './WeddingCardCanvasPreview';
 import {
   exportWeddingCardAsClickablePdf,
@@ -34,6 +37,9 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
   const {
     weddingCards,
     cardTemplates,
+    activeMembership,
+    membershipPlans,
+    upgradePolicy,
     getWeddingCardBySlug,
     getWeddingBySlug,
     recordCardDownload,
@@ -41,6 +47,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
 
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
+  const [staticReducedMotion, setStaticReducedMotion] = useState(false);
 
   const card = getWeddingCardBySlug(cardSlug);
   const parentWedding = card ? getWeddingBySlug(card.weddingSlug) : null;
@@ -52,12 +59,14 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
   const isWebsiteRestricted =
     !parentWedding ||
     parentWedding.publicationStatus === 'unpublished' ||
+    parentWedding.publicationStatus === 'draft' ||
     parentWedding.publicationStatus === 'suspended' ||
     parentWedding.privacy?.visibility === 'private';
 
-  const isCardDraft = card?.status === 'draft';
+  const isCardRestricted = !card || card.status === 'draft' || card.status === 'archived';
+  const hideVenuePrivacy = Boolean(parentWedding?.privacy?.hideVenue);
 
-  if (!card || isWebsiteRestricted || isCardDraft) {
+  if (isCardRestricted || isWebsiteRestricted || !card) {
     return (
       <section className="max-w-3xl mx-auto px-4 py-16">
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-5">
@@ -70,14 +79,16 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
           <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
             {!card
               ? `No Digital Invitation Card Found at /card/${cardSlug}`
-              : isCardDraft
-                ? 'This Digital Invitation Card is Currently Saved as a Private Draft'
-                : 'This Host’s Celebration Website is Currently Private or Unpublished'}
+              : card.status === 'archived'
+                ? 'This Digital Invitation Card Has Been Archived by the Host'
+                : card.status === 'draft'
+                  ? 'This Digital Invitation Card is Currently Saved as a Private Draft'
+                  : 'This Host’s Celebration Website is Currently Private or Unpublished'}
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto leading-relaxed">
             {!card
               ? 'The invitation link you followed does not match an active published digital invitation card.'
-              : 'To protect host privacy on ShagunShri, public digital invitations are only accessible when both the invitation card and celebration website are published and not set to private.'}
+              : 'To protect host privacy on ShagunShri, public digital invitations are only accessible when both the invitation card and celebration website are published and not archived or private.'}
           </p>
 
           <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
@@ -110,10 +121,27 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
     );
   }
 
+  // Evaluate branding allowance only when viewing the active tenant's own published card
+  const isOwnerSessionMatch = activeMembership && parentWedding?.id;
+  const entitlements = isOwnerSessionMatch
+    ? evaluateInvitationStudioEntitlements(activeMembership, membershipPlans, upgradePolicy)
+    : null;
+  const allowBrandingRemoval = Boolean(
+    card.hideShagunShriBranding && entitlements?.canRemoveBranding
+  );
+  const maxMultiPages = entitlements?.maxMultiPageCount || 8;
+  const qrPayload = resolveInvitationQrPayload({
+    card,
+    hideVenuePrivacy,
+  });
+
   const handleDownloadPdf = async () => {
     setIsExporting(true);
     try {
-      await exportWeddingCardAsClickablePdf(card, cardTemplates);
+      await exportWeddingCardAsClickablePdf(card, cardTemplates, {
+        allowBrandingRemoval,
+        maxMultiPages,
+      });
       recordCardDownload(card.id);
     } finally {
       setIsExporting(false);
@@ -123,7 +151,10 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
   const handleDownloadPng = async () => {
     setIsExporting(true);
     try {
-      await exportWeddingCardAsImage(card, 'png', cardTemplates, activePageIndex);
+      await exportWeddingCardAsImage(card, 'png', cardTemplates, activePageIndex, false, {
+        allowBrandingRemoval,
+        maxMultiPages,
+      });
       recordCardDownload(card.id);
     } finally {
       setIsExporting(false);
@@ -153,6 +184,25 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            onClick={() => setStaticReducedMotion((v) => !v)}
+            className="px-3 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-xs font-semibold text-[#262626] inline-flex items-center gap-1.5 cursor-pointer"
+            title="Switch between animated and static accessibility mode"
+          >
+            {staticReducedMotion ? (
+              <>
+                <Sparkles className="w-3.5 h-3.5 text-[#9C6A2C]" />
+                <span>Enable Motion</span>
+              </>
+            ) : (
+              <>
+                <EyeOff className="w-3.5 h-3.5 text-[#782F40]" />
+                <span>Static View</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenDashboard}
             className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-xs font-semibold text-[#262626] inline-flex items-center gap-1.5 cursor-pointer"
           >
@@ -163,7 +213,7 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
           <button
             type="button"
             onClick={() => onVisitWeddingWebsite(card.weddingSlug)}
-            className="px-5 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs"
+            className="px-5 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
           >
             <Gift className="w-4 h-4 text-[#E4D5C3]" />
             <span>{isWeddingCategory ? 'Explore Our Wedding Wishlist' : 'Explore Our Wishlist'}</span>
@@ -181,6 +231,11 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
             activePageIndex={activePageIndex}
             onPageChange={setActivePageIndex}
             isInteractiveWebCard={true}
+            allowBrandingRemoval={allowBrandingRemoval}
+            disableAnimations={staticReducedMotion}
+            videoPreviewActive={Boolean(card.videoPreviewConfig?.enabled) && !staticReducedMotion}
+            maxMultiPages={maxMultiPages}
+            hideVenuePrivacy={hideVenuePrivacy}
             onVisitWeddingWebsite={onVisitWeddingWebsite}
           />
         </div>
@@ -230,11 +285,22 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
                   {card.weddingDate} · {card.weddingTime}
                 </span>
               </div>
-              {(card.weddingVenue || card.city) && (
+              {!hideVenuePrivacy && (card.weddingVenue || card.city) && (
                 <div className="flex items-center gap-2">
                   <MapPin className="w-3.5 h-3.5 text-[#782F40]" />
                   <span>{[card.weddingVenue, card.city].filter(Boolean).join(', ')}</span>
                 </div>
+              )}
+              {card.qrTargetMode === 'venue_map' && qrPayload.valid && !hideVenuePrivacy && (
+                <a
+                  href={qrPayload.resolvedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#782F40] underline underline-offset-2 pt-1"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Open Venue Map Directions</span>
+                </a>
               )}
             </div>
           </div>
@@ -305,3 +371,4 @@ export const PublicWeddingCardView: React.FC<PublicWeddingCardViewProps> = ({
     </section>
   );
 };
+

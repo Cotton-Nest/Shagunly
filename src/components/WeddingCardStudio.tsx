@@ -35,6 +35,15 @@ import {
   ZoomIn,
   ZoomOut,
   Wand2,
+  Layers,
+  Film,
+  Archive,
+  History,
+  Lock,
+  Upload,
+  Send,
+  Gift,
+  BookOpen,
 } from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
 import {
@@ -48,6 +57,9 @@ import {
   CardFontStyleId,
   CardOrnamentStyleId,
   CardBorderStyleId,
+  InvitationAnimationEffectId,
+  InvitationQrTargetMode,
+  VideoInvitationPreviewConfig,
   buildDefaultCardFromWedding,
   buildDefaultWhatsAppShareMessage,
   resolveCardTemplate,
@@ -72,17 +84,40 @@ import {
   exportWeddingCardAsImage,
   exportWeddingCardAsClickablePdf,
   renderWeddingCardAsShareableFile,
+  exportBatchGuestPersonalisedPdf,
 } from '../utils/weddingCardExporter';
 import {
   getGuestInvitedAttendees,
   normalizeGuestRecord,
-  evaluateWebsiteStudioEntitlements,
 } from '../data/membershipArchitecture';
 import { buildGuestSpecificRsvpUrl } from '../utils/phase3QuotaEngine';
 import {
   buildResolvedWebsiteStudioConfig,
   syncWebsiteThemeToWeddingCard,
 } from '../utils/websiteStudioEngine';
+import {
+  INVITATION_ANIMATION_CATALOG,
+  INVITATION_MUSIC_TRACKS,
+  evaluateInvitationStudioEntitlements,
+  isCardTemplateUnlocked,
+  isInvitationAnimationUnlocked,
+  normalizeCardLayers,
+  reorderCardLayer,
+  addCustomTextLayer,
+  buildDefaultMultiPagesForCard,
+  normalizeCardMultiPages,
+  validateInvitationQrPayload,
+  resolveInvitationQrPayload,
+  buildBilingualInvitationCopy,
+  createCardVersionSnapshot,
+  restoreCardFromSnapshot,
+  buildThankYouCardDraftFromContribution,
+  validateThankYouCardPrivacy,
+  generateGuestPersonalisedCardsBatch,
+  computeHonestInvitationMetrics,
+} from '../utils/advancedInvitationEngine';
+import { uploadStudioImage } from '../services/cloudinary';
+import { isChildRelatedCelebration } from '../utils/phase5EngagementEngine';
 
 type StudioSubTab =
   | 'create'
@@ -90,12 +125,16 @@ type StudioSubTab =
   | 'saved-cards'
   | 'editor'
   | 'preview'
-  | 'download-share';
+  | 'download-share'
+  | 'bulk-invites'
+  | 'thank-you';
 
 type EditorLeftPanelSection =
-  | 'templates'
   | 'couple-info'
+  | 'layers'
   | 'events'
+  | 'templates'
+  | 'motion'
   | 'styling';
 
 interface WeddingCardStudioProps {
@@ -112,20 +151,40 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   const {
     activeWedding,
     activeMembership,
+    membershipPlans,
     upgradePolicy,
     activeCoupleCards,
     cardTemplates,
     managedThemes,
     managedShagunMessages,
     managedQrCaptions,
+    getGuestGroupsForWedding,
     saveWeddingCard,
     duplicateWeddingCard,
     renameWeddingCard,
+    archiveWeddingCard,
+    restoreWeddingCard,
+    syncSingleCardWithWebsiteTheme,
     deleteWeddingCard,
     recordCardDownload,
     markGuestInvitationSharedManual,
     syncWebsiteThemeToCoupleCards,
   } = useTenant();
+
+  const entitlements = evaluateInvitationStudioEntitlements(
+    activeMembership,
+    membershipPlans,
+    upgradePolicy
+  );
+  const guestGroups = getGuestGroupsForWedding(activeWedding.id || '');
+  const isChildCelebration = isChildRelatedCelebration({
+    category: activeWedding.celebrationCategory,
+    coupleNames: activeWedding.coupleNames,
+  });
+  const honestMetrics = computeHonestInvitationMetrics({
+    cards: activeCoupleCards,
+    guests: activeWedding.managedGuests || [],
+  });
 
   const [studioTab, setStudioTab] = useState<StudioSubTab>('editor');
   const [leftSection, setLeftSection] = useState<EditorLeftPanelSection>('couple-info');
@@ -135,6 +194,29 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
   const [activeMultiPageIndex, setActiveMultiPageIndex] = useState<number>(0);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [reducedMotionPreview, setReducedMotionPreview] = useState<boolean>(false);
+  const [savedStatusFilter, setSavedStatusFilter] = useState<
+    'all' | 'published' | 'draft' | 'archived'
+  >('all');
+  const [isUploadingMedia, setIsUploadingMedia] = useState<boolean>(false);
+  const [customLayerTextInput, setCustomLayerTextInput] = useState<string>('');
+  const [newPageTitleInput, setNewPageTitleInput] = useState<string>('');
+  const [newPageBodyInput, setNewPageBodyInput] = useState<string>('');
+  const [versionLabelInput, setVersionLabelInput] = useState<string>('');
+
+  // Bulk Personalisation state
+  const [bulkGroupFilter, setBulkGroupFilter] = useState<string>('all');
+  const [bulkPreviewGuestId, setBulkPreviewGuestId] = useState<string>('');
+
+  // Smart Bahi-Khata Thank-You Card state
+  const [selectedContributionId, setSelectedContributionId] = useState<string>(
+    activeWedding.contributions?.[0]?.id || ''
+  );
+  const [selectedThankYouGuestId, setSelectedThankYouGuestId] = useState<string>(
+    activeWedding.managedGuests?.[0]?.id || ''
+  );
+  const [thankYouLanguage, setThankYouLanguage] = useState<'en' | 'hi' | 'bilingual'>('en');
+  const [thankYouCustomNote, setThankYouCustomNote] = useState<string>('');
 
   const activeProfile = getCelebrationProfile(activeWedding.celebrationCategory);
   const routePrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
@@ -186,6 +268,8 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       );
     }
     setNewCardTitle(defaultCardTitleForProfile);
+    setSelectedContributionId(activeWedding.contributions?.[0]?.id || '');
+    setSelectedThankYouGuestId(activeWedding.managedGuests?.[0]?.id || '');
     setHistoryStack([]);
     setRedoStack([]);
   }, [activeWedding.id]);
@@ -262,6 +346,18 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
   const handleApplyTemplate = (templateId: WeddingCardTemplateId) => {
     const tpl = resolveCardTemplate(templateId, cardTemplates);
+    const access = isCardTemplateUnlocked({
+      template: tpl,
+      entitlements,
+      existingCardTemplateId: workingCard.templateId,
+    });
+    if (!access.unlocked) {
+      onNotify(
+        access.reason ||
+          `"${tpl.name}" unlocks on ${access.requiredTierLabel}. You can preview it anytime in Explore Templates.`
+      );
+      return;
+    }
     updateCardWithHistory((prev) => ({
       ...prev,
       templateId: tpl.id,
@@ -275,6 +371,14 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       ornamentStyle: tpl.ornamentStyle,
       borderStyle: tpl.borderStyle,
       sectionAlignment: tpl.layoutVariant === 'modern-asymmetric' ? 'left' : 'center',
+      animationConfig: tpl.defaultAnimationEffect
+        ? {
+            enabled: prev.animationConfig?.enabled ?? true,
+            effectId: tpl.defaultAnimationEffect,
+            durationMs: prev.animationConfig?.durationMs ?? 700,
+            reducedMotionFallback: prev.animationConfig?.reducedMotionFallback ?? true,
+          }
+        : prev.animationConfig,
     }));
     onNotify(`Applied "${tpl.name}" template with its distinct layout, typography, and motifs.`);
   };
@@ -291,12 +395,16 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
           ? 'portrait'
           : prev.formatId,
       showEventsSection: mode === 'compact' ? false : true,
+      multiPages:
+        mode === 'multi-page' && (!prev.multiPages || prev.multiPages.length === 0)
+          ? buildDefaultMultiPagesForCard(prev, entitlements.maxMultiPageCount)
+          : prev.multiPages,
     }));
     const label =
       mode === 'compact'
         ? 'Compact Invitation (Single-Event Mobile Layout)'
         : mode === 'multi-page'
-        ? 'Multi-Page Invitation (3 Pages · Cover, Schedule & Shagun QR)'
+        ? `Multi-Page Invitation (Up to ${entitlements.maxMultiPageCount} Pages · Cover, Ceremonies & Shagun QR)`
         : 'Detailed Invitation (Full Sections A–F)';
     onNotify(`Switched layout mode to ${label}.`);
   };
@@ -306,7 +414,16 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     titleOverride?: string
   ) => {
     const tplId = templateIdOverride || newCardTemplateId || 'royal-heritage';
-    const title = sanitizeUserText(titleOverride || newCardTitle || 'Wedding Invitation', 100);
+    const tpl = resolveCardTemplate(tplId, cardTemplates);
+    const access = isCardTemplateUnlocked({
+      template: tpl,
+      entitlements,
+    });
+    if (!access.unlocked) {
+      onNotify(access.reason || `"${tpl.name}" requires ${access.requiredTierLabel}.`);
+      return;
+    }
+    const title = sanitizeUserText(titleOverride || newCardTitle || 'Celebration Invitation', 100);
     const freshCard = buildDefaultCardFromWedding(activeWedding, tplId, title);
     freshCard.formatId = newCardFormatId;
     freshCard.cardMode = newCardFormatId === 'multi-page' ? 'multi-page' : 'single-page';
@@ -316,6 +433,12 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         : freshCard.events.length <= 1
         ? 'compact'
         : 'detailed';
+    if (freshCard.cardMode === 'multi-page') {
+      freshCard.multiPages = buildDefaultMultiPagesForCard(
+        freshCard,
+        entitlements.maxMultiPageCount
+      );
+    }
     const saved = saveWeddingCard(freshCard, false);
     setWorkingCard(saved);
     setHistoryStack([]);
@@ -327,15 +450,27 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   };
 
   const handleSaveCard = (asDraft: boolean) => {
+    const qrSafety = validateInvitationQrPayload(workingCard.personalisedWebsiteUrl);
+    if (!qrSafety.safe) {
+      onNotify(qrSafety.reason || 'Invalid QR destination URL blocked.');
+      return;
+    }
     const toSave: SavedWeddingCard = {
       ...workingCard,
       status: asDraft ? 'draft' : 'published',
+      savedVersions: [
+        ...(workingCard.savedVersions || []).slice(-9),
+        createCardVersionSnapshot(
+          { ...workingCard, status: asDraft ? 'draft' : 'published' },
+          asDraft ? 'Saved Draft' : 'Published Revision'
+        ),
+      ],
     };
     const saved = saveWeddingCard(toSave, asDraft);
     setWorkingCard(saved);
     onNotify(
       asDraft
-        ? `Saved "${saved.cardTitle}" as a private draft.`
+        ? `Saved "${saved.cardTitle}" as a private draft (with version snapshot).`
         : `Saved & published "${saved.cardTitle}" for ${activeWedding.coupleNames}!`
     );
   };
@@ -373,7 +508,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     }));
     setNewEventName('');
     setNewEventDescription('');
-    onNotify(`Added "${item.eventName}" ceremony to this wedding card.`);
+    onNotify(`Added "${item.eventName}" ceremony to this invitation card.`);
   };
 
   const handleRemoveCeremonyEvent = (eventId: string) => {
@@ -397,6 +532,13 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
     });
   };
 
+  const effectiveAllowBrandingRemoval =
+    entitlements.canRemoveBranding && Boolean(workingCard.hideShagunShriBranding);
+  const exportOptions = {
+    allowBrandingRemoval: effectiveAllowBrandingRemoval,
+    maxMultiPages: entitlements.maxMultiPageCount,
+  };
+
   // Dedicated 1080 × 1920 WhatsApp JPG export
   const handleExportWhatsAppJpg = async () => {
     setIsExporting(true);
@@ -406,11 +548,12 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         'jpg',
         cardTemplates,
         activeMultiPageIndex,
-        true // forceWhatsAppPortrait: 1080 × 1920 px
+        true,
+        exportOptions
       );
       recordCardDownload(workingCard.id);
       onNotify(
-        'Downloaded WhatsApp-optimised 1080 × 1920 JPG wedding card with scannable QR code & website link!'
+        'Downloaded WhatsApp-optimised 1080 × 1920 JPG invitation card with scannable QR code & website link!'
       );
     } finally {
       setIsExporting(false);
@@ -425,11 +568,12 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         fmt,
         cardTemplates,
         activeMultiPageIndex,
-        false
+        false,
+        exportOptions
       );
       recordCardDownload(workingCard.id);
       onNotify(
-        `Downloaded high-resolution ${fmt.toUpperCase()} wedding card with scannable QR code & readable URL!`
+        `Downloaded high-resolution ${fmt.toUpperCase()} invitation card with scannable QR code & readable URL!`
       );
     } finally {
       setIsExporting(false);
@@ -439,10 +583,10 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
   const handleExportPdf = async () => {
     setIsExporting(true);
     try {
-      await exportWeddingCardAsClickablePdf(workingCard, cardTemplates);
+      await exportWeddingCardAsClickablePdf(workingCard, cardTemplates, exportOptions);
       recordCardDownload(workingCard.id);
       onNotify(
-        `Downloaded PDF wedding invitation with clickable ${workingCard.personalisedWebsiteUrl} link & scannable QR code!`
+        `Downloaded PDF invitation with clickable ${workingCard.personalisedWebsiteUrl} link & scannable QR code!`
       );
     } finally {
       setIsExporting(false);
@@ -456,13 +600,41 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
         ...workingCard,
         formatId: printableFmt,
       };
-      await exportWeddingCardAsClickablePdf(printableCard, cardTemplates);
+      await exportWeddingCardAsClickablePdf(printableCard, cardTemplates, exportOptions);
       recordCardDownload(workingCard.id);
       onNotify(
-        `Downloaded print-ready ${printableFmt === 'printable-a4' ? 'A4' : 'A5'} PDF wedding invitation!`
+        `Downloaded print-ready ${printableFmt === 'printable-a4' ? 'A4' : 'A5'} PDF invitation!`
       );
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleCloudinaryMediaUpload = async (
+    file: File | undefined,
+    targetField: 'couplePhotoUrl' | 'customStickerUrl'
+  ) => {
+    if (!file || !activeWedding.id) return;
+    setIsUploadingMedia(true);
+    try {
+      const result = await uploadStudioImage({
+        fileOrUrl: file,
+        weddingId: activeWedding.id,
+        category: targetField === 'couplePhotoUrl' ? 'portrait' : 'gallery',
+      });
+      updateCardWithHistory((prev) => ({
+        ...prev,
+        [targetField]: result.url,
+        ...(targetField === 'couplePhotoUrl' ? { showCouplePhoto: true } : {}),
+      }));
+      onNotify(
+        result.message ||
+          `Uploaded ${targetField === 'couplePhotoUrl' ? 'portrait' : 'ceremonial motif'} via isolated ShagunShri Cloudinary pipeline.`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to upload image.');
+    } finally {
+      setIsUploadingMedia(false);
     }
   };
 
@@ -661,19 +833,25 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
           </div>
         )}
 
-        {/* 6 Required Studio Navigation Tabs */}
+        {/* Phase 8 Studio Navigation Tabs */}
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E4D5C3]">
           {[
-            { id: 'create' as StudioSubTab, label: 'Create Invitation Card', icon: Plus },
-            { id: 'templates' as StudioSubTab, label: 'Explore Templates (10)', icon: LayoutGrid },
+            { id: 'create' as StudioSubTab, label: 'Create Card', icon: Plus },
+            {
+              id: 'templates' as StudioSubTab,
+              label: `Explore Templates (${enabledTemplates.length})`,
+              icon: LayoutGrid,
+            },
             {
               id: 'saved-cards' as StudioSubTab,
-              label: `My Saved Cards (${activeCoupleCards.length})`,
+              label: `Saved Cards (${activeCoupleCards.length})`,
               icon: FolderHeart,
             },
             { id: 'editor' as StudioSubTab, label: 'Edit Card', icon: Edit3 },
-            { id: 'preview' as StudioSubTab, label: 'Preview Card', icon: Eye },
-            { id: 'download-share' as StudioSubTab, label: 'Download and Share', icon: Share2 },
+            { id: 'preview' as StudioSubTab, label: 'Preview & Motion', icon: Eye },
+            { id: 'download-share' as StudioSubTab, label: 'Download & Share', icon: Share2 },
+            { id: 'bulk-invites' as StudioSubTab, label: 'Bulk Guest Invites', icon: Send },
+            { id: 'thank-you' as StudioSubTab, label: 'Thank-You Cards', icon: Gift },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = studioTab === tab.id;
@@ -682,7 +860,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setStudioTab(tab.id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#782F40] text-[#FAF7F2]'
                     : 'bg-[#FAF7F2] text-[#262626] hover:bg-[#E4D5C3]/40'
@@ -776,18 +954,21 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#262626] mb-1.5">
-                Select Starting Template (All 10 Free)
+                Select Starting Template ({enabledTemplates.length} Templates)
               </label>
               <select
                 value={newCardTemplateId}
                 onChange={(e) => setNewCardTemplateId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4D5C3] text-xs bg-white"
               >
-                {enabledTemplates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} — {t.category} ({t.tier})
-                  </option>
-                ))}
+                {enabledTemplates.map((t) => {
+                  const access = isCardTemplateUnlocked({ template: t, entitlements });
+                  return (
+                    <option key={t.id} value={t.id} disabled={!access.unlocked}>
+                      {t.name} — {t.category} ({access.unlocked ? access.requiredTierLabel : `Locked · ${access.requiredTierLabel}`})
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -823,7 +1004,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 2: EXPLORE TEMPLATES (10 Distinct Templates with Hover-to-Zoom & Preview/Select)
+          TAB 2: EXPLORE TEMPLATES (33+ Tiered Templates with Preview & Entitlement Gate)
       ===================================================================== */}
       {studioTab === 'templates' && (
         <TemplateGallery
@@ -834,6 +1015,8 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
           weddingDate={activeWedding.weddingDate}
           city={activeWedding.city}
           personalisedWebsiteUrl={coupleDynamicUrl}
+          celebrationCategory={activeWedding.celebrationCategory}
+          entitlements={entitlements}
           onSelectTemplate={(templateId) => {
             handleApplyTemplate(templateId);
             setStudioTab('editor');
@@ -842,15 +1025,16 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
             handleCreateNewAutoPopulatedCard(templateId, title)
           }
           onOpenWeddingWebsite={() => onOpenPublicWeddingWebsite(activeWedding.slug)}
+          onRequestUpgradeNotice={(msg) => onNotify(msg)}
         />
       )}
 
       {/* =====================================================================
-          TAB 3: MY SAVED CARDS (Multi-Card Tenant Management)
+          TAB 3: MY SAVED CARDS (Draft / Published / Archived Multi-Card Lifecycle)
       ===================================================================== */}
       {studioTab === 'saved-cards' && (
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <div className="text-xs font-semibold text-[#782F40]">
                 Tenant-Isolated Saved Cards for {activeWedding.coupleNames} (/{routePrefix}/{activeWedding.slug})
@@ -860,177 +1044,239 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setStudioTab('create')}
-              className="px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create Additional Invitation Card</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {(['all', 'published', 'draft', 'archived'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setSavedStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
+                    savedStatusFilter === st
+                      ? 'bg-[#782F40] text-white'
+                      : 'bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setStudioTab('create')}
+                className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Additional Card</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {activeCoupleCards.map((savedCard) => {
-              const tpl = resolveCardTemplate(savedCard.templateId, cardTemplates);
-              const isCurrent = workingCard.id === savedCard.id;
+            {activeCoupleCards
+              .filter((c) => savedStatusFilter === 'all' || c.status === savedStatusFilter)
+              .map((savedCard) => {
+                const tpl = resolveCardTemplate(savedCard.templateId, cardTemplates);
+                const isCurrent = workingCard.id === savedCard.id;
 
-              return (
-                <div
-                  key={savedCard.id}
-                  className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                    isCurrent
-                      ? 'border-[#782F40] bg-[#FAF7F2]/60'
-                      : 'border-[#E4D5C3] bg-white'
-                  }`}
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      {renamingCardId === savedCard.id ? (
-                        <div className="flex items-center gap-1.5 w-full">
-                          <input
-                            type="text"
-                            value={renameTitleInput}
-                            onChange={(e) => setRenameTitleInput(e.target.value)}
-                            className="flex-1 px-2.5 py-1 rounded border border-[#782F40] text-xs bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              renameWeddingCard(savedCard.id, renameTitleInput);
-                              if (workingCard.id === savedCard.id) {
-                                setWorkingCard((prev) => ({
-                                  ...prev,
-                                  cardTitle: renameTitleInput,
-                                }));
-                              }
-                              setRenamingCardId(null);
-                              onNotify('Renamed wedding card.');
-                            }}
-                            className="px-2.5 py-1 rounded bg-[#782F40] text-white text-xs font-semibold cursor-pointer"
-                          >
-                            Save
-                          </button>
-                        </div>
-                      ) : (
-                        <div>
-                          <h3 className="font-serif-luxury text-xl font-bold text-[#262626]">
-                            {savedCard.cardTitle}
-                          </h3>
-                          <div className="text-[11px] text-[#9C6A2C] font-medium">
-                            Template: {tpl.name} · {savedCard.formatId} ·{' '}
-                            <span className="uppercase">{savedCard.status}</span>
+                return (
+                  <div
+                    key={savedCard.id}
+                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
+                      isCurrent
+                        ? 'border-[#782F40] bg-[#FAF7F2]/60'
+                        : 'border-[#E4D5C3] bg-white'
+                    }`}
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        {renamingCardId === savedCard.id ? (
+                          <div className="flex items-center gap-1.5 w-full">
+                            <input
+                              type="text"
+                              value={renameTitleInput}
+                              onChange={(e) => setRenameTitleInput(e.target.value)}
+                              className="flex-1 px-2.5 py-1 rounded border border-[#782F40] text-xs bg-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                renameWeddingCard(savedCard.id, renameTitleInput);
+                                if (workingCard.id === savedCard.id) {
+                                  setWorkingCard((prev) => ({
+                                    ...prev,
+                                    cardTitle: renameTitleInput,
+                                  }));
+                                }
+                                setRenamingCardId(null);
+                                onNotify('Renamed invitation card.');
+                              }}
+                              className="px-2.5 py-1 rounded bg-[#782F40] text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Save
+                            </button>
                           </div>
+                        ) : (
+                          <div>
+                            <h3 className="font-serif-luxury text-xl font-bold text-[#262626]">
+                              {savedCard.cardTitle}
+                            </h3>
+                            <div className="text-[11px] text-[#9C6A2C] font-medium">
+                              Template: {tpl.name} · {savedCard.formatId} ·{' '}
+                              <span
+                                className={`uppercase font-bold ${
+                                  savedCard.status === 'published'
+                                    ? 'text-emerald-800'
+                                    : savedCard.status === 'archived'
+                                      ? 'text-amber-800'
+                                      : 'text-[#782F40]'
+                                }`}
+                              >
+                                {savedCard.status}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Mini Card Color Preview Header */}
+                      <div
+                        className="p-4 rounded-xl border text-center space-y-1"
+                        style={{
+                          backgroundColor: savedCard.backgroundColor,
+                          color: savedCard.primaryTextColor,
+                          borderColor: savedCard.accentGoldColor,
+                        }}
+                      >
+                        <div className="font-serif-luxury text-lg font-bold">
+                          {savedCard.coupleNamesDisplay}
                         </div>
-                      )}
-                    </div>
-
-                    {/* Mini Card Color Preview Header */}
-                    <div
-                      className="p-4 rounded-xl border text-center space-y-1"
-                      style={{
-                        backgroundColor: savedCard.backgroundColor,
-                        color: savedCard.primaryTextColor,
-                        borderColor: savedCard.accentGoldColor,
-                      }}
-                    >
-                      <div className="font-serif-luxury text-lg font-bold">
-                        {savedCard.coupleNamesDisplay}
+                        <div className="text-[11px] opacity-85">{savedCard.weddingDate}</div>
+                        <div className="text-[10px] font-mono truncate pt-1">
+                          {formatDisplayWeddingUrl(savedCard.personalisedWebsiteUrl)}
+                        </div>
                       </div>
-                      <div className="text-[11px] opacity-85">{savedCard.weddingDate}</div>
-                      <div className="text-[10px] font-mono truncate pt-1">
-                        {formatDisplayWeddingUrl(savedCard.personalisedWebsiteUrl)}
+
+                      <div className="text-[11px] text-[#262626]/70 flex items-center justify-between tabular-nums">
+                        <span>Downloads: {savedCard.downloadsCount || 0}</span>
+                        <span>·</span>
+                        <span>Public Link Views: {savedCard.invitationVisitsCount || 0}</span>
                       </div>
                     </div>
 
-                    <div className="text-[11px] text-[#262626]/70 flex items-center justify-between tabular-nums">
-                      <span>Downloads: {savedCard.downloadsCount || 0}</span>
-                      <span>·</span>
-                      <span>Web Card Visits: {savedCard.invitationVisitsCount || 0}</span>
-                    </div>
-                  </div>
-
-                  {/* Card Actions: Edit, Rename, Duplicate, Download, Share, Delete */}
-                  <div className="space-y-2 pt-2 border-t border-[#E4D5C3]">
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWorkingCard(savedCard);
-                          setStudioTab('editor');
-                        }}
-                        className="py-2 px-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Edit Card</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWorkingCard(savedCard);
-                          setStudioTab('download-share');
-                        }}
-                        className="py-2 px-3 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Share2 className="w-3.5 h-3.5 text-[#782F40]" />
-                        <span>Download / Share</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRenamingCardId(savedCard.id);
-                          setRenameTitleInput(savedCard.cardTitle);
-                        }}
-                        className="flex-1 py-1.5 px-2 rounded bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 text-[11px] font-semibold text-[#262626] cursor-pointer"
-                      >
-                        Rename
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const copy = duplicateWeddingCard(savedCard.id);
-                          if (copy) {
-                            onNotify(`Duplicated "${savedCard.cardTitle}"!`);
-                          }
-                        }}
-                        className="flex-1 py-1.5 px-2 rounded bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 text-[11px] font-semibold text-[#262626] cursor-pointer"
-                      >
-                        Duplicate
-                      </button>
-
-                      {onOpenWebInvitationCard && savedCard.status === 'published' && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenWebInvitationCard(savedCard.cardSlug)}
-                          className="flex-1 py-1.5 px-2 rounded bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 text-[11px] font-semibold text-[#782F40] cursor-pointer"
-                        >
-                          Web View
-                        </button>
-                      )}
-
-                      {activeCoupleCards.length > 1 && (
+                    {/* Card Actions: Edit, Rename, Duplicate, Archive/Restore, Download, Delete */}
+                    <div className="space-y-2 pt-2 border-t border-[#E4D5C3]">
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => {
-                            deleteWeddingCard(savedCard.id);
-                            onNotify(`Deleted "${savedCard.cardTitle}".`);
+                            setWorkingCard(savedCard);
+                            setStudioTab('editor');
                           }}
-                          className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
-                          title="Delete Card"
+                          className="py-2 px-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit Card</span>
                         </button>
-                      )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWorkingCard(savedCard);
+                            setStudioTab('download-share');
+                          }}
+                          className="py-2 px-3 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-[#782F40]" />
+                          <span>Download / Share</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingCardId(savedCard.id);
+                            setRenameTitleInput(savedCard.cardTitle);
+                          }}
+                          className="flex-1 py-1.5 px-2 rounded bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 text-[11px] font-semibold text-[#262626] cursor-pointer"
+                        >
+                          Rename
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const copy = duplicateWeddingCard(savedCard.id);
+                            if (copy) {
+                              onNotify(`Duplicated "${savedCard.cardTitle}"!`);
+                            }
+                          }}
+                          className="flex-1 py-1.5 px-2 rounded bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 text-[11px] font-semibold text-[#262626] cursor-pointer"
+                        >
+                          Duplicate
+                        </button>
+
+                        {savedCard.status !== 'archived' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const archived = archiveWeddingCard(savedCard.id);
+                              if (archived && workingCard.id === savedCard.id) {
+                                setWorkingCard(archived);
+                              }
+                              onNotify(
+                                `Archived "${savedCard.cardTitle}". Public link access is now disabled.`
+                              );
+                            }}
+                            className="py-1.5 px-2 rounded bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold text-amber-900 inline-flex items-center gap-1 cursor-pointer"
+                            title="Archive Card"
+                          >
+                            <Archive className="w-3 h-3" />
+                            <span>Archive</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const restored = restoreWeddingCard(savedCard.id, 'draft');
+                              if (restored && workingCard.id === savedCard.id) {
+                                setWorkingCard(restored);
+                              }
+                              onNotify(`Restored "${savedCard.cardTitle}" as a Draft.`);
+                            }}
+                            className="py-1.5 px-2 rounded bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-900 cursor-pointer"
+                          >
+                            Restore
+                          </button>
+                        )}
+
+                        {onOpenWebInvitationCard && savedCard.status === 'published' && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenWebInvitationCard(savedCard.cardSlug)}
+                            className="py-1.5 px-2 rounded bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 text-[11px] font-semibold text-[#782F40] cursor-pointer"
+                          >
+                            Web View
+                          </button>
+                        )}
+
+                        {activeCoupleCards.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteWeddingCard(savedCard.id);
+                              onNotify(`Deleted "${savedCard.cardTitle}".`);
+                            }}
+                            className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
+                            title="Delete Card"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
         </div>
       )}
@@ -1092,13 +1338,15 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               )}
             </div>
 
-            {/* Sub-tab selector inside Left Panel */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 gap-1.5 p-1 bg-[#FAF7F2] rounded-xl border border-[#E4D5C3]">
+            {/* Sub-tab selector inside Left Panel (6 Phase 8 Studio Controls) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1.5 p-1 bg-[#FAF7F2] rounded-xl border border-[#E4D5C3]">
               {[
-                { id: 'couple-info' as EditorLeftPanelSection, label: '1. Wording & Info', icon: Users },
-                { id: 'templates' as EditorLeftPanelSection, label: '2. Templates (10)', icon: LayoutGrid },
-                { id: 'events' as EditorLeftPanelSection, label: '3. Ceremonies', icon: Calendar },
-                { id: 'styling' as EditorLeftPanelSection, label: '4. Fonts & Style', icon: Palette },
+                { id: 'couple-info' as EditorLeftPanelSection, label: '1. Wording & Media', icon: Users },
+                { id: 'layers' as EditorLeftPanelSection, label: '2. Layers & Brand', icon: Layers },
+                { id: 'events' as EditorLeftPanelSection, label: '3. Ceremonies & Pages', icon: Calendar },
+                { id: 'templates' as EditorLeftPanelSection, label: `4. Templates (${enabledTemplates.length})`, icon: LayoutGrid },
+                { id: 'motion' as EditorLeftPanelSection, label: '5. Motion & Video', icon: Film },
+                { id: 'styling' as EditorLeftPanelSection, label: '6. QR, Style & Versions', icon: Palette },
               ].map((sec) => {
                 const Icon = sec.icon;
                 return (
@@ -1106,7 +1354,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     key={sec.id}
                     type="button"
                     onClick={() => setLeftSection(sec.id)}
-                    className={`py-2 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`py-2 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                       leftSection === sec.id
                         ? 'bg-[#782F40] text-white shadow-2xs'
                         : 'text-[#262626]/75 hover:text-[#782F40]'
@@ -1119,11 +1367,43 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               })}
             </div>
 
-            {/* Section 1: Couple Names, Parents, Wording, Date, Venue & Photo */}
+            {/* Section 1: Couple Names, Parents, Bilingual Wording, Date, Venue & Cloudinary Photo */}
             {leftSection === 'couple-info' && (
               <div className="space-y-3.5">
-                <div className="text-xs font-semibold text-[#782F40]">
-                  Sections A–C: Opening, Honoree &amp; {activeProfile.shortTag} Details
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#782F40]">
+                    Sections A–C: Opening, Honoree &amp; Bilingual Copy
+                  </div>
+                  <div className="inline-flex rounded-lg border border-[#E4D5C3] bg-[#FAF7F2] p-0.5 text-[10px]">
+                    {(['en', 'hi', 'bilingual'] as const).map((lang) => (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() => {
+                          const presets = buildBilingualInvitationCopy({
+                            languageMode: lang,
+                            celebrationCategory: activeWedding.celebrationCategory,
+                            exactHonoreeNames: workingCard.coupleNamesDisplay,
+                          });
+                          updateCardWithHistory((prev) => ({
+                            ...prev,
+                            languageMode: lang,
+                            auspiciousInvocation: presets.auspiciousHeader,
+                            shagunSectionTitle: presets.shagunHeading,
+                            fontStyle: lang === 'en' ? prev.fontStyle : 'devanagari-classic',
+                          }));
+                          onNotify(`Applied ${lang === 'hi' ? 'Hindi Devanagari' : lang === 'bilingual' ? 'Bilingual EN+HI' : 'English'} presets.`);
+                        }}
+                        className={`px-2 py-1 rounded font-semibold uppercase cursor-pointer ${
+                          workingCard.languageMode === lang
+                            ? 'bg-[#782F40] text-white'
+                            : 'text-[#262626]'
+                        }`}
+                      >
+                        {lang}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -1433,6 +1713,27 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                           </button>
                         ))}
                       </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{isUploadingMedia ? 'Uploading...' : 'Upload Portrait (Cloudinary)'}</span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            disabled={isUploadingMedia}
+                            onChange={(e) => {
+                              handleCloudinaryMediaUpload(e.target.files?.[0], 'couplePhotoUrl');
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                        {isChildCelebration && (
+                          <span className="text-[10px] text-amber-900 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                            Child Celebration Reminder: Guest photo uploads remain disabled; only upload portraits with guardian consent.
+                          </span>
+                        )}
+                      </div>
                       <input
                         type="url"
                         value={workingCard.couplePhotoUrl}
@@ -1454,32 +1755,241 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                       />
                     </div>
                   )}
+
+                  {/* Optional Ceremonial Motif Sticker via Cloudinary */}
+                  <div className="pt-2 border-t border-[#E4D5C3] space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#262626]">
+                      <span>Optional Ceremonial Sticker / Emblem</span>
+                      {workingCard.customStickerUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCardWithHistory((prev) => ({ ...prev, customStickerUrl: '' }))
+                          }
+                          className="text-red-700 underline text-[10px] cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <label className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[11px] font-semibold text-[#262626] inline-flex items-center gap-1.5 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5 text-[#782F40]" />
+                      <span>Upload Custom Sticker (JPG/PNG/WebP ≤5MB)</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={isUploadingMedia}
+                        onChange={(e) => {
+                          handleCloudinaryMediaUpload(e.target.files?.[0], 'customStickerUrl');
+                          e.target.value = '';
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Section 2: Quick Template Switcher */}
+            {/* Section 2: Layer Manager, Custom Text Overlays & Footer Branding */}
+            {leftSection === 'layers' && (
+              <div className="space-y-4">
+                <div className="text-xs font-semibold text-[#782F40]">
+                  Multi-Layer Card Composition &amp; Custom Text Overlays
+                </div>
+                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                  {normalizeCardLayers(workingCard).map((layer, idx, arr) => (
+                    <div
+                      key={layer.id}
+                      className="p-2 rounded-lg border border-[#E4D5C3] bg-[#FAF7F2]/70 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={layer.visible}
+                          onChange={(e) => {
+                            const nextLayers = normalizeCardLayers(workingCard).map((l) =>
+                              l.id === layer.id ? { ...l, visible: e.target.checked } : l
+                            );
+                            updateCardWithHistory((prev) => ({ ...prev, layers: nextLayers }));
+                          }}
+                          className="accent-[#782F40]"
+                        />
+                        <span className="truncate font-medium text-[#262626]">
+                          {layer.customText ? `Note: "${layer.customText}"` : layer.label}
+                        </span>
+                      </label>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            updateCardWithHistory((prev) => ({
+                              ...prev,
+                              layers: reorderCardLayer(normalizeCardLayers(prev), layer.id, 'up'),
+                            }))
+                          }
+                          className="p-1 rounded bg-white border border-[#E4D5C3] disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === arr.length - 1}
+                          onClick={() =>
+                            updateCardWithHistory((prev) => ({
+                              ...prev,
+                              layers: reorderCardLayer(normalizeCardLayers(prev), layer.id, 'down'),
+                            }))
+                          }
+                          className="p-1 rounded bg-white border border-[#E4D5C3] disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                        {layer.type === 'custom_text' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCardWithHistory((prev) => ({
+                                ...prev,
+                                layers: normalizeCardLayers(prev).filter((l) => l.id !== layer.id),
+                              }))
+                            }
+                            className="p-1 rounded bg-red-50 text-red-700 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2 text-xs">
+                  <div className="font-semibold text-[#782F40]">+ Add Custom Overlay Text</div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={customLayerTextInput}
+                      onChange={(e) => setCustomLayerTextInput(e.target.value)}
+                      placeholder="e.g. Save The Date · Dress Code: Festive"
+                      className="flex-1 px-2.5 py-1.5 rounded border border-[#E4D5C3] bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!customLayerTextInput.trim()) return;
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          layers: addCustomTextLayer(
+                            normalizeCardLayers(prev),
+                            customLayerTextInput
+                          ),
+                        }));
+                        setCustomLayerTextInput('');
+                        onNotify('Added custom text overlay layer.');
+                      }}
+                      className="px-3 py-1.5 rounded bg-[#782F40] text-white font-semibold cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+
+                {/* Branding Removal Entitlement Control */}
+                <div className="p-3 rounded-xl border border-[#E4D5C3] bg-white space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#262626]">
+                      Hide ShagunShri Footer Branding
+                    </span>
+                    <input
+                      type="checkbox"
+                      disabled={!entitlements.canRemoveBranding}
+                      checked={
+                        entitlements.canRemoveBranding &&
+                        Boolean(workingCard.hideShagunShriBranding)
+                      }
+                      onChange={(e) =>
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          hideShagunShriBranding: e.target.checked,
+                        }))
+                      }
+                      className="accent-[#782F40] disabled:opacity-40 cursor-pointer"
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#262626]/70">
+                    {entitlements.canRemoveBranding
+                      ? 'Your Rajsi / Shahi plan or ₹299 Remove Branding Add-On enables clean unbranded card preview & downloads.'
+                      : 'Included free footer stays visible on Shubh–Maharaja plans. Unlocks on Rajsi (₹2,099), Shahi (₹4,299), or via ₹299 Remove Branding Add-On.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Section 4: Quick Template Switcher + Website Theme Sync */}
             {leftSection === 'templates' && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#782F40]">
-                  Switch Template (10 Distinct Layouts · All Free)
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#782F40]">
+                    Switch Template ({enabledTemplates.length} Designs)
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!activeWedding.id) return;
+                      const { theme, config } = buildResolvedWebsiteStudioConfig(
+                        activeWedding,
+                        managedThemes
+                      );
+                      updateCardWithHistory((prev) =>
+                        syncWebsiteThemeToWeddingCard({
+                          card: prev,
+                          wedding: activeWedding,
+                          themeSpec: theme,
+                          themeConfig: config,
+                          canRemoveBranding: entitlements.canRemoveBranding,
+                        })
+                      );
+                      syncSingleCardWithWebsiteTheme(workingCard.id);
+                      onNotify(
+                        `Synced "${workingCard.cardTitle}" palette & typography with your "${theme.name}" Website Theme!`
+                      );
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#782F40] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Wand2 className="w-3 h-3 text-[#E4D5C3]" />
+                    <span>Match Website Theme</span>
+                  </button>
                 </div>
-                <div className="grid grid-cols-1 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
+
+                {workingCard.linkedThemeSyncMeta && (
+                  <div className="p-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-[10px] text-[#262626]/75">
+                    Synced with Website Theme: <strong>{workingCard.linkedThemeSyncMeta.themeName}</strong>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2 max-h-[500px] overflow-y-auto pr-1">
                   {enabledTemplates.map((tpl) => {
                     const active = workingCard.templateId === tpl.id;
+                    const access = isCardTemplateUnlocked({
+                      template: tpl,
+                      entitlements,
+                      existingCardTemplateId: workingCard.templateId,
+                    });
                     return (
                       <button
                         key={tpl.id}
                         type="button"
                         onClick={() => handleApplyTemplate(tpl.id)}
-                        className={`p-3 rounded-xl border text-left flex items-center gap-3 cursor-pointer transition-all ${
+                        className={`p-2.5 rounded-xl border text-left flex items-center gap-3 cursor-pointer transition-all ${
                           active
                             ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
                             : 'border-[#E4D5C3] hover:border-[#782F40]/50'
                         }`}
                       >
                         <div
-                          className="w-11 h-11 rounded-lg border shrink-0 flex items-center justify-center font-serif-luxury font-bold text-sm"
+                          className="w-10 h-10 rounded-lg border shrink-0 flex items-center justify-center font-serif-luxury font-bold text-xs"
                           style={{
                             backgroundColor: tpl.backgroundColor,
                             color: tpl.primaryTextColor,
@@ -1489,17 +1999,200 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                           {tpl.name.slice(0, 2)}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-[#262626] truncate">
-                            {tpl.name}
+                          <div className="text-xs font-bold text-[#262626] truncate flex items-center gap-1.5">
+                            <span>{tpl.name}</span>
+                            {!access.unlocked && <Lock className="w-3 h-3 text-[#782F40] shrink-0" />}
                           </div>
                           <div className="text-[11px] text-[#9C6A2C] truncate">
-                            {tpl.category} · {tpl.tier}
+                            {tpl.category} · {access.requiredTierLabel}
                           </div>
                         </div>
                       </button>
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {/* Section 5: 8 Invitation Animations & Interactive Video Preview */}
+            {leftSection === 'motion' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#782F40]">
+                    Invitation Motion Effects (8 Presets)
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={workingCard.animationConfig?.enabled ?? true}
+                      onChange={(e) =>
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          animationConfig: {
+                            enabled: e.target.checked,
+                            effectId: prev.animationConfig?.effectId || 'soft-fade',
+                            durationMs: prev.animationConfig?.durationMs || 700,
+                            reducedMotionFallback:
+                              prev.animationConfig?.reducedMotionFallback ?? true,
+                          },
+                        }))
+                      }
+                      className="accent-[#782F40]"
+                    />
+                    <span>Enable</span>
+                  </label>
+                </div>
+
+                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                  {INVITATION_ANIMATION_CATALOG.map((anim) => {
+                    const animAccess = isInvitationAnimationUnlocked({
+                      effectId: anim.id,
+                      entitlements,
+                    });
+                    const active =
+                      (workingCard.animationConfig?.effectId || 'soft-fade') === anim.id;
+                    return (
+                      <button
+                        key={anim.id}
+                        type="button"
+                        onClick={() => {
+                          if (!animAccess.unlocked) {
+                            onNotify(animAccess.reason || `Unlocks on ${anim.tierLabel}`);
+                            return;
+                          }
+                          updateCardWithHistory((prev) => ({
+                            ...prev,
+                            animationConfig: {
+                              enabled: true,
+                              effectId: anim.id,
+                              durationMs: prev.animationConfig?.durationMs || 700,
+                              reducedMotionFallback:
+                                prev.animationConfig?.reducedMotionFallback ?? true,
+                            },
+                          }));
+                        }}
+                        className={`w-full p-2.5 rounded-xl border text-left text-xs flex items-start justify-between gap-2 cursor-pointer ${
+                          active
+                            ? 'border-[#782F40] bg-[#FAF7F2]'
+                            : 'border-[#E4D5C3] bg-white hover:border-[#782F40]/40'
+                        }`}
+                      >
+                        <div>
+                          <div className="font-bold text-[#262626] flex items-center gap-1.5">
+                            <span>{anim.label}</span>
+                            {!animAccess.unlocked && <Lock className="w-3 h-3 text-[#782F40]" />}
+                          </div>
+                          <div className="text-[11px] text-[#262626]/70">{anim.description}</div>
+                        </div>
+                        <span className="text-[10px] font-semibold text-[#9C6A2C] shrink-0">
+                          {anim.tierLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#782F40] flex items-center gap-1.5">
+                      <Film className="w-3.5 h-3.5" />
+                      <span>Interactive Video / Reel Preview</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      disabled={!entitlements.canUseVideoPreview}
+                      checked={
+                        entitlements.canUseVideoPreview &&
+                        Boolean(workingCard.videoPreviewConfig?.enabled)
+                      }
+                      onChange={(e) =>
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          videoPreviewConfig: {
+                            enabled: e.target.checked,
+                            sceneDurationSec: prev.videoPreviewConfig?.sceneDurationSec || 4,
+                            transitionEffect:
+                              prev.videoPreviewConfig?.transitionEffect || 'crossfade',
+                            musicTrackId: prev.videoPreviewConfig?.musicTrackId || 'none',
+                            loopPreview: true,
+                            mp4ExportAvailable: false,
+                          },
+                        }))
+                      }
+                      className="accent-[#782F40] cursor-pointer"
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#262626]/75">
+                    {entitlements.canUseVideoPreview
+                      ? 'Plays a multi-scene animated invitation reel with opt-in Web Audio chime inside Preview.'
+                      : 'Interactive multi-scene Video Invitation Preview unlocks on Maharaja (₹1,699)+.'}
+                  </p>
+
+                  {entitlements.canUseVideoPreview && workingCard.videoPreviewConfig?.enabled && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold mb-1">
+                          Music Track (Opt-In)
+                        </label>
+                        <select
+                          value={workingCard.videoPreviewConfig.musicTrackId}
+                          onChange={(e) =>
+                            updateCardWithHistory((prev) => ({
+                              ...prev,
+                              videoPreviewConfig: {
+                                ...prev.videoPreviewConfig!,
+                                musicTrackId: e.target.value as VideoInvitationPreviewConfig['musicTrackId'],
+                              },
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 rounded border border-[#E4D5C3] bg-white text-[11px]"
+                        >
+                          {INVITATION_MUSIC_TRACKS.map((trk) => (
+                            <option key={trk.id} value={trk.id}>
+                              {trk.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold mb-1">
+                          Scene Duration
+                        </label>
+                        <select
+                          value={workingCard.videoPreviewConfig.sceneDurationSec}
+                          onChange={(e) =>
+                            updateCardWithHistory((prev) => ({
+                              ...prev,
+                              videoPreviewConfig: {
+                                ...prev.videoPreviewConfig!,
+                                sceneDurationSec: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 rounded border border-[#E4D5C3] bg-white text-[11px]"
+                        >
+                          <option value={3}>3 sec / scene</option>
+                          <option value={4}>4 sec / scene</option>
+                          <option value={6}>6 sec / scene</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="p-2 rounded bg-white border border-[#E4D5C3] text-[10px] text-[#262626]/75">
+                    <strong>Honest Export Status:</strong> {entitlements.videoExportNotice}
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between p-2.5 rounded-lg border border-[#E4D5C3] bg-white text-xs cursor-pointer">
+                  <span>Force Static Reduced-Motion Preview</span>
+                  <input
+                    type="checkbox"
+                    checked={reducedMotionPreview}
+                    onChange={(e) => setReducedMotionPreview(e.target.checked)}
+                    className="accent-[#782F40]"
+                  />
+                </label>
               </div>
             )}
 
@@ -1730,15 +2423,178 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     onClick={handleAddCeremonyEvent}
                     className="w-full py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
                   >
-                    + Add Ceremony to Wedding Card
+                    + Add Ceremony to Invitation Card
                   </button>
+                </div>
+
+                {/* Multi-Page Deck Manager (3 to 8 Pages without duplicating website events) */}
+                <div className="p-3 rounded-xl border border-[#E4D5C3] bg-white space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#782F40] inline-flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>
+                        Multi-Page Deck ({normalizeCardMultiPages(workingCard, entitlements.maxMultiPageCount).length}/{entitlements.maxMultiPageCount} Pages)
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rebuilt = buildDefaultMultiPagesForCard(
+                          workingCard,
+                          entitlements.maxMultiPageCount
+                        );
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          layoutMode: 'multi-page',
+                          cardMode: 'multi-page',
+                          formatId: 'multi-page',
+                          multiPages: rebuilt,
+                        }));
+                        setActiveMultiPageIndex(0);
+                        onNotify(`Built ${rebuilt.length}-page digital invitation deck from your ceremonies & QR.`);
+                      }}
+                      className="px-2 py-1 rounded bg-[#FAF7F2] border border-[#E4D5C3] text-[10px] font-semibold text-[#782F40] cursor-pointer"
+                    >
+                      Rebuild Deck
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                    {normalizeCardMultiPages(workingCard, entitlements.maxMultiPageCount).map((pg, idx) => (
+                      <div
+                        key={pg.id}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setActiveMultiPageIndex(idx)}
+                          className="text-left min-w-0 flex-1 cursor-pointer"
+                        >
+                          <span className="font-bold text-[#782F40]">P{idx + 1}:</span>{' '}
+                          <span className="font-medium text-[#262626] truncate">{pg.title}</span>
+                        </button>
+                        {pg.kind === 'custom' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCardWithHistory((prev) => ({
+                                ...prev,
+                                multiPages: normalizeCardMultiPages(
+                                  prev,
+                                  entitlements.maxMultiPageCount
+                                ).filter((p) => p.id !== pg.id),
+                              }))
+                            }
+                            className="text-red-700 p-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {normalizeCardMultiPages(workingCard, entitlements.maxMultiPageCount).length <
+                    entitlements.maxMultiPageCount && (
+                    <div className="space-y-1.5 pt-1 border-t border-[#E4D5C3]">
+                      <input
+                        type="text"
+                        value={newPageTitleInput}
+                        onChange={(e) => setNewPageTitleInput(e.target.value)}
+                        placeholder="Custom Page Title (e.g. Travel & Stay Guide)"
+                        className="w-full px-2.5 py-1.5 rounded border border-[#E4D5C3] bg-[#FAF7F2] text-[11px]"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={newPageBodyInput}
+                          onChange={(e) => setNewPageBodyInput(e.target.value)}
+                          placeholder="Short page note..."
+                          className="flex-1 px-2.5 py-1.5 rounded border border-[#E4D5C3] bg-[#FAF7F2] text-[11px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newPageTitleInput.trim()) return;
+                            const currentPages = normalizeCardMultiPages(
+                              workingCard,
+                              entitlements.maxMultiPageCount
+                            );
+                            const nextPg = {
+                              id: `page_custom_${Date.now().toString(36)}`,
+                              pageNumber: currentPages.length + 1,
+                              kind: 'custom' as const,
+                              title: sanitizeUserText(newPageTitleInput, 80),
+                              bodyText: sanitizeUserText(newPageBodyInput, 260),
+                              showQrCode: false,
+                            };
+                            updateCardWithHistory((prev) => ({
+                              ...prev,
+                              layoutMode: 'multi-page',
+                              cardMode: 'multi-page',
+                              formatId: 'multi-page',
+                              multiPages: [...currentPages, nextPg],
+                            }));
+                            setNewPageTitleInput('');
+                            setNewPageBodyInput('');
+                            setActiveMultiPageIndex(currentPages.length);
+                          }}
+                          className="px-2.5 py-1.5 rounded bg-[#782F40] text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          + Page
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Section 4: Colours, Fonts, Borders & Ornaments */}
+            {/* Section 6: QR Target Security, Colours, Fonts, Borders & Version History */}
             {leftSection === 'styling' && (
               <div className="space-y-4">
+                <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2 text-xs">
+                  <div className="font-bold text-[#782F40] flex items-center gap-1.5">
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>QR Code Destination (Zero Payment / Zero UPI)</span>
+                  </div>
+                  <select
+                    value={workingCard.qrTargetMode || 'website'}
+                    onChange={(e) => {
+                      const nextMode = e.target.value as InvitationQrTargetMode;
+                      if (nextMode === 'venue_map' && activeWedding.privacy?.hideVenue) {
+                        onNotify(
+                          'Venue Map QR is disabled while "Hide Venue Publicly" is enabled in your privacy settings.'
+                        );
+                        return;
+                      }
+                      updateCardWithHistory((prev) => ({ ...prev, qrTargetMode: nextMode }));
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded border border-[#E4D5C3] bg-white text-xs"
+                  >
+                    <option value="website">Celebration Website (/{routePrefix}/{activeWedding.slug})</option>
+                    <option value="guest_rsvp">Personalised Guest RSVP Token (when guest selected)</option>
+                    <option value="venue_map">Venue Map Directions (Respects Hide-Venue Privacy)</option>
+                  </select>
+                  {workingCard.qrTargetMode === 'venue_map' && (
+                    <input
+                      type="url"
+                      value={workingCard.venueMapUrl || ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const check = raw ? validateInvitationQrPayload(raw) : { safe: true };
+                        if (!check.safe) {
+                          onNotify(check.reason || 'Blocked unsafe QR link.');
+                          return;
+                        }
+                        updateCardWithHistory((prev) => ({ ...prev, venueMapUrl: raw }));
+                      }}
+                      placeholder="https://maps.google.com/?q=..."
+                      className="w-full px-2.5 py-1.5 rounded border border-[#E4D5C3] bg-white text-[11px]"
+                    />
+                  )}
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-[#782F40]">
                     Colours, Mobile Typography Scale &amp; Ornaments
@@ -1751,14 +2607,13 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                         activeWedding,
                         managedThemes
                       );
-                      const studioEntitlements = evaluateWebsiteStudioEntitlements(activeMembership);
                       updateCardWithHistory((prev) =>
                         syncWebsiteThemeToWeddingCard({
                           card: prev,
                           wedding: activeWedding,
                           themeSpec: theme,
                           themeConfig: config,
-                          canRemoveBranding: studioEntitlements.canRemoveBranding,
+                          canRemoveBranding: entitlements.canRemoveBranding,
                         })
                       );
                       syncWebsiteThemeToCoupleCards(activeWedding.id, workingCard.id);
@@ -1985,6 +2840,66 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                     className="accent-[#782F40] cursor-pointer"
                   />
                 </div>
+
+                {/* Version History Snapshots & Restore */}
+                <div className="pt-3 border-t border-[#E4D5C3] space-y-2 text-xs">
+                  <div className="font-bold text-[#782F40] flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5" />
+                    <span>Saved Version Snapshots ({(workingCard.savedVersions || []).length})</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={versionLabelInput}
+                      onChange={(e) => setVersionLabelInput(e.target.value)}
+                      placeholder="Snapshot label (optional)"
+                      className="flex-1 px-2.5 py-1.5 rounded border border-[#E4D5C3] text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const snap = createCardVersionSnapshot(workingCard, versionLabelInput);
+                        updateCardWithHistory((prev) => ({
+                          ...prev,
+                          savedVersions: [...(prev.savedVersions || []).slice(-9), snap],
+                        }));
+                        setVersionLabelInput('');
+                        onNotify(`Saved local version snapshot "${snap.label}".`);
+                      }}
+                      className="px-2.5 py-1.5 rounded bg-[#FAF7F2] border border-[#E4D5C3] font-semibold text-[#782F40] cursor-pointer"
+                    >
+                      Save Snapshot
+                    </button>
+                  </div>
+                  {(workingCard.savedVersions || []).length > 0 && (
+                    <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                      {[...(workingCard.savedVersions || [])].reverse().map((snap) => (
+                        <div
+                          key={snap.snapshotId}
+                          className="p-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#262626] truncate">{snap.label}</div>
+                            <div className="text-[10px] text-[#6E6366]">{snap.templateId}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const restored = restoreCardFromSnapshot(workingCard, snap.snapshotId);
+                              if (restored) {
+                                updateCardWithHistory(() => restored);
+                                onNotify(`Restored card styling to snapshot "${snap.label}".`);
+                              }
+                            }}
+                            className="px-2 py-1 rounded bg-white border border-[#E4D5C3] font-semibold text-[#782F40] cursor-pointer shrink-0"
+                          >
+                            Restore
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -2125,6 +3040,11 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   customTemplates={cardTemplates}
                   activePageIndex={activeMultiPageIndex}
                   onPageChange={setActiveMultiPageIndex}
+                  allowBrandingRemoval={effectiveAllowBrandingRemoval}
+                  disableAnimations={reducedMotionPreview}
+                  videoPreviewActive={Boolean(workingCard.videoPreviewConfig?.enabled) && !reducedMotionPreview}
+                  maxMultiPages={entitlements.maxMultiPageCount}
+                  hideVenuePrivacy={Boolean(activeWedding.privacy?.hideVenue)}
                   onVisitWeddingWebsite={onOpenPublicWeddingWebsite}
                 />
               </div>
@@ -2510,6 +3430,11 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               activePageIndex={activeMultiPageIndex}
               onPageChange={setActiveMultiPageIndex}
               isInteractiveWebCard={true}
+              allowBrandingRemoval={effectiveAllowBrandingRemoval}
+              disableAnimations={reducedMotionPreview}
+              videoPreviewActive={Boolean(workingCard.videoPreviewConfig?.enabled) && !reducedMotionPreview}
+              maxMultiPages={entitlements.maxMultiPageCount}
+              hideVenuePrivacy={Boolean(activeWedding.privacy?.hideVenue)}
               onVisitWeddingWebsite={onOpenPublicWeddingWebsite}
             />
           </div>
@@ -2838,11 +3763,429 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               activePageIndex={activeMultiPageIndex}
               onPageChange={setActiveMultiPageIndex}
               isInteractiveWebCard={true}
+              allowBrandingRemoval={effectiveAllowBrandingRemoval}
+              disableAnimations={reducedMotionPreview}
+              videoPreviewActive={Boolean(workingCard.videoPreviewConfig?.enabled) && !reducedMotionPreview}
+              maxMultiPages={entitlements.maxMultiPageCount}
+              hideVenuePrivacy={Boolean(activeWedding.privacy?.hideVenue)}
               onVisitWeddingWebsite={onOpenPublicWeddingWebsite}
             />
           </div>
         </div>
       )}
+
+      {/* =====================================================================
+          TAB 7: BULK GUEST PERSONALISATION & HONEST INVITATION TRACKING
+      ===================================================================== */}
+      {studioTab === 'bulk-invites' && (() => {
+        const guestsList = activeWedding.managedGuests || [];
+        const batch = generateGuestPersonalisedCardsBatch({
+          baseCard: workingCard,
+          guests: guestsList,
+          groups: guestGroups,
+          selectedGroupId: bulkGroupFilter,
+          maxBatchSize: Math.max(10, entitlements.maxBulkPersonalisationBatchSize || 10),
+          hideVenuePrivacy: Boolean(activeWedding.privacy?.hideVenue),
+        });
+        const previewItem =
+          batch.items.find((i) => i.guestId === bulkPreviewGuestId) || batch.items[0] || null;
+
+        return (
+          <div className="space-y-6">
+            {/* Honest Tracking Metrics Banner */}
+            <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-[#782F40]">
+                    Invitation Metrics &amp; Manual Distribution Summary
+                  </div>
+                  <h2 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                    Invitation Tracking &amp; Personalised Guest Invites
+                  </h2>
+                </div>
+                <span className="px-3 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-950">
+                  WhatsApp Delivery Receipts Not Tracked
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                {[
+                  { label: 'Total Saved Cards', val: honestMetrics.totalSavedCardsCount },
+                  { label: 'Published', val: honestMetrics.publishedCardsCount },
+                  { label: 'Session Downloads', val: honestMetrics.sessionDownloadsCount },
+                  { label: 'Public Link Views', val: honestMetrics.publicLinkViewsCount },
+                  { label: 'Manual WA Shares', val: honestMetrics.manualWhatsAppSharesMarkedCount },
+                  { label: 'RSVPs Confirmed', val: honestMetrics.rsvpConfirmedCount },
+                ].map((m) => (
+                  <div
+                    key={m.label}
+                    className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]"
+                  >
+                    <div className="text-[11px] text-[#6E6366]">{m.label}</div>
+                    <div className="font-serif-luxury text-2xl font-bold text-[#782F40] tabular-nums mt-0.5">
+                      {m.val}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/80">
+                {honestMetrics.trackingAccuracyNotice}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-serif-luxury text-xl font-bold text-[#262626]">
+                      Per-Guest Personalised Invitations ({batch.items.length})
+                    </h3>
+                    <p className="text-[11px] text-[#6E6366]">{batch.privacyNote}</p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={bulkGroupFilter}
+                      onChange={(e) => setBulkGroupFilter(e.target.value)}
+                      className="px-3 py-1.5 rounded-lg border border-[#E4D5C3] bg-[#FAF7F2] text-xs"
+                    >
+                      <option value="all">All Guest Groups</option>
+                      {guestGroups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={
+                        isExporting ||
+                        batch.items.length === 0 ||
+                        !entitlements.canUseBulkGuestPersonalisation
+                      }
+                      onClick={async () => {
+                        setIsExporting(true);
+                        try {
+                          await exportBatchGuestPersonalisedPdf(batch.items, cardTemplates, {
+                            allowBrandingRemoval: effectiveAllowBrandingRemoval,
+                            filenameSlug: activeWedding.slug,
+                          });
+                          onNotify(
+                            `Exported ${batch.items.length}-page personalised guest PDF pack (each page carries that guest's own RSVP QR)!`
+                          );
+                        } finally {
+                          setIsExporting(false);
+                        }
+                      }}
+                      className="px-3.5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download Batch PDF ({batch.items.length})</span>
+                    </button>
+                  </div>
+                </div>
+
+                {!entitlements.canUseBulkGuestPersonalisation && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                    Batch personalised PDF packs unlock on Saubhagya (₹649) and higher memberships.
+                    You can still preview and manually copy individual guest RSVP messages below.
+                  </div>
+                )}
+
+                <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+                  {batch.items.map((item) => (
+                    <div
+                      key={item.guestId}
+                      className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                        previewItem?.guestId === item.guestId
+                          ? 'border-[#782F40] bg-[#FAF7F2]'
+                          : 'border-[#E4D5C3] bg-white'
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-bold text-[#262626] flex items-center gap-2">
+                          <span>{item.guestName}</span>
+                          {item.groupName && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E4D5C3] text-[#9C6A2C]">
+                              {item.groupName}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#6E6366]">
+                          {item.invitedSeats} seats · Ceremonies: {item.assignedCeremonies.join(', ')}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#782F40] truncate">
+                          RSVP: {item.rsvpLink}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setBulkPreviewGuestId(item.guestId)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] font-semibold text-[#262626] cursor-pointer"
+                        >
+                          Preview
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                              navigator.clipboard.writeText(item.whatsAppMessage);
+                              onNotify(`Copied personalised invite for ${item.guestName}.`);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] font-semibold text-[#782F40] cursor-pointer"
+                        >
+                          Copy
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isWebsitePrivateOrUnpublished}
+                          onClick={() => {
+                            if (activeWedding.id) {
+                              markGuestInvitationSharedManual(activeWedding.id, item.guestId);
+                            }
+                            window.open(item.manualWhatsAppUrl, '_blank', 'noopener,noreferrer');
+                            onNotify(`Opened manual WhatsApp share for ${item.guestName}.`);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          WhatsApp
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5">
+                {previewItem ? (
+                  <WeddingCardCanvasPreview
+                    card={previewItem.personalisedCard}
+                    customTemplates={cardTemplates}
+                    allowBrandingRemoval={effectiveAllowBrandingRemoval}
+                    disableAnimations={true}
+                    hideVenuePrivacy={Boolean(activeWedding.privacy?.hideVenue)}
+                    guestForQr={
+                      guestsList.find((g) => g.id === previewItem.guestId) || null
+                    }
+                    onVisitWeddingWebsite={onOpenPublicWeddingWebsite}
+                  />
+                ) : (
+                  <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 text-center text-xs text-[#6E6366]">
+                    Add guests in Guest Management to generate personalised invitations.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* =====================================================================
+          TAB 8: SMART BAHI-KHATA THANK-YOU CARD STUDIO (ZERO MONETARY LEAKS)
+      ===================================================================== */}
+      {studioTab === 'thank-you' && (() => {
+        const contributions = activeWedding.contributions || [];
+        const guests = activeWedding.managedGuests || [];
+        const selectedContribution =
+          contributions.find((c) => c.id === selectedContributionId) || null;
+        const selectedGuest =
+          guests.find((g) => g.id === selectedThankYouGuestId) || null;
+
+        const draftResult = buildThankYouCardDraftFromContribution({
+          baseCard: workingCard,
+          wedding: activeWedding,
+          contribution: selectedContribution,
+          guest: selectedContribution ? null : selectedGuest,
+          language: thankYouLanguage,
+        });
+
+        const finalCard: SavedWeddingCard = thankYouCustomNote.trim()
+          ? {
+              ...draftResult.thankYouCard,
+              invitationWording: thankYouCustomNote,
+              whatsAppMessage: thankYouCustomNote,
+            }
+          : draftResult.thankYouCard;
+        const privacyAudit = validateThankYouCardPrivacy(finalCard);
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-6 bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-5">
+              <div>
+                <div className="text-xs font-semibold text-[#782F40]">
+                  Smart Bahi-Khata Integrated · Strictly Non-Financial Gratitude Cards
+                </div>
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                  Bilingual Thank-You Card Studio
+                </h2>
+                <p className="text-xs text-[#262626]/75 mt-1">
+                  Generate warm thank-you cards for Direct Shagun, Wishlist Gifts, Cash Gifts,
+                  Physical Gifts, or Celebration Attendees without ever exposing ₹ amounts or UTRs.
+                </p>
+              </div>
+
+              {!entitlements.canUseThankYouCardStudio && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                  Thank-You Card Studio downloads unlock on Saubhagya (₹649)+. Preview below with
+                  automatic financial privacy redaction.
+                </div>
+              )}
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-[#262626] mb-1">
+                    Select Smart Bahi-Khata Gift / Shagun Entry
+                  </label>
+                  <select
+                    value={selectedContributionId}
+                    onChange={(e) => {
+                      setSelectedContributionId(e.target.value);
+                      setThankYouCustomNote('');
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white"
+                  >
+                    <option value="">-- Send General Attendee Gratitude Card --</option>
+                    {contributions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.contributorName} · {c.giftCategory || c.contributionMode || 'shagun'} ({c.goalTitle})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {!selectedContribution && (
+                  <div>
+                    <label className="block font-semibold text-[#262626] mb-1">
+                      Select Guest Attendee
+                    </label>
+                    <select
+                      value={selectedThankYouGuestId}
+                      onChange={(e) => {
+                        setSelectedThankYouGuestId(e.target.value);
+                        setThankYouCustomNote('');
+                      }}
+                      className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white"
+                    >
+                      {guests.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name || g.fullName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-semibold text-[#262626] mb-1">
+                    Thank-You Language Mode
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['en', 'hi', 'bilingual'] as const).map((lang) => (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() => {
+                          setThankYouLanguage(lang);
+                          setThankYouCustomNote('');
+                        }}
+                        className={`py-2 rounded-lg font-semibold uppercase cursor-pointer ${
+                          thankYouLanguage === lang
+                            ? 'bg-[#782F40] text-white'
+                            : 'bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3]'
+                        }`}
+                      >
+                        {lang === 'hi' ? 'Hindi (हिंदी)' : lang === 'bilingual' ? 'Bilingual' : 'English'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#262626] mb-1">
+                    Thank-You Message (Financial Figures Automatically Stripped)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={thankYouCustomNote || draftResult.thankYouCard.invitationWording}
+                    onChange={(e) => setThankYouCustomNote(e.target.value)}
+                    className="w-full p-3 rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] text-xs leading-relaxed"
+                  />
+                </div>
+
+                {!privacyAudit.clean && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-300 text-red-900 text-xs font-semibold">
+                    {privacyAudit.warning}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={
+                      isExporting ||
+                      !privacyAudit.clean ||
+                      !entitlements.canUseThankYouCardStudio
+                    }
+                    onClick={async () => {
+                      setIsExporting(true);
+                      try {
+                        await exportWeddingCardAsImage(
+                          finalCard,
+                          'jpg',
+                          cardTemplates,
+                          0,
+                          true,
+                          exportOptions
+                        );
+                        onNotify('Downloaded personalised Thank-You card (1080×1920 JPG).');
+                      } finally {
+                        setIsExporting(false);
+                      }
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Thank-You JPG</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!privacyAudit.clean}
+                    onClick={() => {
+                      window.open(
+                        `https://wa.me/?text=${encodeURIComponent(finalCard.invitationWording)}`,
+                        '_blank',
+                        'noopener,noreferrer'
+                      );
+                      onNotify('Opened WhatsApp with heartfelt non-financial Thank-You message.');
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Share via WhatsApp</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6">
+              <WeddingCardCanvasPreview
+                card={finalCard}
+                customTemplates={cardTemplates}
+                allowBrandingRemoval={effectiveAllowBrandingRemoval}
+                disableAnimations={true}
+                hideVenuePrivacy={Boolean(activeWedding.privacy?.hideVenue)}
+                onVisitWeddingWebsite={onOpenPublicWeddingWebsite}
+              />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Sticky Mobile Action Bar for Easy Smartphone Saving, WhatsApp Export & Sharing */}
       <div className="fixed bottom-0 inset-x-0 z-40 sm:hidden bg-white/95 backdrop-blur-md border-t border-[#E4D5C3] px-3 py-2.5 flex items-center justify-between gap-2 shadow-lg">
@@ -2895,6 +4238,11 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
               activePageIndex={activeMultiPageIndex}
               onPageChange={setActiveMultiPageIndex}
               isInteractiveWebCard={true}
+              allowBrandingRemoval={effectiveAllowBrandingRemoval}
+              disableAnimations={reducedMotionPreview}
+              videoPreviewActive={Boolean(workingCard.videoPreviewConfig?.enabled) && !reducedMotionPreview}
+              maxMultiPages={entitlements.maxMultiPageCount}
+              hideVenuePrivacy={Boolean(activeWedding.privacy?.hideVenue)}
               onVisitWeddingWebsite={(slug) => {
                 setFullscreenOpen(false);
                 onOpenPublicWeddingWebsite(slug);

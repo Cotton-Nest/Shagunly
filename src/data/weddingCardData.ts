@@ -95,11 +95,155 @@ export type CardLayoutVariantId =
   | 'pastel-scallop-medallion'
   | 'festive-toran-pillars';
 
+export type WeddingCardTemplateCategoryGroup =
+  | 'traditional_indian'
+  | 'modern_minimal'
+  | 'floral_pastel'
+  | 'luxury'
+  | 'celebration_specific'
+  | 'exclusive_shahi';
+
+export type TemplateTierCategory = 'standard' | 'premium' | 'exclusive';
+
+export type InvitationAnimationEffectId =
+  | 'soft-fade'
+  | 'envelope-opening'
+  | 'floral-reveal'
+  | 'royal-curtain'
+  | 'palace-door'
+  | 'typography-reveal'
+  | 'floating-petals'
+  | 'golden-particles';
+
+export type InvitationQrTargetMode = 'website' | 'guest_rsvp' | 'venue_map';
+
+export type InvitationCardLayerType =
+  | 'auspicious_invocation'
+  | 'couple_names'
+  | 'family_host'
+  | 'date_venue'
+  | 'couple_photo'
+  | 'ceremonies'
+  | 'shagun_message'
+  | 'qr_code'
+  | 'website_url'
+  | 'branding'
+  | 'custom_text'
+  | 'decorative_motif';
+
+export interface InvitationCardLayer {
+  id: string;
+  label: string;
+  type: InvitationCardLayerType;
+  zIndex: number;
+  visible: boolean;
+  alignment: 'left' | 'center' | 'right';
+  fontSizeScale: 'sm' | 'md' | 'lg' | 'xl';
+  offsetX: number;
+  offsetY: number;
+  customText?: string;
+  locked?: boolean;
+}
+
+export type InvitationMultiPageKind =
+  | 'welcome'
+  | 'ceremony'
+  | 'schedule'
+  | 'shagun_wishlist'
+  | 'rsvp_directions'
+  | 'custom';
+
+export interface InvitationCardPage {
+  id: string;
+  pageNumber: number;
+  kind: InvitationMultiPageKind;
+  title: string;
+  subtitle?: string;
+  bodyText?: string;
+  linkedEventId?: string;
+  eventTitle?: string;
+  eventDate?: string;
+  eventTime?: string;
+  eventVenue?: string;
+  dressCode?: string;
+  showQrCode?: boolean;
+  showRsvpCta?: boolean;
+  showVenueMapLink?: boolean;
+  backgroundColorOverride?: string;
+}
+
+export interface InvitationAnimationConfig {
+  enabled: boolean;
+  effectId: InvitationAnimationEffectId;
+  durationMs: number;
+  reducedMotionFallback: boolean;
+}
+
+export interface VideoInvitationPreviewConfig {
+  enabled: boolean;
+  sceneDurationSec: number;
+  transitionEffect: 'crossfade' | 'palace-slide' | 'zoom-ken-burns';
+  musicTrackId:
+    | 'none'
+    | 'shehnai-dawn'
+    | 'sitar-serenade'
+    | 'santoor-blessing'
+    | 'flute-vrindavan';
+  loopPreview: boolean;
+  mp4ExportAvailable: false;
+}
+
+export interface InvitationVersionSnapshot {
+  snapshotId: string;
+  label: string;
+  savedAtIso: string;
+  templateId: WeddingCardTemplateId;
+  formatId: WeddingCardFormatId;
+  cardMode: 'single-page' | 'multi-page';
+  status: 'draft' | 'published' | 'archived';
+  coupleNamesDisplay: string;
+  invitationWording: string;
+  backgroundColor: string;
+  primaryTextColor: string;
+  accentGoldColor: string;
+  fontStyle: CardFontStyleId;
+  eventsCount: number;
+  pagesCount: number;
+}
+
+export interface ThankYouCardConfig {
+  modeEnabled: boolean;
+  language: 'en' | 'hi' | 'bilingual';
+  giftClassification:
+    | 'direct_shagun'
+    | 'gift_wishlist'
+    | 'cash_gift'
+    | 'physical_gift'
+    | 'attendee';
+  recipientName: string;
+  giftContextLabel: string;
+  customThankYouMessage: string;
+  linkedContributionId?: string;
+  containsFinancialDetails: false;
+}
+
+export interface LinkedThemeSyncMeta {
+  themeId: string;
+  themeName: string;
+  syncedAtIso: string;
+}
+
 export interface WeddingCardTemplateSpec {
   id: WeddingCardTemplateId;
   name: string;
   category: 'Royal & Traditional' | 'Minimal & Editorial' | 'Floral & Pastel' | 'Heritage & Festive';
+  templateCategoryGroup?: WeddingCardTemplateCategoryGroup;
   tier: 'Included Free' | 'Future Premium Preview';
+  tierCategory?: TemplateTierCategory;
+  minTierOrder?: number;
+  templateVersion?: number;
+  recommendedCategories?: string[];
+  defaultAnimationEffect?: InvitationAnimationEffectId;
   isEnabled: boolean;
   orderIndex: number;
   popularityCount: number;
@@ -122,7 +266,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'royal-heritage',
     name: 'Royal Heritage Sindoor',
     category: 'Royal & Traditional',
+    templateCategoryGroup: 'traditional_indian',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 0,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'engagement', 'religious_celebration'],
+    defaultAnimationEffect: 'royal-curtain',
     isEnabled: true,
     orderIndex: 1,
     popularityCount: 342,
@@ -143,7 +293,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'timeless-ivory',
     name: 'Kesar Saffron & Gold Silk',
     category: 'Minimal & Editorial',
+    templateCategoryGroup: 'modern_minimal',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 0,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'housewarming', 'anniversary', 'religious_celebration'],
+    defaultAnimationEffect: 'soft-fade',
     isEnabled: true,
     orderIndex: 2,
     popularityCount: 289,
@@ -164,7 +320,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'floral-romance',
     name: 'Jaipur Gulabi & Lotus',
     category: 'Floral & Pastel',
+    templateCategoryGroup: 'floral_pastel',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 1,
+    templateVersion: 1,
+    recommendedCategories: ['engagement', 'wedding', 'baby_shower', 'birthday'],
+    defaultAnimationEffect: 'floral-reveal',
     isEnabled: true,
     orderIndex: 3,
     popularityCount: 264,
@@ -185,7 +347,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'elegant-sage',
     name: 'Mehendi Peacock Emerald',
     category: 'Floral & Pastel',
+    templateCategoryGroup: 'floral_pastel',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 1,
+    templateVersion: 1,
+    recommendedCategories: ['housewarming', 'wedding', 'naming_ceremony', 'engagement'],
+    defaultAnimationEffect: 'floating-petals',
     isEnabled: true,
     orderIndex: 4,
     popularityCount: 218,
@@ -206,7 +374,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'royal-sapphire',
     name: 'Starlit Sangeet Sapphire',
     category: 'Royal & Traditional',
+    templateCategoryGroup: 'luxury',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 1,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'farewell', 'graduation'],
+    defaultAnimationEffect: 'golden-particles',
     isEnabled: true,
     orderIndex: 5,
     popularityCount: 251,
@@ -227,7 +401,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'indian-heritage',
     name: 'Udaipur Sunset & Sandstone',
     category: 'Heritage & Festive',
+    templateCategoryGroup: 'traditional_indian',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 2,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'housewarming', 'religious_celebration'],
+    defaultAnimationEffect: 'palace-door',
     isEnabled: true,
     orderIndex: 6,
     popularityCount: 310,
@@ -248,7 +428,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'modern-minimal',
     name: 'Jodhpur Cobalt & Terracotta',
     category: 'Minimal & Editorial',
+    templateCategoryGroup: 'modern_minimal',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 2,
+    templateVersion: 1,
+    recommendedCategories: ['engagement', 'graduation', 'business_inauguration', 'farewell'],
+    defaultAnimationEffect: 'typography-reveal',
     isEnabled: true,
     orderIndex: 7,
     popularityCount: 195,
@@ -269,7 +455,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'champagne-luxury',
     name: 'Paithani Plum & Champagne Gold',
     category: 'Minimal & Editorial',
+    templateCategoryGroup: 'luxury',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 2,
+    templateVersion: 1,
+    recommendedCategories: ['birthday', 'anniversary', 'retirement', 'wedding'],
+    defaultAnimationEffect: 'envelope-opening',
     isEnabled: true,
     orderIndex: 8,
     popularityCount: 276,
@@ -290,7 +482,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'pastel-dreams',
     name: 'Orchid Lavender & Rose Gold',
     category: 'Floral & Pastel',
+    templateCategoryGroup: 'floral_pastel',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 2,
+    templateVersion: 1,
+    recommendedCategories: ['birthday', 'naming_ceremony', 'baby_shower', 'engagement'],
+    defaultAnimationEffect: 'floral-reveal',
     isEnabled: true,
     orderIndex: 9,
     popularityCount: 184,
@@ -311,7 +509,13 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     id: 'traditional-celebration',
     name: 'Haldi Marigold & Kumkum Utsav',
     category: 'Heritage & Festive',
+    templateCategoryGroup: 'traditional_indian',
     tier: 'Included Free',
+    tierCategory: 'standard',
+    minTierOrder: 2,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'housewarming', 'religious_celebration', 'naming_ceremony'],
+    defaultAnimationEffect: 'floating-petals',
     isEnabled: true,
     orderIndex: 10,
     popularityCount: 329,
@@ -327,6 +531,631 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     ornamentStyle: 'festive-toran',
     borderStyle: 'traditional-festive',
     layoutVariant: 'festive-toran-pillars',
+  },
+  // Templates 11–15: Unlocked at Utsav (Tier 3)
+  {
+    id: 'banarasi-zari-crimson',
+    name: 'Banarasi Zari Crimson & Silk',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'traditional_indian',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 3,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'religious_celebration'],
+    defaultAnimationEffect: 'royal-curtain',
+    isEnabled: true,
+    orderIndex: 11,
+    popularityCount: 162,
+    description: 'Woven Varanasi zari brocade crimson paired with brushed temple gold frames and auspicious Devanagari typography.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#691220',
+    secondaryBgColor: '#4C0A15',
+    primaryTextColor: '#FFF8EB',
+    secondaryTextColor: '#F9DEC0',
+    accentGoldColor: '#E6B34B',
+    urlTextColor: '#4C0A15',
+    fontStyle: 'devanagari-classic',
+    ornamentStyle: 'royal-kalash',
+    borderStyle: 'mughlai-arch',
+    layoutVariant: 'regal-arch-center',
+  },
+  {
+    id: 'jaipur-jharokha-vermilion',
+    name: 'Jaipur Jharokha Terracotta',
+    category: 'Heritage & Festive',
+    templateCategoryGroup: 'traditional_indian',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 3,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'engagement', 'housewarming'],
+    defaultAnimationEffect: 'palace-door',
+    isEnabled: true,
+    orderIndex: 12,
+    popularityCount: 149,
+    description: 'Pink-city terracotta courtyard tones framed with hand-carved sandstone pillars and antique brass linework.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#FFF1E8',
+    secondaryBgColor: '#FCD9C5',
+    primaryTextColor: '#8B261D',
+    secondaryTextColor: '#4A1B14',
+    accentGoldColor: '#B45309',
+    urlTextColor: '#FFF8F1',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'palace-jharokha',
+    borderStyle: 'palace-pillars',
+    layoutVariant: 'palace-skyline-banner',
+  },
+  {
+    id: 'mogra-jasmine-mint',
+    name: 'Mogra Jasmine & Mint Ivory',
+    category: 'Floral & Pastel',
+    templateCategoryGroup: 'floral_pastel',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 3,
+    templateVersion: 1,
+    recommendedCategories: ['naming_ceremony', 'baby_shower', 'engagement'],
+    defaultAnimationEffect: 'floral-reveal',
+    isEnabled: true,
+    orderIndex: 13,
+    popularityCount: 138,
+    description: 'Fresh courtyard mogra jasmine cream accented with pistachio mint leaves and soft gold botanical sprigs.',
+    thumbnailUrl: SHAGUNLY_IMAGES.heroWedding,
+    backgroundColor: '#F0FDF7',
+    secondaryBgColor: '#D6F6E7',
+    primaryTextColor: '#14532D',
+    secondaryTextColor: '#1E3A2F',
+    accentGoldColor: '#B89A5E',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'classic-imperial',
+    ornamentStyle: 'botanical-vine',
+    borderStyle: 'floral-corner',
+    layoutVariant: 'floral-crest-oval',
+  },
+  {
+    id: 'noir-ivory-editorial',
+    name: 'Noir & Ivory Couture Edit',
+    category: 'Minimal & Editorial',
+    templateCategoryGroup: 'modern_minimal',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 3,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'graduation', 'business_inauguration'],
+    defaultAnimationEffect: 'typography-reveal',
+    isEnabled: true,
+    orderIndex: 14,
+    popularityCount: 144,
+    description: 'Architectural charcoal-obsidian ink on warm linen ivory with asymmetric Swiss editorial typography.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#FAF8F5',
+    secondaryBgColor: '#EFECE6',
+    primaryTextColor: '#18181B',
+    secondaryTextColor: '#3F3F46',
+    accentGoldColor: '#A16207',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'modern-editorial',
+    ornamentStyle: 'clean-hairline',
+    borderStyle: 'minimal-inset',
+    layoutVariant: 'modern-asymmetric',
+  },
+  {
+    id: 'birthday-confetti-sunburst',
+    name: 'Sunburst Milestone Celebration',
+    category: 'Heritage & Festive',
+    templateCategoryGroup: 'celebration_specific',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 3,
+    templateVersion: 1,
+    recommendedCategories: ['birthday', 'graduation', 'farewell', 'custom_celebration'],
+    defaultAnimationEffect: 'envelope-opening',
+    isEnabled: true,
+    orderIndex: 15,
+    popularityCount: 127,
+    description: 'Vibrant celebratory sunburst coral and amber gold layout tailored for milestone birthdays, graduations, and farewells.',
+    thumbnailUrl: SHAGUNLY_IMAGES.heroWedding,
+    backgroundColor: '#FFF5EB',
+    secondaryBgColor: '#FFE0C2',
+    primaryTextColor: '#9A3412',
+    secondaryTextColor: '#431407',
+    accentGoldColor: '#D97706',
+    urlTextColor: '#FFFBF5',
+    fontStyle: 'modern-editorial',
+    ornamentStyle: 'art-deco-crest',
+    borderStyle: 'champagne-bevel',
+    layoutVariant: 'editorial-couture',
+  },
+  // Templates 16–20: Unlocked at Maharaja (Tier 4)
+  {
+    id: 'south-temple-silk',
+    name: 'Kanjeevaram Temple Gold',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'traditional_indian',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 4,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'religious_celebration', 'housewarming'],
+    defaultAnimationEffect: 'palace-door',
+    isEnabled: true,
+    orderIndex: 16,
+    popularityCount: 156,
+    description: 'Classic Kanjeevaram peacock-teal and temple korvai gold border celebrating auspicious South & Pan-Indian rituals.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#0F3D3E',
+    secondaryBgColor: '#092B2C',
+    primaryTextColor: '#FFFDF7',
+    secondaryTextColor: '#D1FAE5',
+    accentGoldColor: '#F59E0B',
+    urlTextColor: '#092B2C',
+    fontStyle: 'devanagari-classic',
+    ornamentStyle: 'festive-toran',
+    borderStyle: 'traditional-festive',
+    layoutVariant: 'festive-toran-pillars',
+  },
+  {
+    id: 'terracotta-architect',
+    name: 'Terracotta Atelier Minimal',
+    category: 'Minimal & Editorial',
+    templateCategoryGroup: 'modern_minimal',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 4,
+    templateVersion: 1,
+    recommendedCategories: ['housewarming', 'business_inauguration', 'retirement'],
+    defaultAnimationEffect: 'typography-reveal',
+    isEnabled: true,
+    orderIndex: 17,
+    popularityCount: 112,
+    description: 'Earthy baked clay terracotta and limestone chalk minimalism with structured ceremony cards.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#FCF6F1',
+    secondaryBgColor: '#F4E3D6',
+    primaryTextColor: '#7C2D12',
+    secondaryTextColor: '#44403C',
+    accentGoldColor: '#B45309',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'modern-editorial',
+    ornamentStyle: 'clean-hairline',
+    borderStyle: 'double-hairline',
+    layoutVariant: 'modern-asymmetric',
+  },
+  {
+    id: 'peach-marigold-meadow',
+    name: 'Peach Blossom & Marigold',
+    category: 'Floral & Pastel',
+    templateCategoryGroup: 'floral_pastel',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 4,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'engagement', 'baby_shower'],
+    defaultAnimationEffect: 'floating-petals',
+    isEnabled: true,
+    orderIndex: 18,
+    popularityCount: 121,
+    description: 'Sun-washed apricot peach petals with hand-painted lotus borders and graceful editorial serif names.',
+    thumbnailUrl: SHAGUNLY_IMAGES.heroWedding,
+    backgroundColor: '#FFF0EA',
+    secondaryBgColor: '#FFDCD0',
+    primaryTextColor: '#9F1239',
+    secondaryTextColor: '#4C1D24',
+    accentGoldColor: '#D97706',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'pastel-blossom',
+    borderStyle: 'scalloped-pastel',
+    layoutVariant: 'pastel-scallop-medallion',
+  },
+  {
+    id: 'emerald-kundan-velvet',
+    name: 'Emerald Kundan Velvet',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'luxury',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 4,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'engagement', 'anniversary'],
+    defaultAnimationEffect: 'golden-particles',
+    isEnabled: true,
+    orderIndex: 19,
+    popularityCount: 168,
+    description: 'Deep jewel forest emerald velvet surface lit by fine kundan gold filigree and palace crest proportions.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#0E3124',
+    secondaryBgColor: '#072017',
+    primaryTextColor: '#FFFDF5',
+    secondaryTextColor: '#D1FAE5',
+    accentGoldColor: '#EAB308',
+    urlTextColor: '#072017',
+    fontStyle: 'classic-imperial',
+    ornamentStyle: 'celestial-mandala',
+    borderStyle: 'mughlai-arch',
+    layoutVariant: 'celestial-mandala-dark',
+  },
+  {
+    id: 'griha-pravesh-kalash',
+    name: 'Mangal Kalash Griha Pravesh',
+    category: 'Heritage & Festive',
+    templateCategoryGroup: 'celebration_specific',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 4,
+    templateVersion: 1,
+    recommendedCategories: ['housewarming', 'religious_celebration', 'naming_ceremony'],
+    defaultAnimationEffect: 'floral-reveal',
+    isEnabled: true,
+    orderIndex: 20,
+    popularityCount: 134,
+    description: 'Auspicious mango-leaf toran, sacred kalash motifs, and warm sandalwood cream designed for Griha Pravesh & Pujas.',
+    thumbnailUrl: SHAGUNLY_IMAGES.heroWedding,
+    backgroundColor: '#FFF9EC',
+    secondaryBgColor: '#FDECC8',
+    primaryTextColor: '#881337',
+    secondaryTextColor: '#422006',
+    accentGoldColor: '#CA8A04',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'devanagari-classic',
+    ornamentStyle: 'royal-kalash',
+    borderStyle: 'traditional-festive',
+    layoutVariant: 'festive-toran-pillars',
+  },
+  // Templates 21–30: Unlocked at Rajsi (Tier 5) -> Completes all 30 Standard & Premium Templates
+  {
+    id: 'monochrome-crest',
+    name: 'Platinum Slate & Parchment',
+    category: 'Minimal & Editorial',
+    templateCategoryGroup: 'modern_minimal',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['retirement', 'graduation', 'business_inauguration', 'farewell'],
+    defaultAnimationEffect: 'soft-fade',
+    isEnabled: true,
+    orderIndex: 21,
+    popularityCount: 92,
+    description: 'Distinguished slate-charcoal monochrome monogram on archival cotton parchment for formal milestones.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#F8FAFC',
+    secondaryBgColor: '#E2E8F0',
+    primaryTextColor: '#0F172A',
+    secondaryTextColor: '#334155',
+    accentGoldColor: '#B89A5E',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'modern-editorial',
+    ornamentStyle: 'clean-hairline',
+    borderStyle: 'double-hairline',
+    layoutVariant: 'minimal-double-frame',
+  },
+  {
+    id: 'ivory-linen-serif',
+    name: 'Alabaster Linen Monogram',
+    category: 'Minimal & Editorial',
+    templateCategoryGroup: 'modern_minimal',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'engagement'],
+    defaultAnimationEffect: 'envelope-opening',
+    isEnabled: true,
+    orderIndex: 22,
+    popularityCount: 105,
+    description: 'Understated warm alabaster cotton texture with tailored serif hierarchy and clean gilded divider rules.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#FAF6F0',
+    secondaryBgColor: '#EFE7DA',
+    primaryTextColor: '#4A2C2A',
+    secondaryTextColor: '#57534E',
+    accentGoldColor: '#A17C43',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'minimal-lotus',
+    borderStyle: 'minimal-inset',
+    layoutVariant: 'minimal-double-frame',
+  },
+  {
+    id: 'blush-peony-garden',
+    name: 'Blush Peony Courtyard',
+    category: 'Floral & Pastel',
+    templateCategoryGroup: 'floral_pastel',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'engagement', 'baby_shower', 'anniversary'],
+    defaultAnimationEffect: 'floating-petals',
+    isEnabled: true,
+    orderIndex: 23,
+    popularityCount: 118,
+    description: 'Romantic garden peony blush and antique dusty rose framed with botanical vines and circular crest.',
+    thumbnailUrl: SHAGUNLY_IMAGES.heroWedding,
+    backgroundColor: '#FFF1F3',
+    secondaryBgColor: '#FFE0E6',
+    primaryTextColor: '#881337',
+    secondaryTextColor: '#500724',
+    accentGoldColor: '#B89A5E',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'classic-imperial',
+    ornamentStyle: 'floral-garland',
+    borderStyle: 'floral-corner',
+    layoutVariant: 'floral-crest-oval',
+  },
+  {
+    id: 'pearl-zardozi-champagne',
+    name: 'Pearl Zardozi Champagne',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'luxury',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'engagement'],
+    defaultAnimationEffect: 'royal-curtain',
+    isEnabled: true,
+    orderIndex: 24,
+    popularityCount: 152,
+    description: 'Lustrous ivory pearl satin infused with delicate zardozi champagne borders and regal burgundy typography.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#FBF7EE',
+    secondaryBgColor: '#F2E7D2',
+    primaryTextColor: '#6D1D33',
+    secondaryTextColor: '#3F2E28',
+    accentGoldColor: '#B8893A',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'art-deco-crest',
+    borderStyle: 'champagne-bevel',
+    layoutVariant: 'editorial-couture',
+  },
+  {
+    id: 'midnight-amethyst-gold',
+    name: 'Midnight Amethyst & Gold',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'luxury',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'farewell'],
+    defaultAnimationEffect: 'golden-particles',
+    isEnabled: true,
+    orderIndex: 25,
+    popularityCount: 129,
+    description: 'Evening cocktail plum-amethyst backdrop illuminated with champagne gold corner mandalas for gala nights.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#2A123D',
+    secondaryBgColor: '#1B0A29',
+    primaryTextColor: '#FFFDF7',
+    secondaryTextColor: '#E9D5FF',
+    accentGoldColor: '#F4C44E',
+    urlTextColor: '#1B0A29',
+    fontStyle: 'classic-imperial',
+    ornamentStyle: 'celestial-mandala',
+    borderStyle: 'mandala-corner',
+    layoutVariant: 'celestial-mandala-dark',
+  },
+  {
+    id: 'obsidian-rajwada-crest',
+    name: 'Obsidian Rajwada Foil',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'luxury',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'business_inauguration', 'anniversary'],
+    defaultAnimationEffect: 'palace-door',
+    isEnabled: true,
+    orderIndex: 26,
+    popularityCount: 141,
+    description: 'Dramatic black-onyx evening invitation styled with luminous 24K gold arch foil for grand receptions.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#171316',
+    secondaryBgColor: '#262024',
+    primaryTextColor: '#FAF5EB',
+    secondaryTextColor: '#E4D5C3',
+    accentGoldColor: '#EAB308',
+    urlTextColor: '#171316',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'art-deco-crest',
+    borderStyle: 'champagne-bevel',
+    layoutVariant: 'celestial-mandala-dark',
+  },
+  {
+    id: 'ruby-velvet-atelier',
+    name: 'Ruby Velvet Darbar',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'luxury',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'engagement', 'anniversary'],
+    defaultAnimationEffect: 'royal-curtain',
+    isEnabled: true,
+    orderIndex: 27,
+    popularityCount: 133,
+    description: 'Velvety ruby garnet surface with sculpted gold jharokha crest and ceremonial banquet schedule framing.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#5B1124',
+    secondaryBgColor: '#3F0917',
+    primaryTextColor: '#FFF9F2',
+    secondaryTextColor: '#FDE2D4',
+    accentGoldColor: '#F5B82E',
+    urlTextColor: '#3F0917',
+    fontStyle: 'classic-imperial',
+    ornamentStyle: 'royal-kalash',
+    borderStyle: 'mughlai-arch',
+    layoutVariant: 'regal-arch-center',
+  },
+  {
+    id: 'anniversary-ruby-milestone',
+    name: 'Silver & Ruby Milestone Waltz',
+    category: 'Heritage & Festive',
+    templateCategoryGroup: 'celebration_specific',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['anniversary', 'retirement', 'wedding'],
+    defaultAnimationEffect: 'envelope-opening',
+    isEnabled: true,
+    orderIndex: 28,
+    popularityCount: 98,
+    description: 'Honours 25th, 40th, and 50th milestones with heirloom wine tones, refined silver-gold rules, and blessing note.',
+    thumbnailUrl: SHAGUNLY_IMAGES.demoCouple,
+    backgroundColor: '#FDF6F7',
+    secondaryBgColor: '#F6E4E7',
+    primaryTextColor: '#782F40',
+    secondaryTextColor: '#3F2A2E',
+    accentGoldColor: '#B89A5E',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'art-deco-crest',
+    borderStyle: 'double-hairline',
+    layoutVariant: 'editorial-couture',
+  },
+  {
+    id: 'naming-moonbeam-cradle',
+    name: 'Chandamama Moonbeam Blessings',
+    category: 'Floral & Pastel',
+    templateCategoryGroup: 'celebration_specific',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['naming_ceremony', 'baby_shower', 'birthday'],
+    defaultAnimationEffect: 'floating-petals',
+    isEnabled: true,
+    orderIndex: 29,
+    popularityCount: 109,
+    description: 'Serene sky-mist blue and silver-gold moonbeam accents crafted gently for Naamkaran & Godh Bharai blessings.',
+    thumbnailUrl: SHAGUNLY_IMAGES.heroWedding,
+    backgroundColor: '#EFF6FF',
+    secondaryBgColor: '#DBEAFE',
+    primaryTextColor: '#1E3A8A',
+    secondaryTextColor: '#1E293B',
+    accentGoldColor: '#D97706',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'classic-imperial',
+    ornamentStyle: 'pastel-blossom',
+    borderStyle: 'scalloped-pastel',
+    layoutVariant: 'pastel-scallop-medallion',
+  },
+  {
+    id: 'inauguration-corporate-gold',
+    name: 'Shubharambh Ribbon & Crest',
+    category: 'Minimal & Editorial',
+    templateCategoryGroup: 'celebration_specific',
+    tier: 'Included Free',
+    tierCategory: 'premium',
+    minTierOrder: 5,
+    templateVersion: 1,
+    recommendedCategories: ['business_inauguration', 'graduation', 'retirement', 'custom_celebration'],
+    defaultAnimationEffect: 'typography-reveal',
+    isEnabled: true,
+    orderIndex: 30,
+    popularityCount: 87,
+    description: 'Crisp ceremonial ivory and forest-bronze executive crest crafted for Business Inaugurations, Convocations, and Retirements.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#F9F8F4',
+    secondaryBgColor: '#EAE6DB',
+    primaryTextColor: '#1F3A2E',
+    secondaryTextColor: '#292524',
+    accentGoldColor: '#B89A5E',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'modern-editorial',
+    ornamentStyle: 'clean-hairline',
+    borderStyle: 'champagne-bevel',
+    layoutVariant: 'modern-asymmetric',
+  },
+  // Templates 31–33: Exclusive Luxury Shahi Collection (Tier 6 or ₹149 Exclusive Add-On)
+  {
+    id: 'imperial-palace',
+    name: 'Imperial Palace — Shahi Edition',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'exclusive_shahi',
+    tier: 'Future Premium Preview',
+    tierCategory: 'exclusive',
+    minTierOrder: 6,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'engagement'],
+    defaultAnimationEffect: 'palace-door',
+    isEnabled: true,
+    orderIndex: 31,
+    popularityCount: 215,
+    description: 'Exclusive Shahi couture invitation featuring palace jharokha filigree, antique royal maroon silk, and 24K gold foil.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#4A0E1B',
+    secondaryBgColor: '#310711',
+    primaryTextColor: '#FFF9EE',
+    secondaryTextColor: '#F3DFC1',
+    accentGoldColor: '#D4AF37',
+    urlTextColor: '#310711',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'palace-jharokha',
+    borderStyle: 'mughlai-arch',
+    layoutVariant: 'palace-skyline-banner',
+  },
+  {
+    id: 'maharani-collection',
+    name: 'Maharani Collection — Shahi Couture',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'exclusive_shahi',
+    tier: 'Future Premium Preview',
+    tierCategory: 'exclusive',
+    minTierOrder: 6,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'engagement', 'baby_shower'],
+    defaultAnimationEffect: 'royal-curtain',
+    isEnabled: true,
+    orderIndex: 32,
+    popularityCount: 198,
+    description: 'Exclusive Shahi Udaipur ivory silk and gilded kundan rosework designed for royal heritage multi-day celebrations.',
+    thumbnailUrl: SHAGUNLY_IMAGES.heroWedding,
+    backgroundColor: '#FDF8EE',
+    secondaryBgColor: '#F6E8CC',
+    primaryTextColor: '#6E1426',
+    secondaryTextColor: '#3D231A',
+    accentGoldColor: '#C59B27',
+    urlTextColor: '#FFFFFF',
+    fontStyle: 'classic-imperial',
+    ornamentStyle: 'royal-kalash',
+    borderStyle: 'palace-pillars',
+    layoutVariant: 'editorial-couture',
+  },
+  {
+    id: 'eternal-royalty',
+    name: 'Eternal Royalty — Sovereign Midnight',
+    category: 'Royal & Traditional',
+    templateCategoryGroup: 'exclusive_shahi',
+    tier: 'Future Premium Preview',
+    tierCategory: 'exclusive',
+    minTierOrder: 6,
+    templateVersion: 1,
+    recommendedCategories: ['wedding', 'anniversary', 'business_inauguration'],
+    defaultAnimationEffect: 'golden-particles',
+    isEnabled: true,
+    orderIndex: 33,
+    popularityCount: 189,
+    description: 'Exclusive Shahi sovereign midnight indigo & burnished champagne gold arch crest with luminous foil accents.',
+    thumbnailUrl: SHAGUNLY_IMAGES.themePalace,
+    backgroundColor: '#0E172E',
+    secondaryBgColor: '#080E1E',
+    primaryTextColor: '#FFFDF7',
+    secondaryTextColor: '#E2D6B8',
+    accentGoldColor: '#EAB308',
+    urlTextColor: '#080E1E',
+    fontStyle: 'cormorant-serif',
+    ornamentStyle: 'celestial-mandala',
+    borderStyle: 'mandala-corner',
+    layoutVariant: 'celestial-mandala-dark',
   },
 ];
 
@@ -479,12 +1308,12 @@ export const WEDDING_CARD_FORMATS: WeddingCardFormatSpec[] = [
   },
   {
     id: 'multi-page',
-    name: 'Multi-Page Digital Invitation (3 Pages · 9:16)',
-    dimensionsLabel: '3 Pages · 1080 × 1920 px',
+    name: 'Multi-Page Digital Deck (3 to 8 Pages · 9:16)',
+    dimensionsLabel: 'Up to 8 Pages · 1080 × 1920 px',
     widthPx: 1080,
     heightPx: 1920,
     aspectRatioCss: '9 / 16',
-    description: 'Page 1: Main Invitation, Page 2: Wedding Events & Ceremonies, Page 3: Shagun & QR Code.',
+    description: 'Interactive multi-page deck with cover welcome, individual ceremony pages (Haldi, Mehendi, Sangeet, Wedding, Reception), Shagun QR, and RSVP & Directions.',
     isMultiPage: true,
   },
 ];
@@ -513,7 +1342,7 @@ export interface SavedWeddingCard {
   formatId: WeddingCardFormatId;
   cardMode: 'single-page' | 'multi-page';
   layoutMode?: WeddingCardLayoutMode;
-  status: 'draft' | 'published';
+  status: 'draft' | 'published' | 'archived';
   languageMode: 'en' | 'hi' | 'bilingual';
   // Card-specific editable info (never overwrites original website data)
   auspiciousInvocation: string;
@@ -567,6 +1396,20 @@ export interface SavedWeddingCard {
   invitationVisitsCount: number;
   createdAtIso: string;
   updatedAtIso: string;
+  // Phase 8: Advanced Studio Extensions (all optional for full backward compatibility)
+  layers?: InvitationCardLayer[];
+  multiPages?: InvitationCardPage[];
+  animationConfig?: InvitationAnimationConfig;
+  videoPreviewConfig?: VideoInvitationPreviewConfig;
+  qrTargetMode?: InvitationQrTargetMode;
+  venueMapUrl?: string;
+  customStickerUrl?: string;
+  hideShagunShriBranding?: boolean;
+  savedVersions?: InvitationVersionSnapshot[];
+  archivedAtIso?: string;
+  thankYouCardConfig?: ThankYouCardConfig;
+  linkedThemeSyncMeta?: LinkedThemeSyncMeta;
+  guestShareClickCount?: number;
 }
 
 export function buildDefaultWhatsAppShareMessage(

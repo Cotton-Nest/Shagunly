@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Play, Pause, RotateCcw, Volume2, VolumeX, MapPin } from 'lucide-react';
 import {
   SavedWeddingCard,
   WEDDING_CARD_FORMATS,
@@ -13,9 +14,18 @@ import {
   getCelebrationProfile,
   formatHonoreeDisplayNames,
 } from '../data/celebrationProfiles';
+import type { ManagedCelebrationGuest } from '../data/membershipArchitecture';
 import { buildQrSvgMarkup } from '../utils/qrCodeGenerator';
 import { formatDisplayWeddingUrl } from '../utils/slugEngine';
 import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
+import {
+  INVITATION_ANIMATION_CATALOG,
+  INVITATION_MUSIC_TRACKS,
+  normalizeCardLayers,
+  normalizeCardMultiPages,
+  resolveInvitationQrPayload,
+  containsDevanagariText,
+} from '../utils/advancedInvitationEngine';
 
 export interface WeddingCardCanvasPreviewProps {
   card: SavedWeddingCard;
@@ -25,6 +35,28 @@ export interface WeddingCardCanvasPreviewProps {
   isInteractiveWebCard?: boolean;
   onVisitWeddingWebsite?: (weddingSlug: string) => void;
   compactThumbnailMode?: boolean;
+  allowBrandingRemoval?: boolean;
+  disableAnimations?: boolean;
+  videoPreviewActive?: boolean;
+  maxMultiPages?: number;
+  guestForQr?: ManagedCelebrationGuest | null;
+  hideVenuePrivacy?: boolean;
+}
+
+function isDarkCanvasColor(bg: string): boolean {
+  const clean = (bg || '').replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{3,6}$/.test(clean)) return false;
+  const norm =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.slice(0, 6);
+  const r = parseInt(norm.slice(0, 2), 16) / 255;
+  const g = parseInt(norm.slice(2, 4), 16) / 255;
+  const b = parseInt(norm.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.36;
 }
 
 export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> = ({
@@ -35,8 +67,21 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
   isInteractiveWebCard = false,
   onVisitWeddingWebsite,
   compactThumbnailMode = false,
+  allowBrandingRemoval = false,
+  disableAnimations = false,
+  videoPreviewActive = false,
+  maxMultiPages = 8,
+  guestForQr = null,
+  hideVenuePrivacy = false,
 }) => {
   const [imgLoadFailed, setImgLoadFailed] = useState(false);
+  const [stickerLoadFailed, setStickerLoadFailed] = useState(false);
+  const [animReplayKey, setAnimReplayKey] = useState(0);
+  const [isPlayingVideo, setIsPlayingVideo] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioTimerRef = useRef<number | null>(null);
+
   const template = resolveCardTemplate(card.templateId, customTemplates);
   const activeProfile = getCelebrationProfile(card.celebrationCategory);
   const resolvedDisplayNames =
@@ -61,6 +106,13 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
     card.cardMode === 'multi-page' ||
     card.formatId === 'multi-page';
   const isCompactMode = effectiveLayoutMode === 'compact' && !isMulti;
+  const multiPagesDeck = normalizeCardMultiPages(card, maxMultiPages);
+  const cardLayers = normalizeCardLayers(card);
+  const isLayerVisible = (type: string, fallback = true): boolean => {
+    const found = cardLayers.find((l) => l.type === type);
+    return found ? found.visible : fallback;
+  };
+  const customTextLayers = cardLayers.filter((l) => l.type === 'custom_text' && l.visible && l.customText);
 
   const bg = card.backgroundColor || template.backgroundColor;
   const secondaryBg = card.secondaryBgColor || template.secondaryBgColor;
@@ -68,22 +120,24 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
   const secondaryText = card.secondaryTextColor || template.secondaryTextColor;
   const gold = card.accentGoldColor || template.accentGoldColor;
 
-  const isDarkTheme =
-    bg.toLowerCase() === '#4a1222' ||
-    bg.toLowerCase() === '#5b1a28' ||
-    bg.toLowerCase() === '#13233a' ||
-    bg.toLowerCase() === '#1a1417' ||
-    bg.toLowerCase() === '#262626';
+  const isDarkTheme = isDarkCanvasColor(bg);
+  const hasHindiCopy = containsDevanagariText(
+    `${resolvedDisplayNames} ${card.invitationWording} ${card.shagunRequestMessage} ${card.auspiciousInvocation}`
+  );
 
   const headingFontStyle: React.CSSProperties = {
     fontFamily:
       card.fontStyle === 'modern-editorial'
         ? '"Poppins", "Plus Jakarta Sans", "Noto Serif Devanagari", sans-serif'
-        : '"Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif',
+        : card.fontStyle === 'devanagari-classic'
+          ? '"Noto Serif Devanagari", "Cormorant Garamond", Georgia, serif'
+          : '"Cormorant Garamond", "Noto Serif Devanagari", Georgia, serif',
+    lineHeight: hasHindiCopy ? 1.38 : undefined,
   };
 
   const bodyFontStyle: React.CSSProperties = {
     fontFamily: '"Poppins", "Plus Jakarta Sans", "Noto Serif Devanagari", sans-serif',
+    lineHeight: hasHindiCopy ? 1.5 : undefined,
   };
 
   const scaleClass =
@@ -97,9 +151,14 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
   const qrPreviewPx =
     card.qrCodeSize === 'small' ? 116 : card.qrCodeSize === 'large' ? 148 : 132;
 
-  // Always encode the full working personalised URL in pure black (#000000) on solid white (#FFFFFF)
+  // Validate and resolve QR target payload (Website / Guest RSVP / Venue Map)
+  const resolvedQr = resolveInvitationQrPayload({
+    card,
+    guest: guestForQr,
+    hideVenuePrivacy,
+  });
   const qrSvgString = buildQrSvgMarkup(
-    card.personalisedWebsiteUrl,
+    resolvedQr.resolvedUrl,
     '#000000',
     '#FFFFFF',
     gold
@@ -113,6 +172,105 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
     card.weddingVenue,
     card.city
   );
+
+  // Animation class resolution
+  const activeAnimEnabled =
+    !compactThumbnailMode &&
+    !disableAnimations &&
+    Boolean(card.animationConfig?.enabled) &&
+    !card.animationConfig?.reducedMotionFallback;
+  const activeAnimSpec = activeAnimEnabled
+    ? INVITATION_ANIMATION_CATALOG.find(
+        (a) => a.id === (card.animationConfig?.effectId || 'soft-fade')
+      ) || INVITATION_ANIMATION_CATALOG[0]
+    : null;
+  const showRoyalCurtainOverlay =
+    activeAnimEnabled && card.animationConfig?.effectId === 'royal-curtain';
+
+  // Interactive Video Preview Timer (advances scenes automatically while playing)
+  useEffect(() => {
+    if (!videoPreviewActive || !isPlayingVideo || multiPagesDeck.length <= 1) return;
+    const durMs = Math.max(2000, (card.videoPreviewConfig?.sceneDurationSec || 4) * 1000);
+    const timer = window.setInterval(() => {
+      if (!onPageChange) return;
+      const next = activePageIndex + 1;
+      if (next >= multiPagesDeck.length) {
+        if (card.videoPreviewConfig?.loopPreview !== false) {
+          onPageChange(0);
+        } else {
+          setIsPlayingVideo(false);
+        }
+      } else {
+        onPageChange(next);
+      }
+    }, durMs);
+    return () => window.clearInterval(timer);
+  }, [
+    videoPreviewActive,
+    isPlayingVideo,
+    activePageIndex,
+    multiPagesDeck.length,
+    card.videoPreviewConfig?.sceneDurationSec,
+    card.videoPreviewConfig?.loopPreview,
+    onPageChange,
+  ]);
+
+  // Opt-in gentle Web Audio ambient chime (strictly user-initiated, never autoplays)
+  const stopAudioPreview = () => {
+    if (audioTimerRef.current !== null) {
+      window.clearInterval(audioTimerRef.current);
+      audioTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setMusicPlaying(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopAudioPreview();
+    };
+  }, []);
+
+  const toggleMusicPreview = () => {
+    if (musicPlaying) {
+      stopAudioPreview();
+      return;
+    }
+    const trackId = card.videoPreviewConfig?.musicTrackId || 'shehnai-dawn';
+    const track = INVITATION_MUSIC_TRACKS.find((t) => t.id === trackId);
+    if (!track || track.frequencyPatternHz.length === 0 || typeof window === 'undefined') {
+      return;
+    }
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      let step = 0;
+      const playChime = () => {
+        if (!audioCtxRef.current) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = track.frequencyPatternHz[step % track.frequencyPatternHz.length];
+        gain.gain.setValueAtTime(0.001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.035, ctx.currentTime + 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.4);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 1.45);
+        step += 1;
+      };
+      playChime();
+      audioTimerRef.current = window.setInterval(playChime, 1600);
+      setMusicPlaying(true);
+    } catch {
+      setMusicPlaying(false);
+    }
+  };
 
   // Ensure wishlist product images are never rendered as couple photos
   const hasValidCouplePhoto =
@@ -491,27 +649,71 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
     );
   };
 
+  const safeActivePageIdx = Math.min(activePageIndex, Math.max(0, multiPagesDeck.length - 1));
+  const currentDeckPage = isMulti ? multiPagesDeck[safeActivePageIdx] : undefined;
+
   return (
-    <div className="w-full flex flex-col items-center">
-      {/* Multi-Page Navigation Tabs when Multi-Page mode is active */}
-      {isMulti && !compactThumbnailMode && (
-        <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-xl bg-white border border-[#E4D5C3] shadow-2xs">
-          {[
-            { idx: 0, label: 'Page 1: Main Invitation' },
-            { idx: 1, label: 'Page 2: Ceremonies' },
-            { idx: 2, label: 'Page 3: Shagun & QR' },
-          ].map((p) => (
+    <div
+      className="w-full flex flex-col items-center"
+      data-disable-animations={disableAnimations ? 'true' : undefined}
+    >
+      {/* Interactive Video Preview Controls when Video Preview Mode is Active */}
+      {videoPreviewActive && !compactThumbnailMode && (
+        <div className="mb-3 w-full max-w-[480px] p-2.5 rounded-xl bg-white border border-[#E4D5C3] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5">
             <button
-              key={p.idx}
               type="button"
-              onClick={() => onPageChange && onPageChange(p.idx)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activePageIndex === p.idx
+              onClick={() => setIsPlayingVideo((v) => !v)}
+              className="px-3 py-1.5 rounded-lg bg-[#782F40] text-white font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              {isPlayingVideo ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isPlayingVideo ? 'Pause Reel' : 'Play Video Preview'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAnimReplayKey((k) => k + 1);
+                if (onPageChange) onPageChange(0);
+                setIsPlayingVideo(true);
+              }}
+              className="p-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-[#262626] cursor-pointer"
+              title="Restart Motion Preview"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            {card.videoPreviewConfig?.musicTrackId &&
+              card.videoPreviewConfig.musicTrackId !== 'none' && (
+                <button
+                  type="button"
+                  onClick={toggleMusicPreview}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-[#782F40] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {musicPlaying ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                  <span>{musicPlaying ? 'Mute Audio' : 'Play Audio'}</span>
+                </button>
+              )}
+          </div>
+          <span className="text-[10px] text-[#9C6A2C] font-medium">
+            Web Reel Preview · MP4 Export Planned
+          </span>
+        </div>
+      )}
+
+      {/* Multi-Page Navigation Tabs (3 to 8 Pages) */}
+      {(isMulti || videoPreviewActive) && !compactThumbnailMode && (
+        <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-xl bg-white border border-[#E4D5C3]">
+          {multiPagesDeck.map((p, idx) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => onPageChange && onPageChange(idx)}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                safeActivePageIdx === idx
                   ? 'bg-[#782F40] text-[#FAF7F2]'
                   : 'text-[#262626]/75 hover:text-[#782F40]'
               }`}
             >
-              {p.label}
+              {idx + 1}. {p.title.length > 22 ? `${p.title.slice(0, 20)}…` : p.title}
             </button>
           ))}
         </div>
@@ -519,14 +721,39 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
 
       {/* Main Wedding Card Surface — Content-Aware Spacing (Zero Excessive Blank Space) */}
       <div
-        className={`relative w-full overflow-hidden rounded-2xl shadow-lg transition-all p-3 sm:p-4 flex flex-col ${scaleClass}`}
+        key={`${animReplayKey}-${safeActivePageIdx}-${activeAnimSpec?.id || 'static'}`}
+        className={`relative w-full overflow-hidden rounded-2xl shadow-lg transition-all p-3 sm:p-4 flex flex-col ${scaleClass} ${
+          activeAnimSpec ? activeAnimSpec.cssClass : ''
+        }`}
         style={{
-          backgroundColor: bg,
+          backgroundColor: currentDeckPage?.backgroundColorOverride || bg,
           color: primaryText,
           aspectRatio: compactThumbnailMode ? undefined : formatSpec.aspectRatioCss,
           maxWidth: card.formatId === 'landscape' ? 760 : 480,
         }}
       >
+        {/* Optional Royal Curtain Twin Doors Reveal */}
+        {showRoyalCurtainOverlay && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-1/2 z-20 shagun-anim-royal-curtain-left"
+              style={{
+                background: `linear-gradient(90deg, ${secondaryBg}, ${bg})`,
+                borderRight: `2px solid ${gold}`,
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-1/2 z-20 shagun-anim-royal-curtain-right"
+              style={{
+                background: `linear-gradient(270deg, ${secondaryBg}, ${bg})`,
+                borderLeft: `2px solid ${gold}`,
+              }}
+            />
+          </>
+        )}
+
         <div
           className={`w-full flex-1 px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-evenly gap-3 ${alignClass}`}
           style={getInnerFrameStyle()}
@@ -575,12 +802,12 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
           {/* ===============================================================
               PAGE 1 OR SINGLE-PAGE CONTENT: SECTIONS B, C, D, E
           =============================================================== */}
-          {(!isMulti || activePageIndex === 0) && (
+          {(!isMulti || safeActivePageIdx === 0) && (
             <div className={`w-full space-y-3 flex flex-col ${alignClass}`}>
               {/* SECTION B — COUPLE INTRODUCTION */}
               <div className={`w-full space-y-1.5 flex flex-col ${alignClass}`}>
-                {/* Designated Couple Photograph with Double Gold Border */}
-                {hasValidCouplePhoto && (
+                {/* Designated Couple Photograph or Sticker with Double Gold Border */}
+                {isLayerVisible('couple_photo', true) && hasValidCouplePhoto && (
                   <div className="py-0.5">
                     <div
                       className="p-1 rounded-full inline-block"
@@ -605,16 +832,31 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                   </div>
                 )}
 
+                {card.customStickerUrl && !stickerLoadFailed && (
+                  <div className="py-0.5">
+                    <img
+                      src={card.customStickerUrl}
+                      alt="Ceremonial crest motif"
+                      className="w-12 h-12 rounded-lg object-cover border"
+                      style={{ borderColor: gold }}
+                      referrerPolicy="no-referrer"
+                      onError={() => setStickerLoadFailed(true)}
+                    />
+                  </div>
+                )}
+
                 {/* Honoree Name(s) in Large Elegant Serif Typography */}
-                <h2
-                  style={{
-                    ...headingFontStyle,
-                    color: primaryText,
-                  }}
-                  className="text-3xl sm:text-4xl font-bold tracking-tight leading-none text-balance pt-0.5"
-                >
-                  {resolvedDisplayNames}
-                </h2>
+                {isLayerVisible('couple_names', true) && (
+                  <h2
+                    style={{
+                      ...headingFontStyle,
+                      color: primaryText,
+                    }}
+                    className="text-3xl sm:text-4xl font-bold tracking-tight leading-none text-balance pt-0.5"
+                  >
+                    {resolvedDisplayNames}
+                  </h2>
+                )}
 
                 {/* Decorative Divider Beneath Names */}
                 {renderUnderNameDivider()}
@@ -623,86 +865,108 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                 {card.invitationWording && (
                   <p
                     style={{ ...headingFontStyle, color: secondaryText }}
-                    className="italic text-xs sm:text-sm max-w-md leading-snug px-1"
+                    className="italic text-xs sm:text-sm max-w-md leading-snug px-1 whitespace-pre-line"
                   >
                     {card.invitationWording}
                   </p>
                 )}
+
+                {/* Phase 8 Custom Text Overlay Layers */}
+                {customTextLayers.map((layer) => (
+                  <p
+                    key={layer.id}
+                    style={{
+                      ...bodyFontStyle,
+                      color: gold,
+                      transform: `translate(${layer.offsetX}px, ${layer.offsetY}px)`,
+                      textAlign: layer.alignment,
+                    }}
+                    className="text-xs font-semibold px-2 pt-0.5 w-full"
+                  >
+                    {layer.customText}
+                  </p>
+                ))}
               </div>
 
               {/* SECTION C — WEDDING DETAILS (With Calendar & Location Icons, Deduplicated City) */}
-              <div
-                className="w-full px-3.5 py-2.5 rounded-xl border space-y-1.5"
-                style={{
-                  borderColor: `${gold}66`,
-                  backgroundColor: isDarkTheme
-                    ? 'rgba(255, 255, 255, 0.05)'
-                    : 'rgba(255, 255, 255, 0.65)',
-                }}
-              >
-                {/* Wedding Date & Time with Calendar Icon */}
-                <div className="flex items-center justify-center gap-2">
-                  <svg
-                    className="w-4 h-4 shrink-0"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke={gold}
-                    strokeWidth="2"
-                  >
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <path d="M16 2v4M8 2v4M3 10h18" />
-                  </svg>
-                  <span
-                    style={{ ...bodyFontStyle, color: primaryText }}
-                    className="font-semibold text-xs sm:text-sm tracking-wide"
-                  >
-                    {[card.weddingDate, card.weddingTime].filter(Boolean).join('  |  ')}
-                  </span>
-                </div>
-
-                {/* Wedding Venue & City with Location Pin Icon (Automatically Wrapped & Deduplicated) */}
-                {combinedLine && (
-                  <div className="flex items-start justify-center gap-1.5 text-center">
+              {isLayerVisible('date_venue', true) && !card.thankYouCardConfig?.modeEnabled && (
+                <div
+                  className="w-full px-3.5 py-2.5 rounded-xl border space-y-1.5"
+                  style={{
+                    borderColor: `${gold}66`,
+                    backgroundColor: isDarkTheme
+                      ? 'rgba(255, 255, 255, 0.05)'
+                      : 'rgba(255, 255, 255, 0.65)',
+                  }}
+                >
+                  {/* Wedding Date & Time with Calendar Icon */}
+                  <div className="flex items-center justify-center gap-2">
                     <svg
-                      className="w-4 h-4 shrink-0 mt-0.5"
+                      className="w-4 h-4 shrink-0"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke={gold}
                       strokeWidth="2"
                     >
-                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                      <circle cx="12" cy="10" r="3" />
+                      <rect x="3" y="4" width="18" height="18" rx="2" />
+                      <path d="M16 2v4M8 2v4M3 10h18" />
                     </svg>
-                    <div
-                      style={{ ...bodyFontStyle, color: secondaryText }}
-                      className="text-xs sm:text-[13px] font-medium leading-snug max-w-sm"
+                    <span
+                      style={{ ...bodyFontStyle, color: primaryText }}
+                      className="font-semibold text-xs sm:text-sm tracking-wide"
                     >
-                      {venueLine && cityLine ? (
-                        <>
-                          <span>{venueLine}</span>
-                          <span className="block text-[11px] opacity-90">{cityLine}</span>
-                        </>
-                      ) : (
-                        <span>{combinedLine}</span>
-                      )}
-                    </div>
+                      {[card.weddingDate, card.weddingTime].filter(Boolean).join('  |  ')}
+                    </span>
                   </div>
-                )}
-              </div>
+
+                  {/* Wedding Venue & City with Location Pin Icon (Automatically Wrapped & Deduplicated) */}
+                  {combinedLine && (
+                    <div className="flex items-start justify-center gap-1.5 text-center">
+                      <svg
+                        className="w-4 h-4 shrink-0 mt-0.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke={gold}
+                        strokeWidth="2"
+                      >
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                        <circle cx="12" cy="10" r="3" />
+                      </svg>
+                      <div
+                        style={{ ...bodyFontStyle, color: secondaryText }}
+                        className="text-xs sm:text-[13px] font-medium leading-snug max-w-sm"
+                      >
+                        {venueLine && cityLine ? (
+                          <>
+                            <span>{venueLine}</span>
+                            <span className="block text-[11px] opacity-90">{cityLine}</span>
+                          </>
+                        ) : (
+                          <span>{combinedLine}</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* SECTION D & SECTION E Ordering for Single-Page */}
               {!isMulti &&
+                isLayerVisible('shagun_message', true) &&
                 card.shagunSectionPlacement === 'above-events' &&
                 renderSectionEShagunAndQr()}
-              {!isMulti && renderSectionDEvents(false)}
               {!isMulti &&
+                isLayerVisible('ceremonies', true) &&
+                renderSectionDEvents(false)}
+              {!isMulti &&
+                isLayerVisible('shagun_message', true) &&
                 card.shagunSectionPlacement !== 'above-events' &&
                 renderSectionEShagunAndQr()}
             </div>
           )}
 
-          {/* MULTI-PAGE PAGE 2: DEDICATED WEDDING EVENTS & CEREMONIES */}
-          {isMulti && activePageIndex === 1 && (
+          {/* MULTI-PAGE DECK PAGES 2..8: INDIVIDUAL CEREMONY, SCHEDULE, SHAGUN & RSVP */}
+          {isMulti && safeActivePageIdx >= 1 && currentDeckPage && (
             <div className="w-full py-2 space-y-4">
               <div className="space-y-1 text-center">
                 <h3
@@ -713,60 +977,145 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
                 </h3>
                 {renderUnderNameDivider()}
               </div>
-              {renderSectionDEvents(true)}
-            </div>
-          )}
 
-          {/* MULTI-PAGE PAGE 3: DEDICATED SHAGUN & QR CODE */}
-          {isMulti && activePageIndex === 2 && (
-            <div className="w-full py-2 space-y-4">
-              <div className="space-y-1 text-center">
-                <h3
-                  style={{ ...headingFontStyle, color: primaryText }}
-                  className="text-2xl sm:text-3xl font-bold"
+              {currentDeckPage.kind === 'ceremony' && (
+                <div
+                  className="w-full rounded-xl border p-4 sm:p-5 text-center space-y-2.5"
+                  style={{
+                    borderColor: `${gold}88`,
+                    backgroundColor: isDarkTheme
+                      ? 'rgba(0,0,0,0.28)'
+                      : 'rgba(255,255,255,0.82)',
+                  }}
                 >
-                  {resolvedDisplayNames}
-                </h3>
-                {renderUnderNameDivider()}
-              </div>
-              {renderSectionEShagunAndQr()}
+                  <div className="flex items-center justify-center gap-2">
+                    {renderCeremonyIcon(
+                      'Custom event',
+                      currentDeckPage.eventTitle || currentDeckPage.title
+                    )}
+                    <h4
+                      style={{ ...headingFontStyle, color: primaryText }}
+                      className="text-xl sm:text-2xl font-bold"
+                    >
+                      {formatCleanCeremonyTitle(
+                        currentDeckPage.eventTitle || currentDeckPage.title
+                      )}
+                    </h4>
+                  </div>
+
+                  {(currentDeckPage.eventDate || currentDeckPage.eventTime || currentDeckPage.subtitle) && (
+                    <div
+                      style={{ ...bodyFontStyle, color: secondaryText }}
+                      className="text-xs sm:text-sm font-semibold"
+                    >
+                      {[currentDeckPage.eventDate, currentDeckPage.eventTime]
+                        .filter(Boolean)
+                        .join(' · ') || currentDeckPage.subtitle}
+                    </div>
+                  )}
+
+                  {currentDeckPage.eventVenue && !hideVenuePrivacy && (
+                    <div
+                      style={{ ...bodyFontStyle, color: secondaryText }}
+                      className="text-xs flex items-center justify-center gap-1 opacity-90"
+                    >
+                      <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: gold }} />
+                      <span>{currentDeckPage.eventVenue}</span>
+                    </div>
+                  )}
+
+                  {currentDeckPage.dressCode && (
+                    <div
+                      style={{ ...bodyFontStyle, color: gold }}
+                      className="text-xs font-semibold italic"
+                    >
+                      Attire: {currentDeckPage.dressCode}
+                    </div>
+                  )}
+
+                  {currentDeckPage.bodyText && (
+                    <p
+                      style={{ ...bodyFontStyle, color: secondaryText }}
+                      className="text-xs leading-relaxed pt-1 max-w-sm mx-auto"
+                    >
+                      {currentDeckPage.bodyText}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {currentDeckPage.kind === 'schedule' && renderSectionDEvents(true)}
+
+              {(currentDeckPage.kind === 'shagun_wishlist' ||
+                currentDeckPage.kind === 'rsvp_directions' ||
+                currentDeckPage.kind === 'custom') && (
+                <div className="space-y-3">
+                  {currentDeckPage.kind === 'rsvp_directions' && currentDeckPage.bodyText && (
+                    <div
+                      className="p-3.5 rounded-xl border text-center space-y-2"
+                      style={{
+                        borderColor: `${gold}66`,
+                        backgroundColor: isDarkTheme
+                          ? 'rgba(0,0,0,0.22)'
+                          : 'rgba(255,255,255,0.75)',
+                      }}
+                    >
+                      <div
+                        style={{ ...headingFontStyle, color: primaryText }}
+                        className="text-lg font-bold"
+                      >
+                        {currentDeckPage.title}
+                      </div>
+                      <p
+                        style={{ ...bodyFontStyle, color: secondaryText }}
+                        className="text-xs leading-relaxed"
+                      >
+                        {currentDeckPage.bodyText}
+                      </p>
+                    </div>
+                  )}
+                  {renderSectionEShagunAndQr()}
+                </div>
+              )}
             </div>
           )}
 
           {/* ===============================================================
-              SECTION F — SHAGUNSHRI BRANDING
-              "ShagunShri | Shagun se sapno tak..."
+              SECTION F — SHAGUNSHRI BRANDING (Respects Branding Removal Entitlement)
           =============================================================== */}
-          <div
-            className="w-full pt-2 border-t flex items-center justify-center gap-2 text-center"
-            style={{ borderColor: `${gold}45` }}
-          >
-            <ShagunShriSimplifiedIcon
-              variant={isDarkTheme ? 'dark' : 'dark'}
-              className="w-4 h-4 shrink-0 rounded-full"
-            />
-            <span
-              style={{
-                ...headingFontStyle,
-                color: isDarkTheme ? '#FAF7F2' : '#782F40',
-              }}
-              className="font-bold text-xs tracking-wide"
-            >
-              ShagunShri
-            </span>
-            <span aria-hidden="true" style={{ color: gold }} className="text-xs font-bold">
-              |
-            </span>
-            <span
-              style={{
-                ...headingFontStyle,
-                color: isDarkTheme ? '#EEDCC7' : '#9C6A2C',
-              }}
-              className="font-semibold italic text-xs tracking-wide"
-            >
-              Shagun se sapno tak...
-            </span>
-          </div>
+          {!(allowBrandingRemoval && card.hideShagunShriBranding) &&
+            isLayerVisible('branding', true) && (
+              <div
+                className="w-full pt-2 border-t flex items-center justify-center gap-2 text-center"
+                style={{ borderColor: `${gold}45` }}
+              >
+                <ShagunShriSimplifiedIcon
+                  variant="dark"
+                  className="w-4 h-4 shrink-0 rounded-full"
+                />
+                <span
+                  style={{
+                    ...headingFontStyle,
+                    color: isDarkTheme ? '#FAF7F2' : '#782F40',
+                  }}
+                  className="font-bold text-xs tracking-wide"
+                >
+                  ShagunShri
+                </span>
+                <span aria-hidden="true" style={{ color: gold }} className="text-xs font-bold">
+                  |
+                </span>
+                <span
+                  style={{
+                    ...headingFontStyle,
+                    color: isDarkTheme ? '#EEDCC7' : '#9C6A2C',
+                  }}
+                  className="font-semibold italic text-xs tracking-wide"
+                >
+                  Shagun se sapno tak...
+                </span>
+              </div>
+            )}
         </div>
       </div>
     </div>
