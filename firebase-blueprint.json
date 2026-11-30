@@ -561,7 +561,7 @@
       "properties": {
         "id": { "type": "string", "maxLength": 64 },
         "code": { "type": "string", "maxLength": 64 },
-        "category": { "type": "string", "enum": ["guests", "events", "premium"] },
+        "category": { "type": "string", "enum": ["guests", "events", "event_pack", "validity", "premium"] },
         "name": { "type": "string", "maxLength": 120 },
         "description": { "type": "string", "maxLength": 300 },
         "pricePaise": { "type": "number" },
@@ -886,6 +886,91 @@
         "confirmedAttendees",
         "updatedAt"
       ]
+    },
+    "DesignAssistancePackage": {
+      "title": "DesignAssistancePackage",
+      "description": "Human-assisted website setup service tier (Basic/Premium/Exclusive). Does not grant locked software entitlements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 100 },
+        "feePaise": { "type": "number" },
+        "revisionLimit": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 400 },
+        "includes": { "type": "array" },
+        "excludesSoftwareEntitlementsNotice": { "type": "string", "maxLength": 500 },
+        "isEnabled": { "type": "boolean" },
+        "version": { "type": "number" },
+        "orderIndex": { "type": "number" },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "feePaise", "revisionLimit", "summary", "isEnabled", "version", "orderIndex", "updatedAtIso"]
+    },
+    "DesignServiceRequest": {
+      "title": "DesignServiceRequest",
+      "description": "Sanitized per-website design assistance request scoped to host, assigned design staff, and Super Admin. Never stores UPI IDs, OTPs, guest PII, or Bahi-Khata ledgers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "requestRef": { "type": "string", "maxLength": 64 },
+        "weddingId": { "type": "string", "maxLength": 128 },
+        "celebrationSlug": { "type": "string", "maxLength": 64 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "coupleNames": { "type": "string", "maxLength": 140 },
+        "packageId": { "type": "string", "maxLength": 64 },
+        "packageName": { "type": "string", "maxLength": 100 },
+        "packageVersion": { "type": "number" },
+        "unitFeePaise": { "type": "number" },
+        "revisionLimit": { "type": "number" },
+        "revisionsUsed": { "type": "number" },
+        "preferredThemeId": { "type": "string", "maxLength": 64 },
+        "preferredThemeName": { "type": "string", "maxLength": 100 },
+        "preferredColours": { "type": "string", "maxLength": 160 },
+        "celebrationDate": { "type": "string", "maxLength": 64 },
+        "designInstructions": { "type": "string", "maxLength": 1500 },
+        "additionalRequirements": { "type": "string", "maxLength": 1000 },
+        "approvedPhotoUrls": { "type": "array" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "request_submitted",
+            "awaiting_details",
+            "design_in_progress",
+            "preview_ready",
+            "revision_requested",
+            "host_approved",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "assignedDesignStaffEmail": { "type": "string", "maxLength": 160 },
+        "assignedDesignStaffName": { "type": "string", "maxLength": 120 },
+        "previewNotes": { "type": "string", "maxLength": 1000 },
+        "revisionNotesHistory": { "type": "array" },
+        "statusHistory": { "type": "array" },
+        "hostApprovedAtIso": { "type": "string", "maxLength": 64 },
+        "completedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "requestRef",
+        "weddingId",
+        "celebrationSlug",
+        "ownerUserId",
+        "coupleNames",
+        "packageId",
+        "packageName",
+        "packageVersion",
+        "unitFeePaise",
+        "revisionLimit",
+        "revisionsUsed",
+        "status",
+        "createdAtIso",
+        "updatedAtIso"
+      ]
     }
   },
   "firestore": {
@@ -1032,6 +1117,14 @@
     "/publicRsvpInvites/{token}": {
       "schema": { "$ref": "#/entities/PublicRsvpInvite" },
       "description": "Sanitized tokenized RSVP projection with strict PII exclusion and headcount enforcement."
+    },
+    "/designAssistancePackages/{packageId}": {
+      "schema": { "$ref": "#/entities/DesignAssistancePackage" },
+      "description": "Configurable human-delivered We Design For You service packages managed by Super Admin."
+    },
+    "/designServiceRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DesignServiceRequest" },
+      "description": "Sanitized per-website design assistance requests isolated from host financial, UPI, OTP, and guest PII records."
     }
   }
 }

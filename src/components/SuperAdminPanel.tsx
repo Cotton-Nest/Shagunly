@@ -158,6 +158,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     updatePlatformSettings,
     reminderTemplates,
     updateReminderTemplate,
+    separatedRevenueReport,
     secureQrStateByWedding,
     emailQuotaMetrics,
     triggerEmergencyFreezeGifting,
@@ -2065,67 +2066,80 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           </div>
         )}
 
-        {/* 6. REVENUE REPORTS TAB (Section 11 — 7 Distinct Financial Values) */}
+        {/* 6. REVENUE REPORTS TAB (Phase 8.5 — 6 Separated Platform Streams & Recipient Isolation) */}
         {activeTab === 'revenue' && (
           <div className="space-y-6">
             <div>
               <h1 className="font-serif text-3xl text-[#1F1A1C]">
-                Platform Commission &amp; Net Revenue Accounting
+                6-Stream Platform Revenue &amp; Recipient Gift Isolation
               </h1>
               <p className="text-sm text-[#6E6366]">
-                Strictly separates all 7 financial values. Couple gift funds are never counted as
-                {BRAND_CONFIG.brandName} platform revenue, and gross commission is never confused with net profit.
+                Strictly separates ShagunShri&apos;s 6 software/concierge revenue streams from
+                recipient Direct UPI gift amounts, ShagunShri&apos;s permanent 0% gift commission,
+                and any optional third-party payment provider charges.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
-                <div className="text-xs text-[#6E6366]">
-                  1. Wedding Gift Value (Couple Principal)
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5">
+                <div className="text-xs text-emerald-900 font-semibold">
+                  Excluded: Recipient Gift Amounts
                 </div>
-                <div className="font-serif text-2xl text-[#1F1A1C] mt-1">
-                  ₹{kpis.totalGiftValueInr.toLocaleString('en-IN')}
+                <div className="font-serif text-2xl text-emerald-950 mt-1">
+                  ₹{Math.round(separatedRevenueReport.recipientGiftAmountsPaise / 100).toLocaleString('en-IN')}
                 </div>
-                <div className="text-[11px] text-[#6E6366] mt-1">
-                  100% allocated to couple beneficiaries (Not {BRAND_CONFIG.brandName} revenue)
+                <div className="text-[11px] text-emerald-900/75 mt-1">
+                  100% couple/host principal (Excluded from ShagunShri revenue)
                 </div>
               </div>
 
               <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
-                <div className="text-xs text-[#6E6366]">2. Gross Platform Service Fee</div>
+                <div className="text-xs text-[#6E6366]">ShagunShri Gift Commission (0%)</div>
+                <div className="font-serif text-2xl text-emerald-800 mt-1">
+                  0% · ₹{Math.round(separatedRevenueReport.shagunShriGiftCommissionPaise / 100)}
+                </div>
+                <div className="text-[11px] text-[#6E6366] mt-1">
+                  No compulsory platform cut on blessings
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
+                <div className="text-xs text-[#6E6366]">
+                  1–3. Plans + Website Credits + Guest Packs
+                </div>
                 <div className="font-serif text-2xl text-[#782F40] mt-1">
-                  ₹{kpis.totalServiceFeeInr.toLocaleString('en-IN')}
-                </div>
-                <div className="text-[11px] text-[#6E6366] mt-1">
-                  Gross commission before gateway, settlement &amp; GST deductions
-                </div>
-              </div>
-
-              <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
-                <div className="text-xs text-[#6E6366]">
-                  3 &amp; 4. Processing + Split Settlement Charges
-                </div>
-                <div className="font-serif text-2xl text-amber-800 mt-1">
                   ₹
-                  {(
-                    kpis.totalProcessingChargesInr + kpis.totalSettlementExpensesInr
+                  {Math.round(
+                    (separatedRevenueReport.membershipPackageSalesPaise +
+                      separatedRevenueReport.additionalWebsiteCreditSalesPaise +
+                      separatedRevenueReport.additionalGuestPackageSalesPaise) /
+                      100
                   ).toLocaleString('en-IN')}
                 </div>
                 <div className="text-[11px] text-[#6E6366] mt-1">
-                  Gateway: ₹{kpis.totalProcessingChargesInr} · Split routing: ₹
-                  {kpis.totalSettlementExpensesInr}
+                  Plans ₹{Math.round(separatedRevenueReport.membershipPackageSalesPaise / 100)} ·
+                  Websites ₹{Math.round(separatedRevenueReport.additionalWebsiteCreditSalesPaise / 100)} ·
+                  Guests ₹{Math.round(separatedRevenueReport.additionalGuestPackageSalesPaise / 100)}
                 </div>
               </div>
 
               <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
                 <div className="text-xs text-[#6E6366]">
-                  5, 6 &amp; 7. Taxes, Refunds &amp; Net Platform Revenue
+                  4–6. Validity + Features + We Design For You
                 </div>
-                <div className="font-serif text-2xl text-emerald-800 mt-1">
-                  ₹{kpis.totalNetPlatformRevenueInr.toLocaleString('en-IN')} Net
+                <div className="font-serif text-2xl text-[#1F1A1C] mt-1">
+                  ₹
+                  {Math.round(
+                    (separatedRevenueReport.validityExtensionSalesPaise +
+                      separatedRevenueReport.premiumFeatureAddOnSalesPaise +
+                      separatedRevenueReport.designAssistanceServiceSalesPaise) /
+                      100
+                  ).toLocaleString('en-IN')}
                 </div>
                 <div className="text-[11px] text-[#6E6366] mt-1">
-                  Simulated GST (18%): ₹{kpis.totalTaxesInr} · Refunds: ₹0
+                  Validity ₹{Math.round(separatedRevenueReport.validityExtensionSalesPaise / 100)} ·
+                  Features ₹{Math.round(separatedRevenueReport.premiumFeatureAddOnSalesPaise / 100)} ·
+                  Design ₹{Math.round(separatedRevenueReport.designAssistanceServiceSalesPaise / 100)}
                 </div>
               </div>
             </div>

@@ -42,9 +42,12 @@ import {
   formatInr,
   resolveWeddingTheme,
   ContributionRecord,
+  INITIAL_SEEDED_WEDDINGS,
 } from '../data/shagunlyData';
 import { evaluateWebsiteStudioEntitlements } from '../data/membershipArchitecture';
 import { useTenant, ContentReportItem } from '../context/TenantContext';
+import { useAuth } from '../context/AuthContext';
+import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { getDynamicWeddingUrl, getDynamicCelebrationUrl } from '../utils/slugEngine';
 import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { OptimizedPicture } from './OptimizedPicture';
@@ -327,6 +330,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     submitGuestMemoryContribution,
     updateThemeConfig,
     setPublicationStatus,
+    publishWeddingChanges,
     submitContentReport,
     secureQrStateByWedding,
     secureQrFetchStatusByWedding,
@@ -336,6 +340,20 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     markGuestIHavePaid,
     triggerSimulatedProviderNotification,
   } = useTenant();
+  const { user, isSuperAdmin } = useAuth();
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState<boolean>(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
+
+  const isSyntheticSeededShowcase = INITIAL_SEEDED_WEDDINGS.some(
+    (w) => (w.id || 'wedding_aarav_ananya') === (demoData.id || 'wedding_aarav_ananya')
+  );
+  const isAuthorizedOwnerOrAdmin = Boolean(
+    user &&
+      (isSuperAdmin ||
+        (user.weddingId && user.weddingId === demoData.id) ||
+        (demoData.ownerEmail && user.email?.toLowerCase() === demoData.ownerEmail.toLowerCase()) ||
+        (demoData.ownerUserId && user.id === demoData.ownerUserId))
+  );
 
   const weddingIdKey = demoData.id || 'wedding_aarav_ananya';
   const secureQrState = secureQrStateByWedding[weddingIdKey] || null;
@@ -1091,6 +1109,37 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     );
   }
 
+  // Check if website is an unpublished private draft (Shubh Free Preview or Draft Celebration)
+  if (!isStudioPreview && demoData.publicationStatus === 'draft' && !isAuthorizedOwnerOrAdmin) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16">
+        <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-[#782F40]/10 text-[#782F40] flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="text-xs font-semibold text-[#782F40] uppercase tracking-wider">
+            Private Draft Preview · /{routePrefix}/{demoData.slug}
+          </div>
+          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
+            This Celebration Website Is a Private Draft
+          </h1>
+          <p className="text-sm text-[#262626]/75 max-w-lg mx-auto leading-relaxed">
+            Unpublished drafts are restricted strictly to the celebration host and authorised platform administrators. Sign in as the host to preview or upgrade to publish live.
+          </p>
+          {onOpenDashboard && (
+            <button
+              type="button"
+              onClick={onOpenDashboard}
+              className="px-5 py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold hover:bg-[#5E2331] cursor-pointer"
+            >
+              Host Login / Return to Dashboard
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   // Check if website is unpublished
   if (!isStudioPreview && demoData.publicationStatus === 'unpublished') {
     return (
@@ -1103,19 +1152,25 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             {demoData.coupleNames}’s Celebration Website Is Currently Unpublished
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto">
-            The host has temporarily unpublished <code>/{routePrefix}/{demoData.slug}</code>.
+            The host has unpublished <code>/{routePrefix}/{demoData.slug}</code>.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
-            {demoData.id && (
+            {demoData.id && isAuthorizedOwnerOrAdmin && (
               <button
                 type="button"
-                onClick={() => setPublicationStatus(demoData.id!, 'published')}
+                onClick={() => {
+                  const res = setPublicationStatus(demoData.id!, 'published');
+                  if (!res.success && res.requiresUpgrade) {
+                    setUpgradeReason(res.error);
+                    setUpgradeModalOpen(true);
+                  }
+                }}
                 className="px-5 py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold hover:bg-[#5E2331] cursor-pointer"
               >
                 Republish /{routePrefix}/{demoData.slug} Now
               </button>
             )}
-            {onOpenDashboard && (
+            {onOpenDashboard && isAuthorizedOwnerOrAdmin && (
               <button
                 type="button"
                 onClick={onOpenDashboard}
@@ -1126,11 +1181,20 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             )}
           </div>
         </div>
+
+        <UpgradeToPublishModal
+          isOpen={upgradeModalOpen}
+          wedding={demoData}
+          reasonMessage={upgradeReason}
+          onClose={() => setUpgradeModalOpen(false)}
+          onPublished={() => setUpgradeModalOpen(false)}
+        />
       </div>
     );
   }
 
-  if (!isStudioPreview && privacy.visibility === 'private' && !demoOwnerBypassPrivate) {
+  if (!isStudioPreview && privacy.visibility === 'private' && !demoOwnerBypassPrivate && !isAuthorizedOwnerOrAdmin) {
+    const canUseSeededDemoPreview = import.meta.env.DEV && isSyntheticSeededShowcase;
     return (
       <div className="max-w-3xl mx-auto px-4 py-16">
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-5">
@@ -1144,23 +1208,25 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             {demoData.coupleNames}’s Celebration Page Is Private
           </h1>
           <p className="text-sm text-[#262626]/75 max-w-lg mx-auto leading-relaxed">
-            This host has configured their celebration website visibility to <strong>Private</strong>.
+            This host has configured their celebration website visibility to <strong>Private</strong>. Access is restricted to the authorised host account.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setDemoOwnerBypassPrivate(true)}
-              className="px-5 py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold hover:bg-[#5E2331] cursor-pointer"
-            >
-              Preview as Authorized Couple Owner (Demo)
-            </button>
+            {canUseSeededDemoPreview && (
+              <button
+                type="button"
+                onClick={() => setDemoOwnerBypassPrivate(true)}
+                className="px-5 py-2.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold hover:bg-[#5E2331] cursor-pointer"
+              >
+                Preview Seeded Showcase as Owner (Dev Only)
+              </button>
+            )}
             {onOpenDashboard && (
               <button
                 type="button"
                 onClick={onOpenDashboard}
                 className="px-5 py-2.5 rounded-lg bg-white border border-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer"
               >
-                Change Visibility in Dashboard
+                Host Login / Dashboard
               </button>
             )}
           </div>
@@ -2935,6 +3001,42 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       )}
 
+      {/* Phase 8.5: Free Preview — Private Draft Owner Banner */}
+      {!isStudioPreview && isAuthorizedOwnerOrAdmin && demoData.publicationStatus === 'draft' && (
+        <div className="bg-[#FAF7F2] border-b border-[#B89A5E]/50 px-4 sm:px-6 lg:px-8 py-3">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 text-xs">
+              <div className="font-semibold text-[#782F40] flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-[#782F40]" />
+                <span>Free Preview — Private Draft</span>
+              </div>
+              <p className="text-[#262626]/75">
+                Only you can preview /{routePrefix}/{demoData.slug}. Activate a Membership Plan (from ₹499) or add a Website Publication Credit (₹399) to publish live and enable Direct Shagun &amp; guest sharing.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (demoData.id) {
+                  const res = publishWeddingChanges(demoData.id);
+                  if (!res.success && res.requiresUpgrade) {
+                    setUpgradeReason(res.error);
+                    setUpgradeModalOpen(true);
+                  } else if (res.success && onSwitchCoupleSlug) {
+                    onSwitchCoupleSlug(res.wedding?.slug || demoData.slug);
+                  }
+                } else {
+                  setUpgradeModalOpen(true);
+                }
+              }}
+              className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer shrink-0"
+            >
+              Upgrade &amp; Publish Website
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Subtle Studio Draft Indicator when previewed inside Studio */}
       {isStudioPreview && (
         <div className="px-4 py-1.5 text-[11px] font-semibold flex items-center justify-between border-b" style={{ backgroundColor: activeTheme.surfaceBg, borderColor }}>
@@ -4310,6 +4412,21 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {!isStudioPreview && (
+        <UpgradeToPublishModal
+          isOpen={upgradeModalOpen}
+          wedding={demoData}
+          reasonMessage={upgradeReason}
+          onClose={() => setUpgradeModalOpen(false)}
+          onPublished={(updated) => {
+            setUpgradeModalOpen(false);
+            if (onSwitchCoupleSlug && updated?.slug) {
+              onSwitchCoupleSlug(updated.slug);
+            }
+          }}
+        />
       )}
     </div>
   );

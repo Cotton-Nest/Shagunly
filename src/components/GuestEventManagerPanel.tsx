@@ -49,6 +49,8 @@ import {
   type GuestReminderCategoryKey,
   type SupportedLanguageCode,
 } from '../utils/phase5EngagementEngine';
+import { UpgradeToPublishModal } from './UpgradeToPublishModal';
+import type { DemoWeddingData } from '../data/shagunlyData';
 
 interface GuestEventManagerPanelProps {
   onNotify: (msg: string) => void;
@@ -156,6 +158,8 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
   const [advisorOpen, setAdvisorOpen] = useState(false);
   const [advisorExtraGuests, setAdvisorExtraGuests] = useState<number>(25);
   const [advisorExtraCelebrations, setAdvisorExtraCelebrations] = useState<number>(0);
+  const [upgradePublishTarget, setUpgradePublishTarget] = useState<DemoWeddingData | null>(null);
+  const [upgradePublishReason, setUpgradePublishReason] = useState<string | undefined>(undefined);
 
   // Phase 5: Guest Reminders Studio State
   const [selectedReminderCategory, setSelectedReminderCategory] =
@@ -718,9 +722,13 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
                       type="button"
                       onClick={() => {
                         const res = publishWeddingChanges(cel.id!);
+                        if (!res.success && res.requiresUpgrade) {
+                          setUpgradePublishReason(res.error);
+                          setUpgradePublishTarget(cel);
+                        }
                         onNotify(
                           res.success
-                            ? `Published "${cel.coupleNames}" (1 celebration slot consumed).`
+                            ? `Published "${cel.coupleNames}" (1 Website Publication Credit consumed).`
                             : res.error || 'Cannot publish celebration.'
                         );
                       }}
@@ -1825,7 +1833,7 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
             {!canUseCsvImport ? (
               <div className="p-5 rounded-xl bg-amber-50 border border-amber-200 space-y-3 text-xs">
                 <div className="font-bold text-amber-950">
-                  CSV Bulk Import unlocks on Samriddhi (₹399) &amp; higher memberships
+                  CSV Bulk Import unlocks on Samriddhi (₹499) &amp; higher memberships
                 </div>
                 <p className="text-amber-900">
                   Your current <strong>{activeMembership.planName}</strong> membership supports
@@ -2119,6 +2127,19 @@ export const GuestEventManagerPanel: React.FC<GuestEventManagerPanelProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {upgradePublishTarget && (
+        <UpgradeToPublishModal
+          isOpen={true}
+          wedding={upgradePublishTarget}
+          reasonMessage={upgradePublishReason}
+          onClose={() => setUpgradePublishTarget(null)}
+          onPublished={(published) => {
+            const target = published || upgradePublishTarget;
+            setUpgradePublishTarget(null);
+            onNotify(`Published "${target.coupleNames}" live after upgrade activation.`);
+          }}
+        />
       )}
     </div>
   );

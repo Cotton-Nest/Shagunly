@@ -1921,7 +1921,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   <p className="text-[11px] text-[#262626]/70">
                     {entitlements.canRemoveBranding
                       ? 'Your Rajsi / Shahi plan or ₹299 Remove Branding Add-On enables clean unbranded card preview & downloads.'
-                      : 'Included free footer stays visible on Shubh–Maharaja plans. Unlocks on Rajsi (₹2,099), Shahi (₹4,299), or via ₹299 Remove Branding Add-On.'}
+                      : 'Included free footer stays visible on Shubh–Maharaja plans. Unlocks on Rajsi (₹3,499), Shahi (₹5,999), or via ₹299 Remove Branding Add-On.'}
                   </p>
                 </div>
               </div>
@@ -2125,7 +2125,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                   <p className="text-[11px] text-[#262626]/75">
                     {entitlements.canUseVideoPreview
                       ? 'Plays a multi-scene animated invitation reel with opt-in Web Audio chime inside Preview.'
-                      : 'Interactive multi-scene Video Invitation Preview unlocks on Maharaja (₹1,699)+.'}
+                      : 'Interactive multi-scene Video Invitation Preview unlocks on Maharaja (₹2,499)+.'}
                   </p>
 
                   {entitlements.canUseVideoPreview && workingCard.videoPreviewConfig?.enabled && (
@@ -3612,7 +3612,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
                 </div>
                 {activeMembership.tierOrder < (upgradePolicy.personalisedCardInviteMinTier ?? 1) ? (
                   <p className="text-[11px] text-amber-900">
-                    Guest-personalised card messages unlock on Samriddhi (₹399) and higher memberships.
+                    Guest-personalised card messages unlock on Samriddhi (₹499) and higher memberships.
                     You can still share your celebration URL and copy individual RSVP links from the Guest List tab.
                   </p>
                 ) : (
@@ -3889,7 +3889,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
                 {!entitlements.canUseBulkGuestPersonalisation && (
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
-                    Batch personalised PDF packs unlock on Saubhagya (₹649) and higher memberships.
+                    Batch personalised PDF packs unlock on Saubhagya (₹899) and higher memberships.
                     You can still preview and manually copy individual guest RSVP messages below.
                   </div>
                 )}
@@ -4031,7 +4031,7 @@ export const WeddingCardStudio: React.FC<WeddingCardStudioProps> = ({
 
               {!entitlements.canUseThankYouCardStudio && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
-                  Thank-You Card Studio downloads unlock on Saubhagya (₹649)+. Preview below with
+                  Thank-You Card Studio downloads unlock on Saubhagya (₹899)+. Preview below with
                   automatic financial privacy redaction.
                 </div>
               )}

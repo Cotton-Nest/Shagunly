@@ -45,6 +45,7 @@ import {
   normalizeCoupleSlug,
 } from '../utils/slugEngine';
 import { OptimizedPicture } from './OptimizedPicture';
+import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 
 interface CreateWeddingViewProps {
   demoData: DemoWeddingData;
@@ -74,10 +75,14 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const { user, loginDemoCouple } = useAuth();
   const {
     weddings,
+    activeAccountUsageSummary,
     checkSlugAvailability,
     createOrRegisterCoupleTenant,
+    publishWeddingChanges,
     setActiveWeddingById,
   } = useTenant();
+  const [upgradePublishTarget, setUpgradePublishTarget] = useState<DemoWeddingData | null>(null);
+  const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
 
   const initialCatSlug = initialCategory || 'wedding';
   const initialProfile = getCelebrationProfile(initialCatSlug);
@@ -355,6 +360,10 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       ? `#${s1}${activeProfile.defaultHashtagPrefix}${s2}`
       : `#${s1}${activeProfile.defaultHashtagPrefix}`;
 
+    const wantsImmediatePublish = !asDraftOnly;
+    const hasCreditAvailable = activeAccountUsageSummary.celebrationsRemaining > 0;
+    const shouldSaveDraftFirst = !wantsImmediatePublish || !hasCreditAvailable;
+
     const created = createOrRegisterCoupleTenant({
       email,
       partnerOne: p1,
@@ -377,8 +386,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       celebrationCategory,
       recipientUpiId: '',
       recipientAccountHolder: '',
-      publicationStatus: asDraftOnly ? 'draft' : 'published',
-      onboardingCompleted: !asDraftOnly,
+      publicationStatus: 'draft',
+      onboardingCompleted: !shouldSaveDraftFirst,
       onboardingStep: 10,
       wishlist: wishlistGoals,
       themeConfig: {
@@ -424,6 +433,18 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     );
 
     localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+
+    if (wantsImmediatePublish) {
+      const pubRes = created.id ? publishWeddingChanges(created.id) : { success: false, requiresUpgrade: true };
+      if (!pubRes.success && pubRes.requiresUpgrade) {
+        setUpgradeReason(pubRes.error);
+        setUpgradePublishTarget(created);
+        return;
+      }
+      setPublishedTenant(pubRes.wedding || created);
+      return;
+    }
+
     setPublishedTenant(created);
   };
 
@@ -1539,13 +1560,17 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               <div className="lg:col-span-5 p-6 rounded-2xl bg-[#262626] text-[#FAF7F2] flex flex-col justify-between space-y-5">
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-[#B89A5E]">
-                    ShagunShri V2.0 · Direct UPI &amp; Membership Architecture
+                    Free to Design. Pay to Publish. Celebrate Without Gift Commission.
                   </div>
                   <h4 className="font-serif-luxury text-2xl font-bold text-white">
-                    Free Shubh (₹0) Membership · 0% Gift Commission
+                    {activeAccountUsageSummary.celebrationsRemaining > 0
+                      ? `${activeAccountUsageSummary.celebrationsRemaining} Website Publication Credit Ready · 0% Commission`
+                      : 'Shubh Free Preview (0 Credits) · 0% Gift Commission'}
                   </h4>
                   <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
-                    Your account starts on the free <strong>Shubh (₹0)</strong> membership (5 guests, 1 celebration, 15 days validity, 3 wishlist items) with <strong>0% commission</strong> on Direct UPI gifts. Upgrade anytime to unlock more guests, events, themes, and extended validity.
+                    {activeAccountUsageSummary.celebrationsRemaining > 0
+                      ? 'Publishing this celebration consumes 1 Website Publication Credit. Subsequent edits, theme changes, and republishing consume 0 additional credits.'
+                      : 'Your account starts on Shubh Free Preview (0 website publication credits, up to 5 synthetic demo guests, 15 days preview). Save your private draft free anytime, or upgrade from Samriddhi (₹499) to publish live.'}
                   </p>
                 </div>
 
@@ -1556,14 +1581,18 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     className="w-full py-3.5 px-5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
                   >
                     <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
-                    <span>Publish Celebration Page (/{urlPrefix}/{slugValidation.normalizedSlug})</span>
+                    <span>
+                      {activeAccountUsageSummary.celebrationsRemaining > 0
+                        ? `Publish Website (/${urlPrefix}/${slugValidation.normalizedSlug})`
+                        : `Upgrade & Publish Website (/${urlPrefix}/${slugValidation.normalizedSlug})`}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handlePublishNewWedding(true)}
                     className="w-full py-2.5 px-5 rounded-lg bg-white/10 hover:bg-white/15 text-[#FAF7F2] text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    Save as Unpublished Draft in Dashboard
+                    Save Private Draft &amp; Preview
                   </button>
                 </div>
               </div>
@@ -1611,6 +1640,23 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           </div>
         </div>
       </div>
+
+      {upgradePublishTarget && (
+        <UpgradeToPublishModal
+          isOpen={true}
+          wedding={upgradePublishTarget}
+          reasonMessage={upgradeReason}
+          onClose={() => {
+            setPublishedTenant(upgradePublishTarget);
+            setUpgradePublishTarget(null);
+          }}
+          onPublished={(published) => {
+            const target = published || upgradePublishTarget;
+            setUpgradePublishTarget(null);
+            setPublishedTenant(target);
+          }}
+        />
+      )}
     </section>
   );
 };

@@ -846,7 +846,7 @@ export const SmartBahiKhataWorkspace: React.FC<SmartBahiKhataWorkspaceProps> = (
                     if (!activeWedding.id) return;
                     if (!hasBulkConfirmAccess) {
                       onNotify(
-                        'Bulk confirmation is available on Saubhagya (₹649) and higher memberships. You can confirm individual entries below.'
+                        'Bulk confirmation is available on Saubhagya (₹899) and higher memberships. You can confirm individual entries below.'
                       );
                       return;
                     }

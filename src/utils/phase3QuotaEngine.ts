@@ -89,9 +89,19 @@ export function resolveHostMembershipSnapshot(params: {
 }
 
 export function hasCelebrationConsumedAllowance(w: DemoWeddingData): boolean {
-  if (w.hasConsumedCelebrationAllowance) return true;
+  if (w.hasConsumedCelebrationAllowance !== undefined) {
+    return Boolean(
+      w.hasConsumedCelebrationAllowance ||
+        w.firstPublishedAtIso ||
+        w.publicationStatus === 'published'
+    );
+  }
   if (w.firstPublishedAtIso) return true;
-  if (w.publicationStatus === 'published' || w.publicationStatus === 'unpublished' || w.publicationStatus === 'suspended') {
+  if (
+    w.publicationStatus === 'published' ||
+    w.publicationStatus === 'unpublished' ||
+    w.publicationStatus === 'suspended'
+  ) {
     return true;
   }
   return false;
@@ -160,7 +170,7 @@ export function computeHostAccountUsageSummary(params: {
   const celebrationsUsed =
     publishedConsumedCount + Math.max(0, ledger.consumedArchivedOrDeletedCelebrations || 0);
   const totalCelebrationAllowance = Math.max(
-    1,
+    0,
     membership.totalEventAllowance ?? membership.totalAllowedEvents ?? membership.baseEventLimit
   );
   const celebrationsRemaining = Math.max(0, totalCelebrationAllowance - celebrationsUsed);
@@ -169,10 +179,10 @@ export function computeHostAccountUsageSummary(params: {
   const thresholds = policy.usageNotificationThresholds || [80, 90, 100];
 
   const guestUtilizationPct = Math.min(100, Math.round((guestsUsed / totalGuestAllowance) * 100));
-  const celebrationUtilizationPct = Math.min(
-    100,
-    Math.round((celebrationsUsed / totalCelebrationAllowance) * 100)
-  );
+  const celebrationUtilizationPct =
+    totalCelebrationAllowance > 0
+      ? Math.min(100, Math.round((celebrationsUsed / totalCelebrationAllowance) * 100))
+      : 0;
 
   const summary: AccountUsageSummary = {
     ownerUserId: params.ownerUserId,
@@ -243,10 +253,17 @@ export function validateNewCelebrationDraftOrPublish(params: {
     }
     return { allowed: true, summary };
   }
+  if (summary.totalCelebrationAllowance <= 0) {
+    return {
+      allowed: false,
+      error: `Free ${summary.activeMembershipName} accounts include 0 Website Publication Credits. Save your celebration as a private draft and upgrade to Samriddhi (₹499) or higher to publish publicly.`,
+      summary,
+    };
+  }
   if (summary.celebrationsUsed >= summary.totalCelebrationAllowance) {
     return {
       allowed: false,
-      error: `Celebration allowance exhausted (${summary.celebrationsUsed}/${summary.totalCelebrationAllowance} used under ${summary.activeMembershipName}). Purchase a Celebration Add-On or upgrade your membership to publish another celebration.`,
+      error: `Website Publication Credits exhausted (${summary.celebrationsUsed}/${summary.totalCelebrationAllowance} used under ${summary.activeMembershipName}). Purchase Additional Website Credits or upgrade your membership to publish another celebration website.`,
       summary,
     };
   }

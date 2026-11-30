@@ -46,7 +46,11 @@ import {
   CELEBRATION_CATEGORIES,
   evaluateMembershipExpiry,
   formatPaiseToInr,
+  formatPaiseToInrDisplay,
+  DESIGN_ASSISTANCE_STATUS_LABELS,
+  type DesignAssistancePackageId,
 } from '../data/membershipArchitecture';
+import { ALL_WEBSITE_THEMES } from '../data/websiteThemes';
 import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
@@ -63,6 +67,7 @@ import { SecureQrLockStudio } from './SecureQrLockStudio';
 import { GuestEventManagerPanel } from './GuestEventManagerPanel';
 import { WebsiteCustomisationStudio } from './WebsiteCustomisationStudio';
 import { SmartBahiKhataWorkspace } from './SmartBahiKhataWorkspace';
+import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import {
   computeCelebrationEngagementAnalytics,
 } from '../utils/phase5EngagementEngine';
@@ -77,6 +82,7 @@ export type DashboardSectionId =
   | 'gallery'
   | 'contributions'
   | 'guestbook'
+  | 'design-assistance'
   | 'share'
   | 'verification'
   | 'settings';
@@ -102,6 +108,7 @@ const NAV_SECTIONS: Array<{
   { id: 'themes', label: 'Celebration Themes (23)', icon: Palette },
   { id: 'gallery', label: 'Photo Gallery', icon: ImageIcon },
   { id: 'guestbook', label: 'Guestbook', icon: MessageSquareHeart },
+  { id: 'design-assistance', label: 'We Design For You', icon: Edit3 },
   { id: 'share', label: 'Share & QR Suite', icon: Share2 },
   { id: 'verification', label: 'Secure QR Lock & Security', icon: ShieldCheck },
   { id: 'settings', label: 'Privacy & Settings', icon: Settings },
@@ -140,13 +147,33 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     triggerEmergencyFreezeGifting,
     paymentGovernanceConfig,
     recordOfflineCashOrPhysicalGift,
+    designAssistancePackages,
+    designServiceRequests,
+    submitDesignServiceRequest,
+    requestDesignRevision,
+    approveDesignServicePreview,
   } = useTenant();
 
-  const { loginDemoCouple } = useAuth();
+  const { user, loginDemoCouple } = useAuth();
 
   const [activeSection, setActiveSection] = useState<DashboardSectionId>('overview');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState<boolean>(false);
+  const [upgradeModalReason, setUpgradeModalReason] = useState<string | undefined>(undefined);
+
+  // Phase 8.5: We Design For You host request state
+  const [selectedDesignPkgId, setSelectedDesignPkgId] =
+    useState<DesignAssistancePackageId>('design_basic');
+  const [designPreferredThemeId, setDesignPreferredThemeId] = useState<string>(
+    activeWedding.themeId || 'royal-udaipur'
+  );
+  const [designPreferredColours, setDesignPreferredColours] = useState<string>(
+    'Deep Burgundy, Warm Ivory & Antique Gold'
+  );
+  const [designInstructions, setDesignInstructions] = useState<string>('');
+  const [designExtraNotes, setDesignExtraNotes] = useState<string>('');
+  const [revisionDraftById, setRevisionDraftById] = useState<Record<string, string>>({});
 
   // Wishlist Manager state
   const [goalFormOpen, setGoalFormOpen] = useState<boolean>(false);
@@ -617,8 +644,8 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     <Sparkles className="w-3.5 h-3.5 text-[#B89A5E]" />
                     <span>
                       {activeMembership.planSlug === 'shubh'
-                        ? 'Upgrade Membership (From ₹399)'
-                        : 'Upgrade Plan or Buy Add-Ons'}
+                        ? 'Upgrade Membership (From ₹499)'
+                        : 'Upgrade Plan or Buy Credits'}
                     </span>
                   </button>
                 )}
@@ -669,7 +696,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
               <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#262626]/70 font-medium">Celebrations Used</span>
+                  <span className="text-[#262626]/70 font-medium">Website Publication Credits</span>
                   <span className="font-bold text-[#782F40] tabular-nums">
                     {eventsUsedCount} / {totalCelebrationAllowanceCount}
                   </span>
@@ -2123,17 +2150,26 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                       onClick={() => {
                         const nextStatus =
                           activeWedding.publicationStatus === 'published' ? 'unpublished' : 'published';
-                        setPublicationStatus(activeWedding.id!, nextStatus);
+                        const res = setPublicationStatus(activeWedding.id!, nextStatus);
+                        if (!res.success && res.requiresUpgrade) {
+                          setUpgradeModalReason(res.error);
+                          setUpgradeModalOpen(true);
+                          return;
+                        }
                         showToast(
-                          nextStatus === 'unpublished'
-                            ? 'Website unpublished.'
-                            : 'Website republished live!'
+                          res.success
+                            ? nextStatus === 'unpublished'
+                              ? 'Website unpublished.'
+                              : 'Website published live!'
+                            : res.error || 'Could not update publication status.'
                         );
                       }}
                       className="px-4 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold cursor-pointer"
                     >
                       {activeWedding.publicationStatus === 'published'
                         ? 'Unpublish Website'
+                        : activeWedding.publicationStatus === 'draft'
+                        ? 'Publish Website'
                         : 'Republish Website'}
                     </button>
                   )}
@@ -2179,8 +2215,313 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
               onNotify={showToast}
             />
           )}
+
+          {/* 12. WE DESIGN FOR YOU — HUMAN-DELIVERED CONCIERGE DESIGN SERVICE */}
+          {activeSection === 'design-assistance' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold text-[#782F40]">
+                      Optional Per-Website Design Assistance · Human-Delivered Setup
+                    </div>
+                    <h2 className="font-serif-luxury text-3xl font-bold text-[#262626]">
+                      We Design For You — Celebration Setup Concierge
+                    </h2>
+                    <p className="text-xs text-[#262626]/75 max-w-2xl leading-relaxed">
+                      Want our design specialists to configure your theme, colours, typography, itinerary text, and approved cover gallery for{' '}
+                      <strong>/{activeWedding.slug}</strong>? Choose a per-website package below. Design Staff receive only sanitised text &amp; approved visual assets — never your UPI QR, OTP logs, Bahi-Khata ledger, or private guest contact details.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 max-w-xs">
+                    <strong>Strict Separation Policy:</strong> Design Assistance covers human design labour only and{' '}
+                    <strong>never</strong> unlocks locked membership themes, guest capacity, or software add-ons.
+                  </div>
+                </div>
+
+                {/* Package Selector Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {designAssistancePackages
+                    .filter((pkg) => pkg.isEnabled)
+                    .map((pkg) => {
+                      const isSelected = selectedDesignPkgId === pkg.id;
+                      return (
+                        <button
+                          key={pkg.id}
+                          type="button"
+                          onClick={() => setSelectedDesignPkgId(pkg.id)}
+                          className={`p-4 rounded-xl border text-left space-y-2.5 cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'border-[#782F40] bg-[#782F40]/5'
+                              : 'border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#782F40]/50'
+                          }`}
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-serif-luxury text-xl font-bold text-[#262626]">
+                              {pkg.name}
+                            </span>
+                            <span className="font-serif-luxury text-xl font-bold text-[#782F40] tabular-nums">
+                              {formatPaiseToInrDisplay(pkg.feePaise)}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-semibold text-[#782F40]">
+                            Per Website ·{' '}
+                            {pkg.revisionLimit === 0
+                              ? '0 Included Revisions'
+                              : `${pkg.revisionLimit} Included Revision${pkg.revisionLimit > 1 ? 's' : ''}`}
+                          </div>
+                          <p className="text-xs text-[#262626]/75 leading-relaxed">
+                            {pkg.summary}
+                          </p>
+                          <ul className="space-y-1 text-[11px] text-[#262626]/80 pt-1">
+                            {pkg.includes.map((inc: string) => (
+                              <li key={inc} className="flex items-start gap-1.5">
+                                <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                                <span>{inc}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </button>
+                      );
+                    })}
+                </div>
+
+                {/* Brief Submission Form */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!activeWedding.id) return;
+                    const res = submitDesignServiceRequest({
+                      weddingId: activeWedding.id,
+                      packageId: selectedDesignPkgId,
+                      preferredThemeId: designPreferredThemeId,
+                      preferredColours: designPreferredColours,
+                      celebrationDate: activeWedding.weddingDate,
+                      designInstructions:
+                        designInstructions.trim() ||
+                        `Arrange ${activeWedding.coupleNames}'s celebration website cleanly in ${designPreferredColours}.`,
+                      additionalRequirements: designExtraNotes.trim(),
+                      approvedPhotoUrls: [
+                        activeWedding.heroImage,
+                        activeWedding.coupleImage,
+                      ].filter(Boolean),
+                    });
+                    if (!res.success) {
+                      showToast(res.error || 'Could not submit design service request.');
+                      return;
+                    }
+                    setDesignInstructions('');
+                    setDesignExtraNotes('');
+                    showToast(
+                      `Submitted We Design For You request (${res.request?.packageName}) in Sandbox Mode.`
+                    );
+                  }}
+                  className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-4 text-xs"
+                >
+                  <div className="font-bold text-[#782F40]">
+                    Submit Design Brief for /{activeWedding.slug} (Sandbox Request — Payments Disabled)
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold mb-1">Preferred Theme</label>
+                      <select
+                        value={designPreferredThemeId}
+                        onChange={(e) => setDesignPreferredThemeId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white"
+                      >
+                        {ALL_WEBSITE_THEMES.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.tierCategory})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold mb-1">Preferred Palette / Tone</label>
+                      <input
+                        type="text"
+                        value={designPreferredColours}
+                        onChange={(e) => setDesignPreferredColours(e.target.value)}
+                        placeholder="e.g., Royal Crimson, Cream & Antique Gold"
+                        className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Design Instructions &amp; Style Notes</label>
+                    <textarea
+                      rows={2}
+                      value={designInstructions}
+                      onChange={(e) => setDesignInstructions(e.target.value)}
+                      placeholder="Describe layout focus, ceremony order, or welcome note refinements (avoid pasting sensitive personal contacts or UPI IDs)."
+                      className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Optional Additional Notes</label>
+                    <input
+                      type="text"
+                      value={designExtraNotes}
+                      onChange={(e) => setDesignExtraNotes(e.target.value)}
+                      placeholder="Any seasonal motif or bilingual caption preference"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[11px] text-[#262626]/70">
+                      Live checkout &amp; billing disabled · Submitting records a sandbox request directly in your host workspace.
+                    </span>
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white font-semibold cursor-pointer"
+                    >
+                      Submit Design Request
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              {/* Active Host Requests & Revision / Approval Workflow */}
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                    Your Design Requests &amp; Preview Approvals
+                  </h3>
+                  <span className="text-xs text-[#262626]/70 tabular-nums">
+                    {designServiceRequests.filter((r) => r.weddingId === activeWedding.id).length} request(s) for /{activeWedding.slug}
+                  </span>
+                </div>
+
+                {designServiceRequests.filter((r) => r.weddingId === activeWedding.id).length === 0 ? (
+                  <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/75">
+                    No design assistance requests submitted for this website yet. Select Basic (₹499), Premium (₹999), or Exclusive (₹1,999) above when you want concierge setup help.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {designServiceRequests
+                      .filter((r) => r.weddingId === activeWedding.id)
+                      .map((req) => {
+                        const statusLabel = DESIGN_ASSISTANCE_STATUS_LABELS[req.status];
+                        const revisionsRemaining = Math.max(0, req.revisionLimit - req.revisionsUsed);
+                        const canRequestRevision =
+                          revisionsRemaining > 0 &&
+                          (req.status === 'preview_ready' ||
+                            req.status === 'awaiting_details' ||
+                            req.status === 'design_in_progress');
+                        const canApprovePreview =
+                          req.status === 'preview_ready' || req.status === 'revision_requested';
+                        return (
+                          <div
+                            key={req.id}
+                            className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3 text-xs"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <div className="font-serif-luxury text-xl font-bold text-[#262626]">
+                                  {req.packageName} · {formatPaiseToInrDisplay(req.unitFeePaise)}
+                                </div>
+                                <div className="text-[11px] text-[#262626]/70 tabular-nums">
+                                  Status: <strong className="text-[#782F40]">{statusLabel}</strong> · Revisions Used: {req.revisionsUsed} / {req.revisionLimit} · Theme: {req.preferredThemeName}
+                                </div>
+                              </div>
+                              <span className="font-mono text-[11px] text-[#262626]/60">
+                                {req.assignedDesignStaffName ? `Designer: ${req.assignedDesignStaffName}` : 'Awaiting Designer Assignment'}
+                              </span>
+                            </div>
+
+                            <p className="text-[#262626]/80">{req.designInstructions}</p>
+                            {req.previewNotes && (
+                              <div className="p-3 rounded-lg bg-white border border-[#E4D5C3] text-[#262626]">
+                                <span className="font-semibold text-[#782F40]">Design Team Note: </span>
+                                {req.previewNotes}
+                              </div>
+                            )}
+
+                            {(canRequestRevision || canApprovePreview) && (
+                              <div className="pt-2 border-t border-[#E4D5C3] space-y-2.5">
+                                {canRequestRevision && (
+                                  <div className="flex flex-col sm:flex-row gap-2">
+                                    <input
+                                      type="text"
+                                      value={revisionDraftById[req.id] || ''}
+                                      onChange={(e) =>
+                                        setRevisionDraftById((prev) => ({
+                                          ...prev,
+                                          [req.id]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder={`Enter revision instructions (${revisionsRemaining} remaining)`}
+                                      className="flex-1 px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const res = requestDesignRevision({
+                                          requestId: req.id,
+                                          revisionNote: revisionDraftById[req.id] || '',
+                                          hostEmail: user?.email || activeWedding.ownerEmail || 'host@shagunshri.in',
+                                        });
+                                        if (res.success) {
+                                          setRevisionDraftById((prev) => ({ ...prev, [req.id]: '' }));
+                                          showToast('Revision request sent to your assigned designer.');
+                                        } else {
+                                          showToast(res.error || 'Could not submit revision.');
+                                        }
+                                      }}
+                                      className="px-4 py-2 rounded-lg bg-white border border-[#782F40] text-[#782F40] font-semibold cursor-pointer"
+                                    >
+                                      Request Revision
+                                    </button>
+                                  </div>
+                                )}
+
+                                {canApprovePreview && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = approveDesignServicePreview({
+                                        requestId: req.id,
+                                        hostEmail: user?.email || activeWedding.ownerEmail || 'host@shagunshri.in',
+                                      });
+                                      showToast(
+                                        res.success
+                                          ? 'Design preview approved! Your concierge request is ready for completion.'
+                                          : res.error || 'Could not approve preview.'
+                                      );
+                                    }}
+                                    className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer"
+                                  >
+                                    Approve Design Preview
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      <UpgradeToPublishModal
+        isOpen={upgradeModalOpen}
+        wedding={activeWedding}
+        reasonMessage={upgradeModalReason}
+        onClose={() => setUpgradeModalOpen(false)}
+        onPublished={(published) => {
+          setUpgradeModalOpen(false);
+          showToast(
+            published
+              ? `Published /w/${published.slug} live after upgrade activation.`
+              : 'Membership upgraded and website published live.'
+          );
+        }}
+      />
     </div>
   );
 };

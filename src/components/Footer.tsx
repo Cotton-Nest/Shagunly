@@ -80,7 +80,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               0% Gift Commission Promise
             </div>
             <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
-              Free Shubh celebration website creation on {BRAND_CONFIG.brandName}. Guests send 100% of Shagun and gift wishlist blessings directly via your own UPI QR code at 0% platform commission, supported by transparent one-time membership plans.
+              Free to design and preview on {BRAND_CONFIG.brandName}. Pay to publish from ₹499 while keeping 0% platform gift commission on every Direct UPI blessing sent to your family.
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <a
@@ -88,7 +88,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 onClick={(e) => handleNav(e, 'create')}
                 className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-xs font-semibold text-[#FAF7F2] border border-[#B89A5E]/40 transition-colors"
               >
-                Create Celebration Page
+                Start Designing for Free
               </a>
               <a
                 href="/login"

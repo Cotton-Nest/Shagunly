@@ -418,9 +418,9 @@ export function isCardTemplateUnlocked(params: {
     }
     return {
       unlocked: false,
-      requiredTierLabel: 'Shahi (₹4,299) or ₹149 Exclusive Add-On',
+      requiredTierLabel: 'Shahi (₹5,999) or ₹149 Exclusive Add-On',
       unlockAddOnId: 'addon_exclusive_invite_template',
-      reason: `Exclusive Shahi template "${template.name}" unlocks on Shahi (₹4,299) or via the ₹149 Exclusive Invitation Template Add-On.`,
+      reason: `Exclusive Shahi template "${template.name}" unlocks on Shahi (₹5,999) or via the ₹149 Exclusive Invitation Template Add-On.`,
     };
   }
 

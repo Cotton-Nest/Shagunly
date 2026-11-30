@@ -538,5 +538,187 @@ describe('ShagunShri Hardened Firestore Security Rules', () => {
       })
     );
   });
+
+  it('Phase 8.5: enforces Shubh 0 website credits, private drafts, Design Staff isolation, and revision limits', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'weddings', 'wedDraftA'), {
+        id: 'wedDraftA',
+        ownerUserId: 'hostA',
+        slug: 'rohan-meera-draft',
+        coupleNames: 'Rohan & Meera',
+        publicationStatus: 'draft',
+        visibility: 'private',
+        createdAt: 1700000000000,
+      });
+      await setDoc(doc(db, 'designAssistancePackages', 'premium_design'), {
+        id: 'premium_design',
+        name: 'Premium Design Assistance',
+        feePaise: 99900,
+        revisionLimit: 1,
+        summary: 'Coordinated setup with 1 revision round.',
+        isEnabled: true,
+        version: 1,
+        orderIndex: 2,
+        updatedAtIso: '2026-11-29T00:00:00.000Z',
+      });
+      await setDoc(doc(db, 'designServiceRequests', 'desreq_assigned'), {
+        id: 'desreq_assigned',
+        requestRef: 'DSG-2026-001',
+        weddingId: 'wedA',
+        celebrationSlug: 'aarav-ananya',
+        ownerUserId: 'hostA',
+        coupleNames: 'Aarav & Ananya',
+        packageId: 'premium_design',
+        packageName: 'Premium Design Assistance',
+        packageVersion: 1,
+        unitFeePaise: 99900,
+        revisionLimit: 1,
+        revisionsUsed: 0,
+        status: 'design_in_progress',
+        assignedDesignStaffEmail: 'designer1@shagunshri.in',
+        assignedDesignStaffName: 'Kavya Studio',
+        createdAtIso: '2026-11-29T00:00:00.000Z',
+        updatedAtIso: '2026-11-29T00:00:00.000Z',
+      });
+      await setDoc(doc(db, 'designServiceRequests', 'desreq_unassigned'), {
+        id: 'desreq_unassigned',
+        requestRef: 'DSG-2026-002',
+        weddingId: 'wedB',
+        celebrationSlug: 'rahul-priya',
+        ownerUserId: 'hostB',
+        coupleNames: 'Rahul & Priya',
+        packageId: 'basic_design',
+        packageName: 'Basic Design Assistance',
+        packageVersion: 1,
+        unitFeePaise: 49900,
+        revisionLimit: 0,
+        revisionsUsed: 0,
+        status: 'request_submitted',
+        createdAtIso: '2026-11-29T00:00:00.000Z',
+        updatedAtIso: '2026-11-29T00:00:00.000Z',
+      });
+    });
+
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    const hostADb = testEnv
+      .authenticatedContext('hostA', { email: 'hosta@example.com', email_verified: true })
+      .firestore();
+    const staffDb = testEnv
+      .authenticatedContext('staff_1', {
+        email: 'designer1@shagunshri.in',
+        email_verified: true,
+      })
+      .firestore();
+
+    // Unauthenticated visitors cannot read draft weddings or create draft public pages
+    await assertFails(getDoc(doc(anonDb, 'weddings', 'wedDraftA')));
+    await assertFails(
+      setDoc(doc(hostADb, 'publicWeddingPages', 'rohan-meera-draft'), {
+        slug: 'rohan-meera-draft',
+        weddingId: 'wedDraftA',
+        ownerUserId: 'hostA',
+        coupleNames: 'Rohan & Meera',
+        publicationStatus: 'draft',
+        visibility: 'private',
+      })
+    );
+
+    // Host self-provisioning Shubh with 0 Website Publication Credits succeeds
+    await assertSucceeds(
+      setDoc(doc(hostADb, 'userMemberships', 'wedDraftA'), {
+        id: 'mem_wedDraftA',
+        weddingId: 'wedDraftA',
+        ownerUserId: 'hostA',
+        planId: 'shubh',
+        planSlug: 'shubh',
+        planName: 'Shubh',
+        planVersion: 2,
+        status: 'active',
+        isComplimentary: false,
+        removePlatformBranding: false,
+        baseAllowedGuests: 5,
+        addOnGuests: 0,
+        totalAllowedGuests: 5,
+        baseAllowedEvents: 0,
+        addOnEvents: 0,
+        totalAllowedEvents: 0,
+        baseValidityDays: 15,
+        addOnValidityDays: 0,
+        totalValidityDays: 15,
+        wishlistItemsLimit: 3,
+        totalPaidPaise: 0,
+      })
+    );
+
+    // Host self-provisioning Shubh with forged 1 credit must fail
+    await assertFails(
+      setDoc(doc(hostADb, 'userMemberships', 'wedDraftForged'), {
+        id: 'mem_wedDraftForged',
+        weddingId: 'wedDraftForged',
+        ownerUserId: 'hostA',
+        planId: 'shubh',
+        planSlug: 'shubh',
+        planName: 'Shubh',
+        planVersion: 2,
+        status: 'active',
+        isComplimentary: false,
+        removePlatformBranding: false,
+        baseAllowedGuests: 5,
+        addOnGuests: 0,
+        totalAllowedGuests: 5,
+        baseAllowedEvents: 1,
+        addOnEvents: 0,
+        totalAllowedEvents: 1,
+        baseValidityDays: 15,
+        addOnValidityDays: 0,
+        totalValidityDays: 15,
+        wishlistItemsLimit: 3,
+        totalPaidPaise: 0,
+      })
+    );
+
+    // Assigned Design Staff can read & update preview progress ONLY on assigned sanitized brief
+    await assertSucceeds(getDoc(doc(staffDb, 'designServiceRequests', 'desreq_assigned')));
+    await assertSucceeds(
+      updateDoc(doc(staffDb, 'designServiceRequests', 'desreq_assigned'), {
+        status: 'preview_ready',
+        previewNotes: 'Theme & gallery preview staged for host review.',
+        updatedAtIso: '2026-11-29T01:00:00.000Z',
+      })
+    );
+
+    // Assigned Design Staff CANNOT read unassigned requests, private wedding docs, guests, ledger, OTPs, or frozen QR
+    await assertFails(getDoc(doc(staffDb, 'designServiceRequests', 'desreq_unassigned')));
+    await assertFails(getDoc(doc(staffDb, 'weddings', 'wedA')));
+    await assertFails(getDoc(doc(staffDb, 'managedGuests', 'gst_locked_a')));
+    await assertFails(getDoc(doc(staffDb, 'contributions', 'contrib_1')));
+    await assertFails(getDoc(doc(staffDb, 'secureQrConfigs', 'wedFrozen')));
+    await assertFails(getDoc(doc(staffDb, 'otpChallenges', 'chal_1')));
+
+    // Design Staff cannot alter revision count or fees
+    await assertFails(
+      updateDoc(doc(staffDb, 'designServiceRequests', 'desreq_assigned'), {
+        revisionsUsed: 0,
+        unitFeePaise: 0,
+      })
+    );
+
+    // Host can request 1 revision within limit (revisionLimit == 1), but exceeding limit fails
+    await assertSucceeds(
+      updateDoc(doc(hostADb, 'designServiceRequests', 'desreq_assigned'), {
+        status: 'revision_requested',
+        revisionsUsed: 1,
+        updatedAtIso: '2026-11-29T02:00:00.000Z',
+      })
+    );
+    await assertFails(
+      updateDoc(doc(hostADb, 'designServiceRequests', 'desreq_assigned'), {
+        status: 'revision_requested',
+        revisionsUsed: 2,
+        updatedAtIso: '2026-11-29T03:00:00.000Z',
+      })
+    );
+  });
 });
 

@@ -1562,7 +1562,7 @@ export function canMembershipPlanExportBahiKhataReport(params: {
     return {
       allowed: false,
       reason:
-        'Full ledger CSV exports require Samriddhi (₹399) or higher membership. Free Shubh tier supports on-screen report previews and Celebration Gift Summary export.',
+        'Full ledger CSV exports require Samriddhi (₹499) or higher membership. Free Shubh tier supports on-screen report previews and Celebration Gift Summary export.',
     };
   }
 

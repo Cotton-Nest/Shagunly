@@ -69,6 +69,7 @@ import {
 import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { useTenant } from '../context/TenantContext';
 import { DemoWeddingView } from './DemoWeddingView';
+import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import {
   WEBSITE_SECTION_CATALOG,
   WEBSITE_LAYOUT_OPTIONS,
@@ -259,6 +260,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
   // Upgrade Advisor modal
   const [upgradeModal, setUpgradeModal] = useState<WebsiteUpgradeRecommendation | null>(null);
+  const [publishUpgradeOpen, setPublishUpgradeOpen] = useState(false);
+  const [publishUpgradeReason, setPublishUpgradeReason] = useState<string | undefined>(undefined);
 
   // Upload feedback state
   const [uploadingSlot, setUploadingSlot] = useState<'hero' | 'couple' | 'background' | 'memory' | null>(null);
@@ -552,6 +555,11 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     const payload = buildSanitizedWeddingChanges();
     const res = publishWeddingChanges(activeWedding.id, payload);
     if (!res.success) {
+      if (res.requiresUpgrade) {
+        saveDraftChanges(activeWedding.id, payload);
+        setPublishUpgradeReason(res.error);
+        setPublishUpgradeOpen(true);
+      }
       onNotify(res.error || 'Could not publish changes.');
       return;
     }
@@ -561,7 +569,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     setHasUnsavedStudioChanges(false);
     setSlugChangeConfirmed(false);
     onNotify(
-      `Published Studio customisations live to /w/${res.wedding?.slug || activeWedding.slug}! (Re-publishing consumes 0 extra celebration quota.)`
+      `Published Studio customisations live to /w/${res.wedding?.slug || activeWedding.slug}! (Re-publishing consumes 0 extra publication credits.)`
     );
   };
 
@@ -1618,7 +1626,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       Custom Palette &amp; Readability
                     </h3>
                     <p className="text-xs text-[#262626]/70 mt-0.5">
-                      Custom colour overrides unlock from Samriddhi (₹399) onwards.
+                      Custom colour overrides unlock from Samriddhi (₹499) onwards.
                     </p>
                   </div>
                   {!entitlements.canCustomiseColours && (
@@ -1756,7 +1764,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       Editorial Typography Pairings
                     </h3>
                     <p className="text-xs text-[#262626]/70 mt-0.5">
-                      Custom font pairings unlock from Saubhagya (₹649) onwards.
+                      Custom font pairings unlock from Saubhagya (₹899) onwards.
                     </p>
                   </div>
                   {!entitlements.canCustomiseFonts && (
@@ -2093,7 +2101,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       Canvas Textures &amp; Backdrops
                     </h3>
                     <p className="text-xs text-[#262626]/70 mt-0.5">
-                      Custom backgrounds &amp; textures unlock from Maharaja (₹1,699) onwards.
+                      Custom backgrounds &amp; textures unlock from Maharaja (₹2,499) onwards.
                     </p>
                   </div>
                   {!entitlements.canUseCustomBackgrounds && (
@@ -2888,7 +2896,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       Consent-Based Festive Music
                     </h3>
                     <p className="text-xs text-[#262626]/70 mt-0.5">
-                      Never auto-plays. Visitors click Play in a calm floating audio control. Unlocks from Utsav (₹1,099).
+                      Never auto-plays. Visitors click Play in a calm floating audio control. Unlocks from Utsav (₹1,499).
                     </p>
                   </div>
                   {!entitlements.canUseBackgroundMusic && (
@@ -3534,6 +3542,22 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           </div>
         </div>
       )}
+      <UpgradeToPublishModal
+        isOpen={publishUpgradeOpen}
+        wedding={activeWedding}
+        reasonMessage={publishUpgradeReason}
+        onClose={() => setPublishUpgradeOpen(false)}
+        onPublished={(published) => {
+          setPublishUpgradeOpen(false);
+          setHasUnsavedStudioChanges(false);
+          setSlugChangeConfirmed(false);
+          onNotify(
+            published
+              ? `Published /w/${published.slug} live after upgrade activation.`
+              : 'Membership upgraded and website published live.'
+          );
+        }}
+      />
     </div>
   );
 };

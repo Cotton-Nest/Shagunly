@@ -83,7 +83,7 @@ export const Hero: React.FC<HeroProps> = ({
                 onClick={onCreatePage}
                 className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <span>Create Free Celebration Page</span>
+                <span>Start Designing for Free</span>
                 <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
               </button>
 
@@ -93,7 +93,7 @@ export const Hero: React.FC<HeroProps> = ({
                   onClick={onExplorePricing}
                   className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-white hover:bg-[#E4D5C3]/25 text-[#782F40] border border-[#782F40]/40 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <span>Explore 7 Memberships (From ₹0)</span>
+                  <span>Pricing &amp; Plans (Publish from ₹499)</span>
                 </button>
               )}
 
@@ -108,9 +108,9 @@ export const Hero: React.FC<HeroProps> = ({
 
             {/* Quiet Unboxed Metadata Highlights (Zero-Pill Discipline) */}
             <div className="pt-4 border-t border-[#E4D5C3] flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#262626]/75 font-medium">
-              <span>100% Shagun via Direct UPI</span>
+              <span>Free to Design · Pay to Publish</span>
               <span aria-hidden="true">·</span>
-              <span>0% Gift Commission</span>
+              <span>0% ShagunShri Gift Commission</span>
               <span aria-hidden="true">·</span>
               <span>No Monthly Subscription</span>
               <span aria-hidden="true">·</span>

@@ -369,9 +369,9 @@ service cloud.firestore {
         data.isActive is bool &&
         data.pricePaise is int && data.pricePaise >= 0 &&
         data.allowedGuests is int && data.allowedGuests >= 1 &&
-        data.allowedEvents is int && data.allowedEvents >= 1 &&
+        data.allowedEvents is int && data.allowedEvents >= 0 &&
         data.validityDays is int && data.validityDays >= 1 &&
-        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= 1;
+        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= -1;
     }
 
     function isValidMembershipPlanVersion(data) {
@@ -389,9 +389,9 @@ service cloud.firestore {
         data.version is int && data.version >= 1 &&
         data.pricePaise is int && data.pricePaise >= 0 &&
         data.allowedGuests is int && data.allowedGuests >= 1 &&
-        data.allowedEvents is int && data.allowedEvents >= 1 &&
+        data.allowedEvents is int && data.allowedEvents >= 0 &&
         data.validityDays is int && data.validityDays >= 1 &&
-        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= 1 &&
+        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= -1 &&
         data.createdAt is int;
     }
 
@@ -419,9 +419,9 @@ service cloud.firestore {
         data.planVersion is int && data.planVersion >= 1 &&
         data.status in ['active', 'expired_readonly', 'complimentary', 'upgraded'] &&
         data.totalAllowedGuests is int && data.totalAllowedGuests >= 1 &&
-        data.totalAllowedEvents is int && data.totalAllowedEvents >= 1 &&
+        data.totalAllowedEvents is int && data.totalAllowedEvents >= 0 &&
         data.totalValidityDays is int && data.totalValidityDays >= 1 &&
-        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= 1 &&
+        data.wishlistItemsLimit is int && data.wishlistItemsLimit >= -1 &&
         data.totalPaidPaise is int && data.totalPaidPaise >= 0;
     }
 
@@ -433,7 +433,7 @@ service cloud.firestore {
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
         data.code is string && data.code.size() > 0 && data.code.size() <= 64 &&
-        data.category in ['guests', 'events', 'premium'] &&
+        data.category in ['guests', 'events', 'event_pack', 'validity', 'premium'] &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
         data.pricePaise is int && data.pricePaise >= 0 &&
         data.isActive is bool;
@@ -614,6 +614,72 @@ service cloud.firestore {
         data.rsvpStatus in ['awaiting_response', 'attending', 'not_attending', 'maybe'] &&
         data.confirmedAttendees is int && data.confirmedAttendees >= 0 && data.confirmedAttendees <= data.maxAllowedAttendees &&
         data.updatedAt is int;
+    }
+
+    function isValidDesignAssistancePackage(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'feePaise', 'revisionLimit', 'summary',
+          'isEnabled', 'version', 'orderIndex', 'updatedAtIso'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'feePaise', 'revisionLimit', 'summary', 'includes',
+          'excludesSoftwareEntitlementsNotice', 'isEnabled', 'version', 'orderIndex', 'updatedAtIso'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 64 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.feePaise is int && data.feePaise >= 0 &&
+        data.revisionLimit is int && data.revisionLimit >= 0 && data.revisionLimit <= 10 &&
+        data.summary is string && data.summary.size() > 0 && data.summary.size() <= 400 &&
+        data.isEnabled is bool &&
+        data.version is int && data.version >= 1 &&
+        data.orderIndex is int && data.orderIndex >= 0 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() > 0 && data.updatedAtIso.size() <= 64;
+    }
+
+    function isValidDesignServiceRequest(data) {
+      return data.keys().hasAll([
+          'id', 'requestRef', 'weddingId', 'celebrationSlug', 'ownerUserId', 'coupleNames',
+          'packageId', 'packageName', 'packageVersion', 'unitFeePaise', 'revisionLimit',
+          'revisionsUsed', 'status', 'createdAtIso', 'updatedAtIso'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'requestRef', 'weddingId', 'celebrationSlug', 'ownerUserId', 'ownerEmail', 'coupleNames',
+          'packageId', 'packageName', 'packageVersion', 'unitFeePaise', 'revisionLimit', 'revisionsUsed',
+          'preferredThemeId', 'preferredThemeName', 'preferredColours', 'celebrationDate',
+          'designInstructions', 'additionalRequirements', 'approvedPhotoUrls', 'status',
+          'assignedDesignStaffEmail', 'assignedDesignStaffName', 'previewNotes',
+          'revisionNotesHistory', 'statusHistory', 'hostApprovedAtIso', 'completedAtIso',
+          'createdAtIso', 'updatedAtIso'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.requestRef is string && data.requestRef.size() > 0 && data.requestRef.size() <= 64 &&
+        data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+        isValidSlug(data.celebrationSlug) &&
+        data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128 &&
+        data.coupleNames is string && data.coupleNames.size() > 0 && data.coupleNames.size() <= 140 &&
+        data.packageId is string && data.packageId.size() > 0 && data.packageId.size() <= 64 &&
+        data.packageName is string && data.packageName.size() > 0 && data.packageName.size() <= 100 &&
+        data.packageVersion is int && data.packageVersion >= 1 &&
+        data.unitFeePaise is int && data.unitFeePaise >= 0 &&
+        data.revisionLimit is int && data.revisionLimit >= 0 && data.revisionLimit <= 10 &&
+        data.revisionsUsed is int && data.revisionsUsed >= 0 && data.revisionsUsed <= data.revisionLimit &&
+        data.status in [
+          'request_submitted', 'awaiting_details', 'design_in_progress', 'preview_ready',
+          'revision_requested', 'host_approved', 'completed', 'cancelled'
+        ] &&
+        data.createdAtIso is string && data.createdAtIso.size() > 0 && data.createdAtIso.size() <= 64 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() > 0 && data.updatedAtIso.size() <= 64 &&
+        (!('designInstructions' in data) || (data.designInstructions is string && data.designInstructions.size() <= 1500)) &&
+        (!('additionalRequirements' in data) || (data.additionalRequirements is string && data.additionalRequirements.size() <= 1000)) &&
+        (!('previewNotes' in data) || (data.previewNotes is string && data.previewNotes.size() <= 1000)) &&
+        (!('approvedPhotoUrls' in data) || (data.approvedPhotoUrls is list && data.approvedPhotoUrls.size() <= 30));
+    }
+
+    function isAssignedDesignStaff(data) {
+      return isVerifiedUser() &&
+        'assignedDesignStaffEmail' in data &&
+        data.assignedDesignStaffEmail is string &&
+        data.assignedDesignStaffEmail == request.auth.token.email;
     }
 
     // -------------------------------------------------------------------------
@@ -1019,9 +1085,9 @@ service cloud.firestore {
           incoming().baseAllowedGuests == 5 &&
           incoming().addOnGuests == 0 &&
           incoming().totalAllowedGuests == 5 &&
-          incoming().baseAllowedEvents == 1 &&
+          incoming().baseAllowedEvents == 0 &&
           incoming().addOnEvents == 0 &&
-          incoming().totalAllowedEvents == 1 &&
+          incoming().totalAllowedEvents == 0 &&
           incoming().baseValidityDays == 15 &&
           incoming().addOnValidityDays == 0 &&
           incoming().totalValidityDays == 15 &&
@@ -1252,6 +1318,76 @@ service cloud.firestore {
       allow delete: if isValidId(token) && isVerifiedUser() && (
         existing().ownerUserId == request.auth.uid || isAdmin()
       );
+    }
+
+    // 36. designAssistancePackages/{packageId} — Configurable We Design For You Service Tiers
+    match /designAssistancePackages/{packageId} {
+      allow get: if isValidId(packageId);
+      allow list: if existing().isEnabled == true || isAdmin();
+      allow create: if isValidId(packageId) && isValidDesignAssistancePackage(incoming()) &&
+        incoming().id == packageId && isAdmin();
+      allow update: if isValidId(packageId) && isValidDesignAssistancePackage(incoming()) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'feePaise', 'revisionLimit', 'summary', 'includes',
+          'excludesSoftwareEntitlementsNotice', 'isEnabled', 'version', 'orderIndex', 'updatedAtIso'
+        ]);
+      allow delete: if false;
+    }
+
+    // 37. designServiceRequests/{requestId} — Sanitized We Design For You Requests
+    // Strictly isolated: Design Staff ONLY see requests assigned to them and NEVER have rules access
+    // to secureQrConfigs, otpChallenges, managedGuests, or contributions.
+    match /designServiceRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        existing().ownerUserId == request.auth.uid ||
+        isAssignedDesignStaff(existing()) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerUserId == request.auth.uid ||
+        isAssignedDesignStaff(existing()) ||
+        isAdmin()
+      );
+      allow create: if isValidId(requestId) && isVerifiedUser() &&
+        isValidDesignServiceRequest(incoming()) &&
+        incoming().id == requestId && (
+          isAdmin() ||
+          (
+            incoming().ownerUserId == request.auth.uid &&
+            incoming().status == 'request_submitted' &&
+            incoming().revisionsUsed == 0 &&
+            !('assignedDesignStaffEmail' in incoming())
+          )
+        );
+      allow update: if isValidId(requestId) && isVerifiedUser() &&
+        isValidDesignServiceRequest(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().weddingId == existing().weddingId &&
+        incoming().ownerUserId == existing().ownerUserId &&
+        incoming().packageId == existing().packageId &&
+        incoming().unitFeePaise == existing().unitFeePaise &&
+        incoming().revisionLimit == existing().revisionLimit &&
+        incoming().createdAtIso == existing().createdAtIso && (
+          isAdmin() ||
+          (
+            existing().ownerUserId == request.auth.uid &&
+            incoming().revisionsUsed >= existing().revisionsUsed &&
+            incoming().revisionsUsed <= existing().revisionLimit &&
+            !incoming().diff(existing()).affectedKeys().hasAny(['assignedDesignStaffEmail', 'assignedDesignStaffName']) &&
+            incoming().status in ['request_submitted', 'revision_requested', 'host_approved', 'cancelled']
+          ) ||
+          (
+            isAssignedDesignStaff(existing()) &&
+            incoming().revisionsUsed == existing().revisionsUsed &&
+            !incoming().diff(existing()).affectedKeys().hasAny(['assignedDesignStaffEmail', 'assignedDesignStaffName']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'previewNotes', 'statusHistory', 'completedAtIso', 'updatedAtIso'
+            ]) &&
+            incoming().status in ['awaiting_details', 'design_in_progress', 'preview_ready', 'completed']
+          )
+        );
+      allow delete: if false;
     }
   }
 }

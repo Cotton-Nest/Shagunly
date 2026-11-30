@@ -67,15 +67,25 @@ import {
   GuestGroupSpec,
   AccountUsageSummary,
   PublicGuestRsvpViewPayload,
+  DesignAssistancePackageId,
+  DesignAssistancePackageSpec,
+  DesignAssistanceRequestStatus,
+  DesignServiceRequestRecord,
+  DesignStaffSanitizedWebsiteBrief,
+  SeparatedPlatformRevenueReport,
   DEFAULT_MEMBERSHIP_PLANS,
   DEFAULT_ADDON_PACKAGES,
   DEFAULT_PROMOTIONS,
   DEFAULT_UPGRADE_POLICY,
   DEFAULT_GUEST_GROUPS,
+  DEFAULT_DESIGN_ASSISTANCE_PACKAGES,
+  DESIGN_ASSISTANCE_STATUS_LABELS,
   INITIAL_USER_MEMBERSHIPS,
   INITIAL_MEMBERSHIP_ORDERS,
   INITIAL_SEEDED_GUESTS,
   calculatePackageBuilderSummary,
+  calculateSeparatedRevenueReport,
+  buildSanitizedDesignStaffBrief,
   evaluateMembershipExpiry,
   evaluateWebsiteStudioEntitlements,
   createInitialFreeShubhMembership,
@@ -170,6 +180,10 @@ const REMINDER_TEMPLATES_STORAGE_KEY = 'shagunshri_v5_reminder_templates';
 const PAYMENT_GOVERNANCE_STORAGE_KEY = 'shagunshri_v6_payment_governance_sandbox';
 const ISOLATED_PAYMENT_REQUESTS_STORAGE_KEY = 'shagunshri_v6_isolated_payment_requests_sandbox';
 const BAHI_KHATA_GOVERNANCE_STORAGE_KEY = 'shagunshri_v7_bahi_khata_governance_sandbox';
+// Phase 8.5 Revised Business Model & Design Assistance Storage Keys
+const CATALOG_PHASE85_MIGRATED_KEY = 'shagunshri_v85_catalog_migrated_v2';
+const DESIGN_PACKAGES_STORAGE_KEY = 'shagunshri_v85_design_assistance_packages';
+const DESIGN_REQUESTS_STORAGE_KEY = 'shagunshri_v85_design_service_requests';
 
 export interface CommissionSettingsState {
   id: string;
@@ -319,8 +333,12 @@ interface TenantContextType {
   publishWeddingChanges: (
     weddingId: string,
     changes?: Partial<DemoWeddingData>
-  ) => { success: boolean; error?: string; wedding?: DemoWeddingData };
-  setPublicationStatus: (weddingId: string, status: PublicationStatusType, actorEmail?: string) => void;
+  ) => { success: boolean; error?: string; requiresUpgrade?: boolean; wedding?: DemoWeddingData };
+  setPublicationStatus: (
+    weddingId: string,
+    status: PublicationStatusType,
+    actorEmail?: string
+  ) => { success: boolean; error?: string; requiresUpgrade?: boolean };
   updateWeddingDirect: (weddingId: string, changes: Partial<DemoWeddingData>) => void;
   updateThemeConfig: (weddingId: string, themeConfig: Partial<TenantThemeConfig>, applyThemeId?: string) => void;
   updatePrivacySettings: (weddingId: string, privacy: Partial<TenantPrivacySettings>) => void;
@@ -480,11 +498,16 @@ interface TenantContextType {
     planId: MembershipPlanId;
     selectedAddOnQuantities: Record<string, number>;
     promoCode?: string;
+    selectedDesignPackageId?: DesignAssistancePackageId | null;
+    designWebsitesCount?: number;
+    resumePublishWeddingId?: string;
   }) => {
     success: boolean;
     error?: string;
     membership?: UserMembershipSnapshot;
     order?: MembershipOrderRecord;
+    designRequests?: DesignServiceRequestRecord[];
+    autoPublishedWedding?: DemoWeddingData;
   };
   reportGuestDirectUpiContribution: (input: SimulateContributionInput) => ContributionRecord;
   reconcileBahiKhataContribution: (
@@ -715,6 +738,54 @@ interface TenantContextType {
     bannerMessage: string;
     postCelebrationQueueCount: number;
   };
+  // Phase 8.5 — We Design For You (Human-Delivered) & Separated Platform Revenue
+  designAssistancePackages: DesignAssistancePackageSpec[];
+  designServiceRequests: DesignServiceRequestRecord[];
+  separatedRevenueReport: SeparatedPlatformRevenueReport;
+  updateDesignAssistancePackage: (
+    packageId: DesignAssistancePackageId,
+    updates: Partial<DesignAssistancePackageSpec>,
+    adminEmail: string
+  ) => void;
+  submitDesignServiceRequest: (params: {
+    weddingId: string;
+    packageId: DesignAssistancePackageId;
+    preferredThemeId: string;
+    preferredColours: string;
+    celebrationDate: string;
+    designInstructions: string;
+    additionalRequirements?: string;
+    approvedPhotoUrls?: string[];
+  }) => {
+    success: boolean;
+    error?: string;
+    request?: DesignServiceRequestRecord;
+  };
+  assignDesignStaffToRequest: (params: {
+    requestId: string;
+    staffEmail: string;
+    staffName: string;
+    adminEmail: string;
+  }) => { success: boolean; error?: string };
+  updateDesignServiceRequestStatus: (params: {
+    requestId: string;
+    status: DesignAssistanceRequestStatus;
+    actorRole: 'host' | 'super_admin' | 'design_staff';
+    actorEmail: string;
+    previewNotes?: string;
+    note?: string;
+  }) => { success: boolean; error?: string; request?: DesignServiceRequestRecord };
+  requestDesignRevision: (params: {
+    requestId: string;
+    revisionNote: string;
+    hostEmail: string;
+  }) => { success: boolean; error?: string; request?: DesignServiceRequestRecord };
+  approveDesignServicePreview: (params: {
+    requestId: string;
+    hostEmail: string;
+    note?: string;
+  }) => { success: boolean; error?: string; request?: DesignServiceRequestRecord };
+  getSanitizedDesignRequestsForStaff: (staffEmail?: string) => DesignStaffSanitizedWebsiteBrief[];
 }
 
 const DEFAULT_COMMISSION_SETTINGS: CommissionSettingsState = {
@@ -769,9 +840,9 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsState = {
   privacyPolicySummary:
     'ShagunShri isolates celebration host PII from public celebration pages and never collects Aadhaar, PAN, or raw bank credentials directly.',
   termsOfServiceSummary:
-    'Families create free personalised celebration websites and dedicated gift wishlists across 13 occasion categories with 0% gift commission and transparent one-time memberships.',
+    'Free to Design. Pay to Publish. Celebrate Without Gift Commission. Families design private celebration previews on Shubh (15 days, up to 5 demo guests, 0 Website Publication Credits) and purchase one-time memberships from Samriddhi (₹499) for live publication across all 13 occasion categories with 0% ShagunShri gift commission. Optional third-party payment providers, if enabled later, may levy separate gateway charges.',
   refundPolicySummary:
-    'All contributions and membership upgrades operate in development simulation mode. Live payment collection remains disabled until Option C production launch.',
+    'Website Publication Credits are non-restorable once a celebration website is published. Archiving or deleting a published site does not restore credits. Human-delivered We Design For You packages are governed by package revision limits (0, 1, or 2 rounds) and exclude locked software entitlements. All sandbox checkouts operate with real billing disabled.',
   updatedAtIso: '2026-11-28T10:00:00.000Z',
   guestMemoriesContributionEnabled: true,
   multilingualSupportEnabled: true,
@@ -1180,7 +1251,29 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     defaultCelebrationRepository.saveLocal(WEDDING_CARDS_STORAGE_KEY, weddingCards);
   }, [weddingCards]);
 
-  // V2.0 Membership & Package State
+  // V2.0 -> Phase 8.5 Revised Business Model Catalog Migration (preserves historical userMemberships & membershipOrders!)
+  const hasMigratedCatalogV2 = (() => {
+    if (typeof window === 'undefined') return true;
+    const flag = localStorage.getItem(CATALOG_PHASE85_MIGRATED_KEY);
+    if (flag === 'true') return true;
+    const storedPlans = loadFromStorage<MembershipPlanSpec[] | null>(MEMBERSHIP_PLANS_STORAGE_KEY, null);
+    const needsMigration =
+      !storedPlans ||
+      storedPlans.some(
+        (p) =>
+          (p.id === 'samriddhi' && (p.joiningFeePaise === 39900 || p.version < 2)) ||
+          (p.id === 'shubh' && p.eventLimit > 0 && p.version < 2)
+      );
+    if (needsMigration) {
+      defaultCelebrationRepository.saveLocal(MEMBERSHIP_PLANS_STORAGE_KEY, DEFAULT_MEMBERSHIP_PLANS);
+      defaultCelebrationRepository.saveLocal(ADDON_PACKAGES_STORAGE_KEY, DEFAULT_ADDON_PACKAGES);
+      defaultCelebrationRepository.saveLocal(PROMOTIONS_STORAGE_KEY, DEFAULT_PROMOTIONS);
+    }
+    localStorage.setItem(CATALOG_PHASE85_MIGRATED_KEY, 'true');
+    return true;
+  })();
+  void hasMigratedCatalogV2;
+
   const [membershipPlans, setMembershipPlans] = useState<MembershipPlanSpec[]>(() =>
     loadFromStorage(MEMBERSHIP_PLANS_STORAGE_KEY, DEFAULT_MEMBERSHIP_PLANS)
   );
@@ -1190,12 +1283,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     loadFromStorage(
       MEMBERSHIP_VERSIONS_STORAGE_KEY,
       DEFAULT_MEMBERSHIP_PLANS.map((p) => ({
-        id: `${p.id}_v1`,
+        id: `${p.id}_v${p.version}`,
         planId: p.id,
         version: p.version,
         snapshot: p,
         changedByEmail: 'founder@shagunly.in',
-        changeReason: 'ShagunShri V2.0 initial membership launch catalog',
+        changeReason: 'Phase 8.5 Revised Business Model & Paid Website Publication Catalog',
         createdAtIso: p.updatedAtIso,
       }))
     )
@@ -1211,6 +1304,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const [promotions, setPromotions] = useState<PromotionalDiscountSpec[]>(() =>
     loadFromStorage(PROMOTIONS_STORAGE_KEY, DEFAULT_PROMOTIONS)
+  );
+  const [designAssistancePackages, setDesignAssistancePackages] = useState<
+    DesignAssistancePackageSpec[]
+  >(() => loadFromStorage(DESIGN_PACKAGES_STORAGE_KEY, DEFAULT_DESIGN_ASSISTANCE_PACKAGES));
+  const [designServiceRequests, setDesignServiceRequests] = useState<DesignServiceRequestRecord[]>(
+    () => loadFromStorage(DESIGN_REQUESTS_STORAGE_KEY, [])
   );
   const [upgradePolicy, setUpgradePolicy] = useState<MembershipUpgradePolicyConfig>(() => ({
     ...DEFAULT_UPGRADE_POLICY,
@@ -1322,6 +1421,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     defaultCelebrationRepository.saveLocal(GUEST_GROUPS_STORAGE_KEY, customGuestGroupsByOwner);
   }, [customGuestGroupsByOwner]);
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(DESIGN_PACKAGES_STORAGE_KEY, designAssistancePackages);
+  }, [designAssistancePackages]);
+
+  useEffect(() => {
+    defaultCelebrationRepository.saveLocal(DESIGN_REQUESTS_STORAGE_KEY, designServiceRequests);
+  }, [designServiceRequests]);
 
   const recordAuditLog = (
     actorEmail: string,
@@ -1962,7 +2069,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const publishWeddingChanges = (
     weddingId: string,
     changes?: Partial<DemoWeddingData>
-  ): { success: boolean; error?: string; wedding?: DemoWeddingData } => {
+  ): { success: boolean; error?: string; requiresUpgrade?: boolean; wedding?: DemoWeddingData } => {
     const base = weddings.find((w) => w.id === weddingId);
     if (!base) return { success: false, error: 'Celebration tenant not found.' };
     if (base.publicationStatus === 'suspended' || base.accountStatus === 'suspended') {
@@ -1977,6 +2084,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (expiryStatus.isExpired) {
       return {
         success: false,
+        requiresUpgrade: true,
         error:
           'Your membership validity period has expired. Existing data is preserved in read-only mode — please extend validity or upgrade your membership to publish new edits.',
       };
@@ -2022,10 +2130,21 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         consumedLedgerByOwner,
         upgradePolicy,
       });
-      if (summary.celebrationsUsed >= summary.totalCelebrationAllowance) {
+      if (
+        summary.totalCelebrationAllowance <= 0 ||
+        summary.celebrationsUsed >= summary.totalCelebrationAllowance
+      ) {
+        // Save the host's draft work safely before prompting for Upgrade to Publish
+        if (changes && Object.keys(safeChanges).length > 0) {
+          saveDraftChanges(weddingId, safeChanges);
+        }
         return {
           success: false,
-          error: `You have reached your ${hostMembership.planName} celebration limit (${summary.celebrationsUsed}/${summary.totalCelebrationAllowance} published celebrations used). Add a Celebration Pack or upgrade your membership to publish this celebration.`,
+          requiresUpgrade: true,
+          error:
+            summary.totalCelebrationAllowance <= 0
+              ? 'Free Shubh Preview includes 0 Website Publication Credits. Your design is safely saved as a private draft — upgrade to Samriddhi (₹499) or higher to publish your website live.'
+              : `You have used ${summary.celebrationsUsed}/${summary.totalCelebrationAllowance} Website Publication Credits on your ${hostMembership.planName} plan. Upgrade your membership or add a Website Publication Credit pack to publish this celebration.`,
         };
       }
     }
@@ -2170,13 +2289,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     weddingId: string,
     status: PublicationStatusType,
     actorEmail?: string
-  ) => {
+  ): { success: boolean; error?: string; requiresUpgrade?: boolean } => {
+    const target = weddings.find((w) => w.id === weddingId);
+    if (!target) {
+      return { success: false, error: 'Celebration website not found.' };
+    }
+    if (status === 'published' && !actorEmail) {
+      const res = publishWeddingChanges(weddingId);
+      return {
+        success: res.success,
+        error: res.error,
+        requiresUpgrade: res.requiresUpgrade,
+      };
+    }
+
     setWeddings((prev) =>
       prev.map((w) =>
         w.id === weddingId
           ? {
               ...w,
               publicationStatus: status,
+              hasConsumedCelebrationAllowance: hasCelebrationConsumedAllowance(w),
             }
           : w
       )
@@ -2190,6 +2323,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         `Updated wedding website ${weddingId} publication status to "${status}".`
       );
     }
+    return { success: true };
   };
 
   const updateWeddingDirect = (weddingId: string, changes: Partial<DemoWeddingData>) => {
@@ -3721,29 +3855,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     planId: MembershipPlanId;
     selectedAddOnQuantities: Record<string, number>;
     promoCode?: string;
+    selectedDesignPackageId?: DesignAssistancePackageId | null;
+    designWebsitesCount?: number;
+    resumePublishWeddingId?: string;
   }): {
     success: boolean;
     error?: string;
     membership?: UserMembershipSnapshot;
     order?: MembershipOrderRecord;
+    designRequests?: DesignServiceRequestRecord[];
+    autoPublishedWedding?: DemoWeddingData;
   } => {
     const targetWeddingId = params.weddingId || activeWedding.id || 'wedding_aarav_ananya';
     const targetWedding = weddings.find((w) => w.id === targetWeddingId) || activeWedding;
     const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
 
-    // Block simulated paid membership/add-on checkout in preview deployments and on genuine verified accounts
-    const isSyntheticDemoRecord = INITIAL_SEEDED_WEDDINGS.some(
-      (w) => (w.id || 'wedding_aarav_ananya') === targetWeddingId
-    );
-    const isPreviewOrGenuineAccount =
-      !import.meta.env.DEV ||
-      !isSyntheticDemoRecord ||
-      Boolean(auth.currentUser && auth.currentUser.emailVerified);
-    if (isPreviewOrGenuineAccount && (params.planId !== 'shubh' || Object.values(params.selectedAddOnQuantities).some((q) => q > 0))) {
+    // Real gateway charges and production Firebase billing are strictly disabled.
+    // Sandbox test-mode simulation remains active so hosts can test Upgrade-to-Publish & Package Configuration safely.
+    if (paymentGovernanceConfig.liveProductionPaymentsEnabled) {
       return {
         success: false,
-        error:
-          'Preview Version — Payments Disabled: Paid membership and add-on purchases are disabled in this preview deployment.',
+        error: 'Live payment gateways are disabled during sandbox development.',
       };
     }
 
@@ -3754,7 +3886,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return {
         success: false,
         error:
-          'Free Shubh members must upgrade to a paid membership (Samriddhi ₹399 or higher) before purchasing add-on packages.',
+          'Free Shubh preview members must upgrade to a paid membership (Samriddhi ₹499 or higher) before purchasing add-on packages.',
       };
     }
 
@@ -3762,9 +3894,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       selectedPlanId: params.planId,
       selectedAddOnQuantities: params.selectedAddOnQuantities,
       promoCodeInput: params.promoCode,
+      selectedDesignPackageId: params.selectedDesignPackageId || null,
+      designWebsitesCount: params.designWebsitesCount || 1,
       currentMembership,
       plans: membershipPlans,
       addOns: addOnPackages,
+      designPackages: designAssistancePackages,
       promotions,
       upgradePolicy,
     });
@@ -3883,12 +4018,25 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     const orderType: MembershipOrderRecord['orderType'] =
-      currentMembership.planId !== 'shubh' &&
-      selectedPlan.tierOrder > currentMembership.tierOrder
+      currentMembership.planId === selectedPlan.id && !hasAddOns && summary.selectedDesignPackage
+        ? 'design_assistance'
+        : currentMembership.planId !== 'shubh' &&
+          selectedPlan.tierOrder > currentMembership.tierOrder
         ? 'plan_upgrade'
         : currentMembership.planId === selectedPlan.id && hasAddOns
         ? 'addon_bundle'
         : 'membership_joining';
+
+    const itemsSummaryList = [
+      ...(summary.lineItems.map((li) => `${li.addOn.name} × ${li.quantity}`)),
+      ...(summary.selectedDesignPackage
+        ? [
+            `${summary.selectedDesignPackage.name} × ${summary.designWebsitesCount} website${
+              summary.designWebsitesCount > 1 ? 's' : ''
+            }`,
+          ]
+        : []),
+    ];
 
     const newOrder: MembershipOrderRecord = {
       id: `ord_v2_${Date.now()}`,
@@ -3907,17 +4055,19 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       eventAddOnsTotalPaise: summary.eventAddOnsPaise,
       validityAddOnsTotalPaise: summary.validityAddOnsPaise,
       premiumAddOnsTotalPaise: summary.premiumAddOnsPaise,
+      designAssistanceTotalPaise: summary.designAssistanceTotalPaise,
+      designPackageId: summary.selectedDesignPackage?.id,
+      designPackageName: summary.selectedDesignPackage?.name,
+      designWebsitesCount: summary.selectedDesignPackage ? summary.designWebsitesCount : 0,
       subtotalBeforeDiscountsPaise: summary.subtotalBeforeDiscountPaise,
       promoCode: summary.appliedPromo?.code,
       promoDiscountPaise: summary.promoDiscountPaise,
       upgradeCreditPaise: summary.upgradeCreditPaise,
-      applicableTaxesPaise: 0,
+      applicableTaxesPaise: summary.applicableTaxesPaise,
       refundAmountPaise: 0,
       totalPayablePaise: summary.totalPayablePaise,
       addOnItemsSummary:
-        summary.lineItems.length > 0
-          ? summary.lineItems.map((li) => `${li.addOn.name} × ${li.quantity}`)
-          : ['Base Membership Activation'],
+        itemsSummaryList.length > 0 ? itemsSummaryList : ['Base Membership Activation'],
       isTestMode: true,
       isComplimentary: false,
       status: 'activated_test',
@@ -3929,11 +4079,62 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }),
     };
 
-    setUserMemberships((prev) => ({
-      ...prev,
+    const nextMemberships: Record<string, UserMembershipSnapshot> = {
+      ...userMemberships,
       [targetWeddingId]: newMembership,
-    }));
+    };
+    setUserMemberships(nextMemberships);
     setMembershipOrders((prev) => [newOrder, ...prev]);
+
+    // If We Design For You was purchased in this checkout, create request ticket(s) immediately
+    const createdDesignRequests: DesignServiceRequestRecord[] = [];
+    if (summary.selectedDesignPackage) {
+      const pkg = summary.selectedDesignPackage;
+      const count = Math.max(1, summary.designWebsitesCount || 1);
+      for (let idx = 0; idx < count; idx++) {
+        const reqId = `dsr_${Date.now()}_${idx + 1}`;
+        const newReq: DesignServiceRequestRecord = {
+          id: reqId,
+          requestRef: `SHG-DES-${Math.floor(10000 + Math.random() * 89999)}`,
+          weddingId: targetWeddingId,
+          celebrationSlug: targetWedding.slug,
+          ownerUserId,
+          ownerEmail: newMembership.ownerEmail,
+          coupleNames: targetWedding.coupleNames,
+          packageId: pkg.id,
+          packageName: pkg.name,
+          packageVersion: pkg.version,
+          unitFeePaise: pkg.feePaise,
+          revisionLimit: pkg.revisionLimit,
+          revisionsUsed: 0,
+          preferredThemeId: targetWedding.themeId,
+          preferredThemeName: resolveWeddingTheme(targetWedding.themeId).name,
+          preferredColours: targetWedding.themeConfig?.primaryColor || '#782F40',
+          celebrationDate: targetWedding.weddingDate || '',
+          designInstructions:
+            'Purchased via Configure Your Package. Host may refine instructions and upload approved photographs in Dashboard → Design Assistance.',
+          additionalRequirements: count > 1 ? `Website slot #${idx + 1} of ${count}` : '',
+          approvedPhotoUrls: [
+            ...(targetWedding.heroImage ? [targetWedding.heroImage] : []),
+            ...(targetWedding.coupleImage ? [targetWedding.coupleImage] : []),
+          ],
+          status: 'request_submitted',
+          revisionNotesHistory: [],
+          statusHistory: [
+            {
+              status: 'request_submitted',
+              actorRole: 'host',
+              note: `${pkg.name} order (${newOrder.orderRef}) submitted in sandbox mode.`,
+              changedAtIso: now.toISOString(),
+            },
+          ],
+          createdAtIso: now.toISOString(),
+          updatedAtIso: now.toISOString(),
+        };
+        createdDesignRequests.push(newReq);
+      }
+      setDesignServiceRequests((prev) => [...createdDesignRequests, ...prev]);
+    }
 
     if (summary.appliedPromo) {
       setPromotions((prev) =>
@@ -3951,6 +4152,60 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       );
     }
 
+    // Resume automatic draft publication if triggered by Upgrade-to-Publish flow
+    let autoPublishedWedding: DemoWeddingData | undefined;
+    if (params.resumePublishWeddingId && summary.totalEvents > 0) {
+      const draftToPublish = weddings.find((w) => w.id === params.resumePublishWeddingId);
+      if (draftToPublish) {
+        const mergedDraft = drafts[params.resumePublishWeddingId] || draftToPublish;
+        const alreadyConsumed = hasCelebrationConsumedAllowance(draftToPublish);
+        const postUsage = computeHostAccountUsageSummary({
+          ownerUserId: resolveOwnerUserIdForWedding(draftToPublish),
+          weddings,
+          userMemberships: nextMemberships,
+          consumedLedgerByOwner,
+          upgradePolicy,
+        }).summary;
+
+        if (
+          alreadyConsumed ||
+          postUsage.celebrationsUsed < postUsage.totalCelebrationAllowance
+        ) {
+          const nowDisplay = now.toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          const publishedVersion: DemoWeddingData = {
+            ...mergedDraft,
+            recipientUpiId: draftToPublish.recipientUpiId,
+            recipientAccountHolder: draftToPublish.recipientAccountHolder,
+            publicationStatus: 'published',
+            hasConsumedCelebrationAllowance: true,
+            firstPublishedAtIso: mergedDraft.firstPublishedAtIso || now.toISOString(),
+            archivedAtIso: undefined,
+            hasUnpublishedDraft: false,
+            lastPublishedAt: `Published at ${nowDisplay}`,
+          };
+          autoPublishedWedding = publishedVersion;
+          const nextWeddings = weddings.map((w) =>
+            w.id === params.resumePublishWeddingId ? publishedVersion : w
+          );
+          setWeddings(nextWeddings);
+          setDrafts((prev) => {
+            const next = { ...prev };
+            delete next[params.resumePublishWeddingId!];
+            return next;
+          });
+          void syncWeddingToFirestoreIfAuthenticated(publishedVersion);
+          syncAccountSummaryForOwner(
+            resolveOwnerUserIdForWedding(publishedVersion),
+            nextWeddings,
+            nextMemberships
+          );
+        }
+      }
+    }
+
     void defaultCelebrationRepository.syncMembershipActivation(newMembership, newOrder, {
       onWrite: recordSparkWrite,
     });
@@ -3960,17 +4215,23 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'couple_host',
       'MEMBERSHIP_TEST_PURCHASE_ACTIVATED',
       targetWeddingId,
-      `Activated ${selectedPlan.name} membership (${newOrder.orderRef}) in Test Mode. Total: ₹${Math.round(
+      `Activated ${selectedPlan.name} membership (${newOrder.orderRef}) in Sandbox Mode. Total: ₹${Math.round(
         summary.totalPayablePaise / 100
-      ).toLocaleString('en-IN')} (${summary.totalGuests} guests, ${summary.totalEvents} events, ${
+      ).toLocaleString('en-IN')} (${summary.totalGuests} guests, ${summary.totalEvents} Website Publication Credits, ${
         summary.totalValidityDays
-      } days).`
+      } days${
+        summary.selectedDesignPackage
+          ? `, + ${summary.selectedDesignPackage.name} × ${summary.designWebsitesCount}`
+          : ''
+      }).`
     );
 
     return {
       success: true,
       membership: newMembership,
       order: newOrder,
+      designRequests: createdDesignRequests,
+      autoPublishedWedding,
     };
   };
 
@@ -4305,7 +4566,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         success: false,
         confirmedCount: 0,
         error:
-          'Bulk Gift Confirmation in Digital Bahi-Khata is available on Saubhagya (₹649) and higher memberships.',
+          'Bulk Gift Confirmation in Digital Bahi-Khata is available on Saubhagya (₹899) and higher memberships.',
       };
     }
 
@@ -6185,6 +6446,363 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   };
 
+  // ===========================================================================
+  // Phase 8.5: We Design For You (Human-Delivered) & Revenue Separation
+  // ===========================================================================
+
+  const updateDesignAssistancePackage = (
+    packageId: DesignAssistancePackageId,
+    updates: Partial<DesignAssistancePackageSpec>,
+    adminEmail: string
+  ) => {
+    const nowIso = new Date().toISOString();
+    setDesignAssistancePackages((prev) =>
+      prev.map((pkg) => {
+        if (pkg.id !== packageId) return pkg;
+        const nextFeePaise =
+          updates.feePaise !== undefined ? Math.max(0, Math.round(updates.feePaise)) : pkg.feePaise;
+        return {
+          ...pkg,
+          ...updates,
+          feePaise: nextFeePaise,
+          feeInr: Math.round(nextFeePaise / 100),
+          version: pkg.version + 1,
+          updatedAtIso: nowIso,
+        };
+      })
+    );
+    recordAuditLog(
+      adminEmail,
+      'platform_owner',
+      'DESIGN_PACKAGE_UPDATED',
+      packageId,
+      `Updated We Design For You package "${packageId}" (${Object.keys(updates).join(', ')}).`
+    );
+  };
+
+  const submitDesignServiceRequest = (params: {
+    weddingId: string;
+    packageId: DesignAssistancePackageId;
+    preferredThemeId: string;
+    preferredColours: string;
+    celebrationDate: string;
+    designInstructions: string;
+    additionalRequirements?: string;
+    approvedPhotoUrls?: string[];
+  }): {
+    success: boolean;
+    error?: string;
+    request?: DesignServiceRequestRecord;
+  } => {
+    const targetWedding = weddings.find((w) => w.id === params.weddingId);
+    if (!targetWedding) {
+      return { success: false, error: 'Celebration website not found.' };
+    }
+    const pkg = designAssistancePackages.find((p) => p.id === params.packageId && p.isEnabled);
+    if (!pkg) {
+      return { success: false, error: 'Selected Design Assistance package is currently unavailable.' };
+    }
+    const cleanInstructions = sanitizeUserText(params.designInstructions, 1200);
+    if (!cleanInstructions) {
+      return { success: false, error: 'Please provide brief instructions for the design team.' };
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const ownerUserId = resolveOwnerUserIdForWedding(targetWedding);
+    const ownerEmail = targetWedding.ownerEmail || 'host@shagunshri.in';
+    const cleanPhotos = (params.approvedPhotoUrls || [])
+      .map((u) => sanitizeStudioUrl(u))
+      .filter(Boolean)
+      .slice(0, 12);
+
+    const requestRecord: DesignServiceRequestRecord = {
+      id: `dsr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      requestRef: `SHG-DES-${Math.floor(10000 + Math.random() * 89999)}`,
+      weddingId: targetWedding.id || params.weddingId,
+      celebrationSlug: targetWedding.slug,
+      ownerUserId,
+      ownerEmail,
+      coupleNames: targetWedding.coupleNames,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      packageVersion: pkg.version,
+      unitFeePaise: pkg.feePaise,
+      revisionLimit: pkg.revisionLimit,
+      revisionsUsed: 0,
+      preferredThemeId: params.preferredThemeId || targetWedding.themeId,
+      preferredThemeName: resolveWeddingTheme(params.preferredThemeId || targetWedding.themeId).name,
+      preferredColours: sanitizeUserText(params.preferredColours, 120) || '#782F40, #B89A5E',
+      celebrationDate: sanitizeUserText(params.celebrationDate, 80) || targetWedding.weddingDate,
+      designInstructions: cleanInstructions,
+      additionalRequirements: sanitizeUserText(params.additionalRequirements || '', 800),
+      approvedPhotoUrls:
+        cleanPhotos.length > 0
+          ? cleanPhotos
+          : [
+              ...(targetWedding.heroImage ? [targetWedding.heroImage] : []),
+              ...(targetWedding.coupleImage ? [targetWedding.coupleImage] : []),
+            ],
+      status: 'request_submitted',
+      revisionNotesHistory: [],
+      statusHistory: [
+        {
+          status: 'request_submitted',
+          actorRole: 'host',
+          note: `Submitted ${pkg.name} design brief (Sandbox Preview Order).`,
+          changedAtIso: nowIso,
+        },
+      ],
+      createdAtIso: nowIso,
+      updatedAtIso: nowIso,
+    };
+
+    const currentMem = getUserMembershipForWedding(targetWedding.id || params.weddingId);
+    const taxPaise = Math.round(
+      (pkg.feePaise * Math.max(0, upgradePolicy.applicableTaxBps || 0)) / 10000
+    );
+    const designOrder: MembershipOrderRecord = {
+      id: `ord_des_${Date.now()}`,
+      orderRef: requestRecord.requestRef,
+      weddingId: targetWedding.id || params.weddingId,
+      ownerUserId,
+      ownerEmail,
+      coupleNames: targetWedding.coupleNames,
+      orderType: 'design_assistance',
+      planId: currentMem.planId,
+      planName: currentMem.planName,
+      planVersion: currentMem.planVersion,
+      baseMembershipFeePaise: 0,
+      guestAddOnsTotalPaise: 0,
+      eventAddOnsTotalPaise: 0,
+      validityAddOnsTotalPaise: 0,
+      premiumAddOnsTotalPaise: 0,
+      designAssistanceTotalPaise: pkg.feePaise,
+      designPackageId: pkg.id,
+      designPackageName: pkg.name,
+      designWebsitesCount: 1,
+      subtotalBeforeDiscountsPaise: pkg.feePaise,
+      promoDiscountPaise: 0,
+      upgradeCreditPaise: 0,
+      applicableTaxesPaise: taxPaise,
+      refundAmountPaise: 0,
+      totalPayablePaise: pkg.feePaise + taxPaise,
+      addOnItemsSummary: [`${pkg.name} (Human-Delivered Design Assistance)`],
+      isTestMode: true,
+      isComplimentary: false,
+      status: 'activated_test',
+      createdAtIso: nowIso,
+      displayDate: now.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+    };
+
+    setDesignServiceRequests((prev) => [requestRecord, ...prev]);
+    setMembershipOrders((prev) => [designOrder, ...prev]);
+
+    recordAuditLog(
+      ownerEmail,
+      'couple_host',
+      'DESIGN_SERVICE_REQUEST_SUBMITTED',
+      requestRecord.id,
+      `Submitted ${pkg.name} request ${requestRecord.requestRef} for ${targetWedding.coupleNames}.`
+    );
+
+    return { success: true, request: requestRecord };
+  };
+
+  const assignDesignStaffToRequest = (params: {
+    requestId: string;
+    staffEmail: string;
+    staffName: string;
+    adminEmail: string;
+  }): { success: boolean; error?: string } => {
+    const cleanEmail = params.staffEmail.trim().toLowerCase();
+    const cleanName = sanitizeUserText(params.staffName, 80);
+    if (!cleanEmail || !cleanName) {
+      return { success: false, error: 'Design staff name and email are required.' };
+    }
+    const target = designServiceRequests.find((r) => r.id === params.requestId);
+    if (!target) return { success: false, error: 'Design service request not found.' };
+
+    const nowIso = new Date().toISOString();
+    setDesignServiceRequests((prev) =>
+      prev.map((r) =>
+        r.id === params.requestId
+          ? {
+              ...r,
+              assignedDesignStaffEmail: cleanEmail,
+              assignedDesignStaffName: cleanName,
+              updatedAtIso: nowIso,
+            }
+          : r
+      )
+    );
+    recordAuditLog(
+      params.adminEmail,
+      'platform_owner',
+      'DESIGN_STAFF_ASSIGNED',
+      params.requestId,
+      `Assigned design staff ${cleanName} (${cleanEmail}) to request ${target.requestRef}. Restricted sanitized brief only.`
+    );
+    return { success: true };
+  };
+
+  const updateDesignServiceRequestStatus = (params: {
+    requestId: string;
+    status: DesignAssistanceRequestStatus;
+    actorRole: 'host' | 'super_admin' | 'design_staff';
+    actorEmail: string;
+    previewNotes?: string;
+    note?: string;
+  }): { success: boolean; error?: string; request?: DesignServiceRequestRecord } => {
+    const target = designServiceRequests.find((r) => r.id === params.requestId);
+    if (!target) {
+      return { success: false, error: 'Design service request not found.' };
+    }
+    if (!(params.status in DESIGN_ASSISTANCE_STATUS_LABELS)) {
+      return { success: false, error: 'Unsupported design request status.' };
+    }
+    if (
+      params.status === 'completed' &&
+      target.status !== 'host_approved' &&
+      params.actorRole !== 'super_admin'
+    ) {
+      return {
+        success: false,
+        error: 'Requests should reach "Host approved" before being marked Completed.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const updated: DesignServiceRequestRecord = {
+      ...target,
+      status: params.status,
+      previewNotes:
+        params.previewNotes !== undefined
+          ? sanitizeUserText(params.previewNotes, 600)
+          : target.previewNotes,
+      hostApprovedAtIso:
+        params.status === 'host_approved' ? nowIso : target.hostApprovedAtIso,
+      completedAtIso: params.status === 'completed' ? nowIso : target.completedAtIso,
+      statusHistory: [
+        ...target.statusHistory,
+        {
+          status: params.status,
+          actorRole: params.actorRole,
+          note: sanitizeUserText(
+            params.note || DESIGN_ASSISTANCE_STATUS_LABELS[params.status],
+            240
+          ),
+          changedAtIso: nowIso,
+        },
+      ],
+      updatedAtIso: nowIso,
+    };
+
+    setDesignServiceRequests((prev) =>
+      prev.map((r) => (r.id === params.requestId ? updated : r))
+    );
+    recordAuditLog(
+      params.actorEmail,
+      params.actorRole,
+      'DESIGN_SERVICE_STATUS_UPDATED',
+      params.requestId,
+      `Design request ${target.requestRef} moved to "${DESIGN_ASSISTANCE_STATUS_LABELS[params.status]}".`
+    );
+    return { success: true, request: updated };
+  };
+
+  const requestDesignRevision = (params: {
+    requestId: string;
+    revisionNote: string;
+    hostEmail: string;
+  }): { success: boolean; error?: string; request?: DesignServiceRequestRecord } => {
+    const target = designServiceRequests.find((r) => r.id === params.requestId);
+    if (!target) return { success: false, error: 'Design service request not found.' };
+    if (target.revisionsUsed >= target.revisionLimit) {
+      return {
+        success: false,
+        error: `This ${target.packageName} includes ${target.revisionLimit} revision round(s) and all rounds have been used.`,
+      };
+    }
+    const cleanNote = sanitizeUserText(params.revisionNote, 600);
+    if (!cleanNote) {
+      return { success: false, error: 'Please describe the revision changes you want.' };
+    }
+    const nowIso = new Date().toISOString();
+    const nextRound = target.revisionsUsed + 1;
+    const updated: DesignServiceRequestRecord = {
+      ...target,
+      revisionsUsed: nextRound,
+      status: 'revision_requested',
+      revisionNotesHistory: [
+        ...target.revisionNotesHistory,
+        { round: nextRound, note: cleanNote, requestedAtIso: nowIso },
+      ],
+      statusHistory: [
+        ...target.statusHistory,
+        {
+          status: 'revision_requested',
+          actorRole: 'host',
+          note: `Revision round #${nextRound}: ${cleanNote}`,
+          changedAtIso: nowIso,
+        },
+      ],
+      updatedAtIso: nowIso,
+    };
+    setDesignServiceRequests((prev) =>
+      prev.map((r) => (r.id === params.requestId ? updated : r))
+    );
+    recordAuditLog(
+      params.hostEmail,
+      'couple_host',
+      'DESIGN_SERVICE_REVISION_REQUESTED',
+      params.requestId,
+      `Host requested revision #${nextRound} on ${target.requestRef}.`
+    );
+    return { success: true, request: updated };
+  };
+
+  const approveDesignServicePreview = (params: {
+    requestId: string;
+    hostEmail: string;
+    note?: string;
+  }): { success: boolean; error?: string; request?: DesignServiceRequestRecord } => {
+    return updateDesignServiceRequestStatus({
+      requestId: params.requestId,
+      status: 'host_approved',
+      actorRole: 'host',
+      actorEmail: params.hostEmail,
+      note: params.note || 'Host approved final design preview.',
+    });
+  };
+
+  const getSanitizedDesignRequestsForStaff = (
+    staffEmail?: string
+  ): DesignStaffSanitizedWebsiteBrief[] => {
+    const cleanFilter = staffEmail?.trim().toLowerCase();
+    return designServiceRequests
+      .filter((r) =>
+        cleanFilter ? (r.assignedDesignStaffEmail || '').toLowerCase() === cleanFilter : true
+      )
+      .map((req) => {
+        const w = weddings.find((item) => item.id === req.weddingId) || null;
+        return buildSanitizedDesignStaffBrief({
+          request: req,
+          website: w,
+        });
+      });
+  };
+
+  const allContributionsAcrossTenants = weddings.flatMap((w) => w.contributions || []);
+  const separatedRevenueReport = calculateSeparatedRevenueReport({
+    orders: membershipOrders,
+    contributions: allContributionsAcrossTenants,
+  });
+
   const resetAllDemoTenants = () => {
     localStorage.removeItem(TENANT_STORAGE_KEY);
     localStorage.removeItem(DRAFTS_STORAGE_KEY);
@@ -6358,6 +6976,16 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateContributionThankYouStatus,
         applySmartBahiKhataCorrection,
         toggleHostCelebrationMode,
+        designAssistancePackages,
+        designServiceRequests,
+        separatedRevenueReport,
+        updateDesignAssistancePackage,
+        submitDesignServiceRequest,
+        assignDesignStaffToRequest,
+        updateDesignServiceRequestStatus,
+        requestDesignRevision,
+        approveDesignServicePreview,
+        getSanitizedDesignRequestsForStaff,
       }}
     >
       {children}

@@ -701,19 +701,19 @@ export const TransparentServiceFeeSection: React.FC<{
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>Start Free on Shubh (₹0):</strong> Includes 5 guests, 1 event, 15 days validity, 2 standard themes, and 3 wishlist items.
+                  <strong>Free Preview on Shubh (0 Publication Credits):</strong> Design and preview your draft website with up to 5 demo guests for 15 days before paying.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>7 One-Time Joining Fee Tiers:</strong> Upgrade anytime to Samriddhi (₹399), Saubhagya (₹649 · Recommended), Utsav (₹1,099), Maharaja (₹1,699), Rajsi (₹2,099), or Shahi (₹4,299).
+                  <strong>7 Revised Membership Tiers:</strong> Publish live anytime from Samriddhi (₹499), Saubhagya (₹899 · Recommended), Utsav (₹1,499), Maharaja (₹2,499), Rajsi (₹3,499), or Shahi (₹5,999).
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>Configurable Add-On Packs:</strong> Add extra guests (+25 from ₹99), extra events (+1 from ₹99), or validity extensions whenever needed.
+                  <strong>Configurable Website Credits &amp; Add-Ons:</strong> Add extra Website Publication Credits (+1 for ₹399), guest packs (+25 from ₹99), or We Design For You concierge setup (from ₹499).
                 </span>
               </div>
             </div>

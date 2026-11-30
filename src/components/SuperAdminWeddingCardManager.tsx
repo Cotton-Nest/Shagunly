@@ -290,7 +290,7 @@ export const SuperAdminWeddingCardManager: React.FC<
           </h3>
         </div>
         <p className="text-xs text-[#6E6366]">
-          All 7 approved membership plans (Shubh Free through Shahi ₹4,299) and ₹149/₹199/₹299/₹999
+          All 7 approved membership plans (Shubh Free Preview through Shahi ₹5,999) and ₹149/₹199/₹299/₹999
           add-ons remain strictly preserved. Transparent reconciliation notes:
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

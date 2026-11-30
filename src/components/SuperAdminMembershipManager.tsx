@@ -23,6 +23,9 @@ import {
   AddOnPackageSpec,
   AddOnCategoryType,
   PromotionalDiscountSpec,
+  DesignAssistancePackageId,
+  DesignAssistanceRequestStatus,
+  DESIGN_ASSISTANCE_STATUS_LABELS,
   formatPaiseToInrDisplay,
   evaluateMembershipExpiry,
 } from '../data/membershipArchitecture';
@@ -44,6 +47,9 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
     promotions,
     upgradePolicy,
     commissionHistory,
+    designAssistancePackages,
+    designServiceRequests,
+    separatedRevenueReport,
     updateMembershipPlan,
     updateAddOnPackage,
     createAddOnPackage,
@@ -52,16 +58,23 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
     updateUpgradePolicy,
     grantComplimentaryMembership,
     getAccountUsageSummaryForWedding,
+    updateDesignAssistancePackage,
+    assignDesignStaffToRequest,
+    updateDesignServiceRequestStatus,
+    getSanitizedDesignRequestsForStaff,
   } = useTenant();
 
   const [subTab, setSubTab] = useState<
     | 'revenue-overview'
     | 'plans'
     | 'addons'
+    | 'design-services'
     | 'promotions'
     | 'complimentary-orders'
     | 'legacy-v1-archive'
   >('revenue-overview');
+  const [designStaffFilterEmail, setDesignStaffFilterEmail] = useState<string>('priya.designer@shagunly.in');
+  const [designPreviewNotesById, setDesignPreviewNotesById] = useState<Record<string, string>>({});
 
   // Plan editor modal/panel state
   const [editingPlanId, setEditingPlanId] = useState<MembershipPlanId | null>(null);
@@ -166,7 +179,7 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
       {
         joiningFeePaise: Math.max(0, Math.round(planFeeInr * 100)),
         guestLimit: Math.max(1, Math.round(planGuestLimit)),
-        eventLimit: Math.max(1, Math.round(planEventLimit)),
+        eventLimit: Math.max(0, Math.round(planEventLimit)),
         validityDays: Math.max(1, Math.round(planValidityDays)),
         wishlistItemsLimit: Math.round(planWishlistLimit),
         isRecommended: planIsRecommended,
@@ -307,10 +320,11 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
             icon: BarChart3,
           },
           { id: 'plans' as const, label: '7 Membership Plans & Versions', icon: Crown },
-          { id: 'addons' as const, label: 'Guest, Event & Premium Add-Ons', icon: Sliders },
+          { id: 'addons' as const, label: 'Website Credits & Add-Ons', icon: Sliders },
+          { id: 'design-services' as const, label: 'We Design For You & Staff Sandbox', icon: Edit3 },
           {
             id: 'promotions' as const,
-            label: 'Promotions & Upgrade Policy',
+            label: 'Promotions, GST & Policy',
             icon: Tag,
           },
           {
@@ -343,65 +357,111 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
         })}
       </div>
 
-      {/* SUB-TAB 1: SEPARATED FINANCIAL REPORTING CATEGORIES (Section 15) */}
+      {/* SUB-TAB 1: 6-STREAM SEPARATED PLATFORM REVENUE & RECIPIENT ISOLATION */}
       {subTab === 'revenue-overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Strict Separation Callout */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
+              <div className="font-semibold text-emerald-900">
+                Excluded: Recipient Gift Amounts (Host Bank Accounts)
+              </div>
+              <div
+                className="text-2xl font-bold text-emerald-950 tabular-nums"
+                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+              >
+                {formatPaiseToInrDisplay(separatedRevenueReport.recipientGiftAmountsPaise)}
+              </div>
+              <div className="text-[11px] text-emerald-900/75">
+                Never mixed into ShagunShri revenue metrics.
+              </div>
+            </div>
+            <div className="bg-white border border-[#E4D5C3] rounded-2xl p-4 space-y-1">
+              <div className="font-semibold text-[#782F40]">
+                ShagunShri Gift Commission Rate
+              </div>
+              <div
+                className="text-2xl font-bold text-emerald-800 tabular-nums"
+                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+              >
+                0% · {formatPaiseToInrDisplay(separatedRevenueReport.shagunShriGiftCommissionPaise)}
+              </div>
+              <div className="text-[11px] text-[#262626]/70">
+                Permanent 0% platform commission on all gifts.
+              </div>
+            </div>
+            <div className="bg-white border border-[#E4D5C3] rounded-2xl p-4 space-y-1">
+              <div className="font-semibold text-[#262626]">
+                Future 3P Payment Provider Charges &amp; Taxes
+              </div>
+              <div
+                className="text-2xl font-bold text-[#262626] tabular-nums"
+                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+              >
+                {formatPaiseToInrDisplay(separatedRevenueReport.futureThirdPartyPaymentProviderChargesPaise)}
+              </div>
+              <div className="text-[11px] text-[#262626]/70">
+                Optional future gateway pass-through (payments disabled in sandbox).
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
             {[
               {
-                label: 'Base Membership Revenue',
-                paise: membershipBaseRevenuePaise,
-                note: 'One-time joining fees (Samriddhi to Shahi)',
+                label: '1. Membership Plan Purchases',
+                paise: separatedRevenueReport.membershipPackageSalesPaise,
+                note: 'Samriddhi (₹499) through Shahi (₹5,999)',
                 accent: 'text-[#782F40]',
               },
               {
-                label: 'Guest Add-On Revenue',
-                paise: guestAddOnRevenuePaise,
-                note: '+25 to +1,000 guest packs',
+                label: '2. Website Publication Credits',
+                paise: separatedRevenueReport.additionalWebsiteCreditSalesPaise,
+                note: '+1 (₹399) through +10 (₹2,499) packs',
                 accent: 'text-[#262626]',
               },
               {
-                label: 'Event Add-On Revenue',
-                paise: eventAddOnRevenuePaise,
-                note: '+1 to +10 celebration event packs',
+                label: '3. Additional Guest Packs',
+                paise: separatedRevenueReport.additionalGuestPackageSalesPaise,
+                note: '+25 (₹99) through +1,000 (₹1,299) packs',
                 accent: 'text-[#262626]',
               },
               {
-                label: 'Premium Feature Revenue',
-                paise: premiumFeatureRevenuePaise,
-                note: 'White-label branding, custom domain, memories book',
+                label: '4. Validity Extensions',
+                paise: separatedRevenueReport.validityExtensionSalesPaise,
+                note: '+30d (₹99), +6m (₹249), +1y (₹399)',
                 accent: 'text-[#262626]',
               },
               {
-                label: 'Renewal / Validity Revenue',
-                paise: renewalValidityRevenuePaise,
-                note: '+30 days, +6 months, +1 year extensions',
+                label: '5. Premium Feature Add-Ons',
+                paise: separatedRevenueReport.premiumFeatureAddOnSalesPaise,
+                note: 'Themes, animated invite, white-label, domain',
                 accent: 'text-[#262626]',
               },
               {
-                label: 'Promotional Discounts & Upgrade Credits',
-                paise: totalDiscountsAndCreditsPaise,
-                note: 'Deducted before final checkout',
+                label: '6. We Design For You Fees',
+                paise: separatedRevenueReport.designAssistanceServiceSalesPaise,
+                note: 'Basic ₹499 / Premium ₹999 / Exclusive ₹1,999',
+                accent: 'text-[#782F40]',
+              },
+              {
+                label: 'Discounts, Credits & Refunds / GST',
+                paise: totalDiscountsAndCreditsPaise + totalRefundsPaise + totalApplicableTaxesPaise,
+                note: `Discounts/Credits: ${formatPaiseToInrDisplay(
+                  totalDiscountsAndCreditsPaise
+                )} · Taxes: ${formatPaiseToInrDisplay(totalApplicableTaxesPaise)}`,
                 accent: 'text-amber-800',
               },
               {
-                label: 'Refunds & Applicable Taxes',
-                paise: totalRefundsPaise + totalApplicableTaxesPaise,
-                note: `Refunds: ${formatPaiseToInrDisplay(
-                  totalRefundsPaise
-                )} · Taxes: ${formatPaiseToInrDisplay(totalApplicableTaxesPaise)}`,
-                accent: 'text-[#262626]/75',
-              },
-              {
-                label: 'Net Platform Membership Revenue (Test Mode)',
-                paise: netPlatformMembershipRevenuePaise,
-                note: `${paidOrders.length} test-mode membership orders`,
+                label: 'Net ShagunShri Revenue (Sandbox)',
+                paise: separatedRevenueReport.totalShagunShriPlatformRevenuePaise,
+                note: `${paidOrders.length} sandbox orders`,
                 accent: 'text-emerald-800',
               },
             ].map((card, i) => (
               <div
                 key={i}
-                className="bg-white rounded-2xl border border-[#E4D5C3] p-5 shadow-xs flex flex-col justify-between"
+                className="bg-white rounded-2xl border border-[#E4D5C3] p-5 flex flex-col justify-between"
               >
                 <div className="text-xs font-semibold text-[#262626]/70">{card.label}</div>
                 <div
@@ -410,9 +470,9 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                 >
                   {formatPaiseToInrDisplay(card.paise)}
                 </div>
-                <div className="text-[11px] text-[#262626]/55 mt-1 flex items-center justify-between">
+                <div className="text-[11px] text-[#262626]/55 mt-1 flex items-center justify-between gap-2">
                   <span>{card.note}</span>
-                  <span className="font-mono">{card.paise.toLocaleString('en-IN')}p</span>
+                  <span className="font-mono shrink-0">{card.paise.toLocaleString('en-IN')}p</span>
                 </div>
               </div>
             ))}
@@ -648,10 +708,12 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#262626] mb-1">Event Limit</label>
+                  <label className="block font-semibold text-[#262626] mb-1">
+                    Website Publication Credits
+                  </label>
                   <input
                     type="number"
-                    min={1}
+                    min={0}
                     value={planEventLimit}
                     onChange={(e) => setPlanEventLimit(Number(e.target.value))}
                     className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3]"
@@ -932,6 +994,256 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
         </div>
       )}
 
+      {/* SUB-TAB 3B: WE DESIGN FOR YOU MANAGEMENT & SANITIZED STAFF SANDBOX */}
+      {subTab === 'design-services' && (
+        <div className="space-y-6 text-xs">
+          {/* Package Pricing & Revisions Editor */}
+          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
+            <div>
+              <h3
+                className="text-xl font-semibold text-[#782F40]"
+                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+              >
+                We Design For You Packages (Per-Website Service Pricing)
+              </h3>
+              <p className="text-[#262626]/70 mt-0.5">
+                Configure per-website concierge pricing and revision limits. Human-delivered
+                service packages remain strictly decoupled from software entitlements.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {designAssistancePackages.map((pkg) => (
+                <div
+                  key={pkg.id}
+                  className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-sm text-[#782F40]">{pkg.name}</span>
+                    <span className="font-mono text-[11px]">v{pkg.version}</span>
+                  </div>
+                  <div
+                    className="text-2xl font-bold text-[#262626] tabular-nums"
+                    style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+                  >
+                    {formatPaiseToInrDisplay(pkg.feePaise)}{' '}
+                    <span className="text-xs font-normal text-[#262626]/70">
+                      · {pkg.revisionLimit} rev
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#262626]/75">{pkg.summary}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateDesignAssistancePackage(
+                          pkg.id as DesignAssistancePackageId,
+                          { feePaise: pkg.feePaise + 10000 },
+                          adminEmail
+                        )
+                      }
+                      className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3] font-semibold cursor-pointer"
+                    >
+                      +₹100
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateDesignAssistancePackage(
+                          pkg.id as DesignAssistancePackageId,
+                          { feePaise: Math.max(9900, pkg.feePaise - 10000) },
+                          adminEmail
+                        )
+                      }
+                      className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3] font-semibold cursor-pointer"
+                    >
+                      -₹100
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateDesignAssistancePackage(
+                          pkg.id as DesignAssistancePackageId,
+                          { isEnabled: !pkg.isEnabled },
+                          adminEmail
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                        pkg.isEnabled
+                          ? 'bg-emerald-100 text-emerald-900'
+                          : 'bg-rose-100 text-rose-900'
+                      }`}
+                    >
+                      {pkg.isEnabled ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Requests Queue & Staff Assignment */}
+          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
+            <h3
+              className="text-xl font-semibold text-[#782F40]"
+              style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+            >
+              Design Assistance Requests Queue ({designServiceRequests.length})
+            </h3>
+            {designServiceRequests.length === 0 ? (
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-[#262626]/75">
+                No host design requests submitted yet. Hosts can request Basic (₹499), Premium
+                (₹999), or Exclusive (₹1,999) inside their Host Dashboard or Package Builder.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {designServiceRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-[#782F40]">{req.coupleNames}</span> ·{' '}
+                        {req.packageName} ({formatPaiseToInrDisplay(req.unitFeePaise)}) ·{' '}
+                        <span className="font-semibold">
+                          {DESIGN_ASSISTANCE_STATUS_LABELS[req.status]}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={req.status}
+                          onChange={(e) => {
+                            const res = updateDesignServiceRequestStatus({
+                              requestId: req.id,
+                              status: e.target.value as DesignAssistanceRequestStatus,
+                              actorRole: 'super_admin',
+                              actorEmail: adminEmail,
+                              previewNotes: designPreviewNotesById[req.id] || req.previewNotes,
+                            });
+                            setFeedbackBanner(
+                              res.success
+                                ? `Updated design request ${req.id} to ${e.target.value}.`
+                                : res.error || 'Update failed.'
+                            );
+                          }}
+                          className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3]"
+                        >
+                          {(Object.entries(DESIGN_ASSISTANCE_STATUS_LABELS) as Array<[DesignAssistanceRequestStatus, string]>).map(([k, label]) => (
+                            <option key={k} value={k}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            assignDesignStaffToRequest({
+                              requestId: req.id,
+                              staffEmail: designStaffFilterEmail,
+                              staffName: 'Priya Mehta (Lead Designer)',
+                              adminEmail,
+                            });
+                            setFeedbackBanner(
+                              `Assigned ${designStaffFilterEmail} to ${req.coupleNames} (sanitised brief only).`
+                            );
+                          }}
+                          className="px-3 py-1 rounded bg-[#782F40] text-white font-semibold cursor-pointer"
+                        >
+                          Assign Design Staff
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={designPreviewNotesById[req.id] ?? req.previewNotes ?? ''}
+                        onChange={(e) =>
+                          setDesignPreviewNotesById((prev) => ({
+                            ...prev,
+                            [req.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Staff preview notes visible to host..."
+                        className="flex-1 px-3 py-1.5 rounded bg-white border border-[#E4D5C3]"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Isolated Design Staff Sanitized Sandbox */}
+          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3
+                  className="text-xl font-semibold text-[#782F40]"
+                  style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+                >
+                  Design Staff Isolated Sandbox View
+                </h3>
+                <p className="text-[#262626]/70 mt-0.5">
+                  Renders strictly <code>getSanitizedDesignRequestsForStaff()</code> output —
+                  verifying UPI IDs, Email OTPs, Bahi-Khata ledgers, and guest PII are never exposed
+                  to design personnel.
+                </p>
+              </div>
+              <input
+                type="email"
+                value={designStaffFilterEmail}
+                onChange={(e) => setDesignStaffFilterEmail(e.target.value)}
+                className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] font-mono"
+              />
+            </div>
+
+            {(() => {
+              const sanitizedBriefs = getSanitizedDesignRequestsForStaff(designStaffFilterEmail);
+              if (sanitizedBriefs.length === 0) {
+                return (
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-[#262626]/70">
+                    No design requests assigned to <code>{designStaffFilterEmail}</code>.
+                  </div>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {sanitizedBriefs.map((brief) => {
+                    const hasSensitiveKeys =
+                      'recipientUpiId' in brief ||
+                      'activeUpiId' in brief ||
+                      'otp' in brief ||
+                      'contributions' in brief ||
+                      'managedGuests' in brief;
+                    return (
+                      <div
+                        key={brief.requestId}
+                        className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[#782F40]">{brief.coupleNames}</span>
+                          <span className="font-mono text-[10px]">
+                            {DESIGN_ASSISTANCE_STATUS_LABELS[brief.status]}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#262626]/75">
+                          Slug: /{brief.slug} · Theme: {brief.preferredThemeName} · Colours:{' '}
+                          {brief.preferredColours}
+                        </div>
+                        <p className="text-[11px] text-[#262626]/85">{brief.designInstructions}</p>
+                        <div className="pt-2 border-t border-[#E4D5C3] text-[10px] font-semibold text-emerald-900">
+                          Isolation Check: UPI/OTP Hidden ({String(!hasSensitiveKeys)}) · Bahi-Khata Ledger Excluded · Guest PII Excluded
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
       {/* SUB-TAB 4: PROMOTIONAL DISCOUNTS & UPGRADE POLICY */}
       {subTab === 'promotions' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
@@ -1014,6 +1326,35 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                   />
                   <span>Auto-Recommend Higher Tier When Better Value</span>
                 </label>
+                <div>
+                  <label className="block font-semibold mb-1">Applicable Tax Rate (GST %)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={28}
+                    step={0.5}
+                    value={Number(((upgradePolicy.applicableTaxBps || 0) / 100).toFixed(2))}
+                    onChange={(e) => {
+                      const pct = Math.max(0, Math.min(28, Number(e.target.value) || 0));
+                      updateUpgradePolicy(
+                        { applicableTaxBps: Math.round(pct * 100) },
+                        adminEmail
+                      );
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Tax Line Label</label>
+                  <input
+                    type="text"
+                    value={upgradePolicy.taxLabel || 'GST (0% in Sandbox Preview)'}
+                    onChange={(e) =>
+                      updateUpgradePolicy({ taxLabel: e.target.value }, adminEmail)
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3]"
+                  />
+                </div>
               </div>
 
               {/* Phase 3 Guest & Celebration Governance Controls */}

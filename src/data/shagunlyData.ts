@@ -1761,7 +1761,7 @@ export const SHAGUNLY_FAQS: FaqItem[] = [
     category: 'Pricing & 0% Commission',
     question: 'How does ShagunShri work without monthly subscriptions or gift commissions?',
     answer:
-      'Registration is free on our Shubh (₹0) plan, and you can upgrade anytime to one of our 6 one-time joining fee memberships (Samriddhi ₹399 to Shahi ₹4,299) or add flexible guest/event packs based on your celebration size. There are zero compulsory monthly subscriptions.',
+      'Design and private draft preview are free on our Shubh Free Preview plan (0 publication credits), and you can activate a one-time membership anytime from Samriddhi (₹499) through Shahi (₹5,999) or add Website Publication Credits (+1 for ₹399) when ready to publish live. There are zero monthly subscriptions and 0% ShagunShri gift commission.',
   },
   {
     id: 'faq-3',
