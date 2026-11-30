@@ -463,6 +463,9 @@ export interface TenantThemeConfig {
   customDomainDisplay?: string;
   passwordDemo?: WebsitePasswordDemoConfig;
   childPrivacySafeDefaults?: boolean;
+  /** Phase 8.6 Split-Screen Studio: optional custom celebration title & time metadata */
+  celebrationTitle?: string;
+  celebrationTime?: string;
   /** Phase 5: Multilingual, Timezone Countdown, Memories Book Moderation & Post-Celebration Mode */
   defaultLanguage?: 'en' | 'hi';
   allowGuestLanguageSwitch?: boolean;

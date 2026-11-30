@@ -292,9 +292,14 @@ export function App() {
   };
 
   const activeAnnouncements = announcements.filter((a) => a.isEnabled);
+  const isStudioRoute = activeTab === 'create';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#262626] font-sans">
+    <div
+      className={`min-h-screen flex flex-col bg-[#FAF7F2] text-[#262626] font-sans ${
+        isStudioRoute ? 'lg:h-screen lg:overflow-hidden' : ''
+      }`}
+    >
       {/* Mandatory Preview Deployment Notice Banner */}
       <div
         role="status"
@@ -339,7 +344,7 @@ export function App() {
         </div>
       ))}
 
-      {activeTab !== 'super-admin' && (
+      {activeTab !== 'super-admin' && activeTab !== 'create' && (
         <Navbar
           activeTab={activeTab}
           onNavigate={(t) => {
@@ -351,10 +356,13 @@ export function App() {
         />
       )}
 
-      <main className="flex-1">
+      <main className={`flex-1 ${isStudioRoute ? 'min-h-0 flex flex-col' : ''}`}>
         <ErrorBoundary>
           <Suspense fallback={<SectionLoadingFallback />}>
-            <div key={`${activeTab}-${activeSlug}`} className="shagun-anim-fade-in">
+            <div
+              key={`${activeTab}-${activeSlug}`}
+              className={`shagun-anim-fade-in ${isStudioRoute ? 'flex-1 min-h-0 flex flex-col' : ''}`}
+            >
               {activeTab === 'home' && (
               <>
                 <Hero
@@ -518,6 +526,7 @@ export function App() {
                 initialCategory={selectedOnboardingCategory}
                 onViewLiveDemo={(slug) => navigateToTab('wedding-page', slug)}
                 onOpenDashboard={() => navigateToTab('dashboard')}
+                onBackHome={() => navigateToTab('home')}
               />
             )}
 
@@ -562,7 +571,9 @@ export function App() {
         </ErrorBoundary>
       </main>
 
-      {activeTab !== 'super-admin' && <Footer onNavigate={(t) => navigateToTab(t)} />}
+      {activeTab !== 'super-admin' && activeTab !== 'create' && (
+        <Footer onNavigate={(t) => navigateToTab(t)} />
+      )}
       <OfflineIndicator />
     </div>
   );

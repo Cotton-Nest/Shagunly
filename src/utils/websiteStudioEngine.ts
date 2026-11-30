@@ -723,6 +723,8 @@ export function buildResolvedWebsiteStudioConfig(
     },
     childPrivacySafeDefaults:
       existing?.childPrivacySafeDefaults ?? isChildOrientedCategory(wedding.celebrationCategory),
+    celebrationTitle: sanitizeStudioCopy(existing?.celebrationTitle, 110),
+    celebrationTime: sanitizeStudioCopy(existing?.celebrationTime, 60),
     sectionVisibility,
   };
 

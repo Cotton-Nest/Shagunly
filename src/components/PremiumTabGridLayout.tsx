@@ -51,6 +51,8 @@ export interface PremiumTabGridLayoutProps {
   isStudioPreview?: boolean;
   studioViewport?: 'desktop' | 'tablet' | 'mobile';
   studioExpandedViewRef?: React.RefObject<HTMLDivElement | null>;
+  showWishlistBlock?: boolean;
+  onStudioSectionSelect?: (sectionId: WebsiteSectionId | 'hero') => void;
   onRegisterTileRef: (
     sectionId: WebsiteSectionId,
     node: HTMLButtonElement | null
@@ -93,6 +95,8 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
   isStudioPreview = false,
   studioViewport = 'desktop',
   studioExpandedViewRef,
+  showWishlistBlock = true,
+  onStudioSectionSelect,
   onRegisterTileRef,
   onOpenSection,
   onCloseSection,
@@ -189,9 +193,15 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
                   className="text-xs sm:text-sm font-semibold tracking-wide flex flex-wrap items-center justify-center gap-x-2 gap-y-1"
                   style={{ color: canvasReadableAccent }}
                 >
-                  <span>{celebrationCategoryTag}</span>
+                  <span>{resolvedConfig.celebrationTitle || celebrationCategoryTag}</span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">{demoData.weddingDate}</span>
+                  {resolvedConfig.celebrationTime && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{resolvedConfig.celebrationTime}</span>
+                    </>
+                  )}
                   {!hideVenue && demoData.city && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -201,11 +211,14 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
                 </div>
 
                 <h1
+                  onClick={() => isStudioPreview && onStudioSectionSelect?.('hero')}
                   className={`${headingFontClass} ${
                     isCompactMobileStudio
                       ? 'text-3xl sm:text-4xl'
                       : 'text-4xl sm:text-5xl md:text-6xl'
-                  } font-bold tracking-tight leading-[1.08]`}
+                  } font-bold tracking-tight leading-[1.08] ${
+                    isStudioPreview && onStudioSectionSelect ? 'cursor-pointer hover:opacity-85 transition-opacity' : ''
+                  }`}
                 >
                   {demoData.coupleNames}
                 </h1>
@@ -228,22 +241,36 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
 
               {/* 2. Cover Photograph */}
               <div
-                className="rounded-2xl sm:rounded-3xl overflow-hidden border-2 shadow-md relative aspect-16/9"
+                onClick={() => isStudioPreview && onStudioSectionSelect?.('hero')}
+                className={`rounded-2xl sm:rounded-3xl overflow-hidden border-2 shadow-md relative aspect-16/9 ${
+                  isStudioPreview && onStudioSectionSelect ? 'cursor-pointer' : ''
+                }`}
                 style={{
                   borderColor: accentColor,
                   background: `linear-gradient(135deg, ${primaryColor}20, ${accentColor}20, ${secondaryAccentColor}20)`,
                 }}
               >
-                <OptimizedPicture
-                  src={coverSrc}
-                  alt={`${demoData.coupleNames} celebration cover`}
-                  className="w-full h-full object-cover"
-                  style={{
-                    objectPosition: getImageObjectPositionCss(heroTransform?.focalPoint),
-                    transform: `scale(${heroZoom})`,
-                  }}
-                  loading="eager"
-                />
+                {coverSrc ? (
+                  <OptimizedPicture
+                    src={coverSrc}
+                    alt={`${demoData.coupleNames} celebration cover`}
+                    className="w-full h-full object-cover"
+                    style={{
+                      objectPosition: getImageObjectPositionCss(heroTransform?.focalPoint),
+                      transform: `scale(${heroZoom})`,
+                    }}
+                    loading="eager"
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 opacity-75">
+                    <span className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                      Cover Photograph Placeholder
+                    </span>
+                    <span className="text-xs mt-1">
+                      Upload a cover photo or choose a curated photograph in the editor
+                    </span>
+                  </div>
+                )}
                 <div
                   className="absolute inset-0 pointer-events-none"
                   style={{
@@ -393,9 +420,16 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               BLOCK B — GIFT WISHLIST
               Full-width directly visible immediately below Block A & above Block C
              ================================================================ */}
-          <div id="sec-wishlist" data-layout-block="block-b-wishlist">
-            {renderWishlistSection()}
-          </div>
+          {showWishlistBlock && (
+            <div
+              id="sec-wishlist"
+              data-layout-block="block-b-wishlist"
+              onClick={() => isStudioPreview && onStudioSectionSelect?.('wishlist')}
+              className={isStudioPreview && onStudioSectionSelect ? 'cursor-pointer' : undefined}
+            >
+              {renderWishlistSection()}
+            </div>
+          )}
 
           {/* ================================================================
               BLOCK C — REMAINING INTERACTIVE SECTION TILES
@@ -469,7 +503,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           aria-label={activeExpandedTitle || `Section view: ${activeTileSection}`}
           className={
             isStudioPreview
-              ? 'relative z-40 w-full min-h-[640px]'
+              ? 'relative z-40 w-full min-h-[540px]'
               : 'fixed inset-0 z-40 md:bg-black/65 md:backdrop-blur-sm md:flex md:items-center md:justify-center md:p-6'
           }
           onClick={() => {
@@ -479,7 +513,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           <div
             className={
               isStudioPreview
-                ? `w-full min-h-[640px] flex flex-col ${effectiveAnimationsEnabled ? 'shagun-anim-liquid-silk' : ''}`
+                ? `w-full min-h-[540px] flex flex-col ${effectiveAnimationsEnabled ? 'shagun-anim-liquid-silk' : ''}`
                 : `w-full h-full md:h-auto md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl ${effectiveAnimationsEnabled ? 'shagun-anim-liquid-silk' : ''}`
             }
             style={{

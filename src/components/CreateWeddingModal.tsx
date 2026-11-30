@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Sparkles,
   CheckCircle2,
@@ -18,22 +18,24 @@ import {
   ChevronDown,
   ChevronUp,
   Upload,
-  Monitor,
-  Smartphone,
+  Eye,
+  Undo2,
+  Redo2,
+  SlidersHorizontal,
+  Palette,
+  Users,
+  Check,
+  Maximize2,
+  ArrowUp,
+  ArrowDown,
   Calendar,
   MapPin,
   Gift,
   BookOpen,
   Images,
-  MailCheck,
-  MessageSquareHeart,
-  Camera,
-  QrCode,
-  HeartHandshake,
-  Palette,
-  SlidersHorizontal,
   Edit3,
-  Users,
+  Music2,
+  X,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -44,14 +46,15 @@ import {
   CoverLayoutStyle,
   FontPairingStyle,
   WebsiteLayoutStyleId,
-  CoverImageTransform,
+  WebsiteSectionId,
   WeddingEventItem,
+  WebsiteMusicTrackId,
   formatInr,
-  resolveWeddingTheme,
 } from '../data/shagunlyData';
 import {
   CELEBRATION_CATEGORIES,
   CelebrationCategorySlug,
+  evaluateWebsiteStudioEntitlements,
 } from '../data/membershipArchitecture';
 import {
   getCelebrationProfile,
@@ -63,10 +66,13 @@ import {
   WEBSITE_COVER_LAYOUTS,
   WEBSITE_FONT_PAIRINGS,
   WEBSITE_ANIMATIONS,
+  WEBSITE_BACKGROUND_PRESETS,
   type WebsiteAnimationId,
+  type WebsiteBackgroundPresetId,
   type WebsiteThemeExtendedSpec,
 } from '../data/websiteThemes';
-import { WEBSITE_LAYOUT_OPTIONS } from '../utils/websiteStudioEngine';
+import { WEBSITE_LAYOUT_OPTIONS, WEBSITE_SECTION_CATALOG } from '../utils/websiteStudioEngine';
+import { WEBSITE_MUSIC_TRACKS } from '../utils/websiteMusicEngine';
 import {
   CURATED_STUDIO_GALLERY_ASSETS,
   uploadStudioImage,
@@ -82,6 +88,22 @@ import {
 } from '../utils/slugEngine';
 import { OptimizedPicture } from './OptimizedPicture';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
+import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
+import type { DemoWeddingStudioCommand } from './DemoWeddingView';
+import {
+  StudioLivePreviewPane,
+  type StudioPreviewDevice,
+} from './studio/StudioLivePreviewPane';
+import {
+  WizardStudioDraft,
+  SUGGESTED_COLOUR_PALETTES,
+  DEFAULT_HERO_TRANSFORM,
+  WIZARD_DRAFT_STORAGE_KEY,
+  buildEventsFromProfile,
+  buildInitialWizardDraft,
+  convertWizardDraftToPreviewWeddingData,
+  evaluateStudioReadiness,
+} from '../utils/studioWizardModel';
 
 interface CreateWeddingViewProps {
   demoData: DemoWeddingData;
@@ -90,402 +112,564 @@ interface CreateWeddingViewProps {
   onAddCustomGoal?: (goal: WishlistGoal) => void;
   onViewLiveDemo: (slug?: string) => void;
   onOpenDashboard?: () => void;
+  onBackHome?: () => void;
 }
 
-interface ColorPalettePreset {
-  id: string;
-  label: string;
-  primaryColor: string;
-  accentColor: string;
-  canvasBg: string;
-}
+type DraftSaveStatus = 'saved' | 'unsaved' | 'saving' | 'error';
 
-const SUGGESTED_COLOUR_PALETTES: ColorPalettePreset[] = [
-  {
-    id: 'royal-crimson-gold',
-    label: 'Crimson & 24K Zari',
-    primaryColor: '#9E1B32',
-    accentColor: '#D99B26',
-    canvasBg: '#FFF6EB',
-  },
-  {
-    id: 'sandalwood-ivory',
-    label: 'Sandalwood & Brass',
-    primaryColor: '#782F40',
-    accentColor: '#B89A5E',
-    canvasBg: '#FAF7F2',
-  },
-  {
-    id: 'marigold-terracotta',
-    label: 'Marigold & Terracotta',
-    primaryColor: '#B45309',
-    accentColor: '#F59E0B',
-    canvasBg: '#FFFBEB',
-  },
-  {
-    id: 'emerald-champagne',
-    label: 'Emerald & Champagne',
-    primaryColor: '#065F46',
-    accentColor: '#C59B43',
-    canvasBg: '#F4F9F6',
-  },
-  {
-    id: 'sapphire-silver',
-    label: 'Sangeet Sapphire',
-    primaryColor: '#1E3A8A',
-    accentColor: '#E5B84B',
-    canvasBg: '#F5F7FC',
-  },
-  {
-    id: 'rose-blush',
-    label: 'Rosewater & Pearl',
-    primaryColor: '#9D174D',
-    accentColor: '#D4A373',
-    canvasBg: '#FFF5F7',
-  },
-];
+const WIZARD_STEPS = [
+  { step: 1, title: 'Celebration Details', short: 'Details' },
+  { step: 2, title: 'Choose Your Theme', short: 'Theme' },
+  { step: 3, title: 'Personalise Website', short: 'Personalise' },
+  { step: 4, title: 'Itinerary & Venue', short: 'Itinerary' },
+  { step: 5, title: 'Gift Wishlist', short: 'Wishlist' },
+  { step: 6, title: 'Preview & Publish', short: 'Publish' },
+] as const;
 
-const DEFAULT_HERO_TRANSFORM: CoverImageTransform = {
-  aspectRatio: '16:9',
-  focalPoint: 'center',
-  zoomPct: 100,
-  overlayOpacityPct: 28,
-};
-
-const WIZARD_DRAFT_STORAGE_KEY = 'shagunly_onboarding_wizard_draft_v3';
-
-const buildEventsFromProfile = (
-  categorySlug: CelebrationCategorySlug,
-  displayDate: string,
-  venueName: string
-): WeddingEventItem[] => {
-  const prof = getCelebrationProfile(categorySlug);
-  return prof.starterEvents.map((ev, idx) => ({
-    id: `wiz_evt_${categorySlug}_${idx + 1}`,
-    title: ev.title,
-    date: displayDate,
-    time: ev.time,
-    venue: venueName,
-    dressCode: ev.dressCode,
-    description: ev.description,
-  }));
-};
+const MAX_UNDO_HISTORY = 35;
 
 export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   initialCategory,
   onViewLiveDemo,
   onOpenDashboard,
+  onBackHome,
 }) => {
   const { user, loginDemoCouple } = useAuth();
   const {
     weddings,
+    membershipPlans,
     activeAccountUsageSummary,
+    getUserMembershipForWedding,
     checkSlugAvailability,
     createOrRegisterCoupleTenant,
     publishWeddingChanges,
     setActiveWeddingById,
   } = useTenant();
 
-  const [upgradePublishTarget, setUpgradePublishTarget] = useState<DemoWeddingData | null>(null);
-  const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
-
-  const initialCatSlug: CelebrationCategorySlug = initialCategory || 'wedding';
-  const initialProfile = getCelebrationProfile(initialCatSlug);
-  const initialThemeSpec =
-    ALL_WEBSITE_THEMES.find((t) => t.id === initialProfile.recommendedThemeId) || ALL_WEBSITE_THEMES[0];
-
-  // Clean 6-step Wizard State (Starts directly inside Step 1)
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [draft, setDraft] = useState<WizardStudioDraft>(() =>
+    buildInitialWizardDraft(initialCategory)
+  );
+  const [historyPast, setHistoryPast] = useState<WizardStudioDraft[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<WizardStudioDraft[]>([]);
+
+  const [draftSaveStatus, setDraftSaveStatus] = useState<DraftSaveStatus>('saved');
+  const [isDirty, setIsDirty] = useState<boolean>(false);
+  const [lastSavedTimeLabel, setLastSavedTimeLabel] = useState<string | null>(null);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Preview Toolbar & Responsive Overlay State
+  const [previewDevice, setPreviewDevice] = useState<StudioPreviewDevice>('desktop');
+  const [isDesktopPreviewExpanded, setIsDesktopPreviewExpanded] = useState<boolean>(false);
+  const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState<boolean>(false);
+  const [studioCommand, setStudioCommand] = useState<DemoWeddingStudioCommand | null>(null);
+
+  // Step 1 UI helper state
   const [showWorkspaceSwitcher, setShowWorkspaceSwitcher] = useState<boolean>(false);
-
-  // Step 1: Celebration Details
-  const [celebrationCategory, setCelebrationCategory] = useState<CelebrationCategorySlug>(initialCatSlug);
-  const [email, setEmail] = useState<string>('kabir.meera@demo.shagunly.in');
-  const [partnerOne, setPartnerOne] = useState<string>(
-    initialProfile.slug === 'wedding'
-      ? 'Kabir Oberoi'
-      : initialProfile.honoreeOnePlaceholder.replace(/^e\.g\.\s*/i, '')
-  );
-  const [partnerTwo, setPartnerTwo] = useState<string>(
-    initialProfile.slug === 'wedding'
-      ? 'Meera Rathore'
-      : initialProfile.requireSecondHonoree
-      ? initialProfile.honoreeTwoPlaceholder.replace(/^e\.g\.\s*/i, '')
-      : ''
-  );
-  const [weddingDate, setWeddingDate] = useState<string>('18 December 2027');
-  const [weddingDateIso, setWeddingDateIso] = useState<string>('2027-12-18');
-  const [city, setCity] = useState<string>('Jodhpur, Rajasthan');
-  const [customSlug, setCustomSlug] = useState<string>(() =>
-    generateSlugFromPartnerNames(
-      initialProfile.slug === 'wedding'
-        ? 'Kabir Oberoi'
-        : initialProfile.honoreeOnePlaceholder.replace(/^e\.g\.\s*/i, ''),
-      initialProfile.slug === 'wedding'
-        ? 'Meera Rathore'
-        : initialProfile.requireSecondHonoree
-        ? initialProfile.honoreeTwoPlaceholder.replace(/^e\.g\.\s*/i, '')
-        : ''
-    )
-  );
-  const [slugTouchedManually, setSlugTouchedManually] = useState<boolean>(false);
-
-  // Step 2: Choose Your Theme
-  const [selectedThemeId, setSelectedThemeId] = useState<string>(initialThemeSpec.id);
-  const [themeFilter, setThemeFilter] = useState<'all' | 'standard' | 'premium' | 'exclusive'>('all');
-  const [primaryColor, setPrimaryColor] = useState<string>(initialThemeSpec.primaryColor);
-  const [accentColor, setAccentColor] = useState<string>(initialThemeSpec.accentColor);
-  const [canvasBg, setCanvasBg] = useState<string>(initialThemeSpec.canvasBg);
-  const [websiteLayout, setWebsiteLayout] = useState<WebsiteLayoutStyleId>('premium-tab-grid');
-
-  // Step 3: Personalise Your Website
-  const [heroImage, setHeroImage] = useState<string>(SHAGUNLY_IMAGES.heroWedding);
-  const [coupleImage, setCoupleImage] = useState<string>(SHAGUNLY_IMAGES.demoCouple);
-  const [heroImageTransform, setHeroImageTransform] = useState<CoverImageTransform>(DEFAULT_HERO_TRANSFORM);
-  const [customUrlInput, setCustomUrlInput] = useState<string>('');
+  const [coverUrlInput, setCoverUrlInput] = useState<string>('');
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 
-  const [welcomeNote, setWelcomeNote] = useState<string>(initialProfile.defaultWelcomeNote);
-  const [storyExcerpt, setStoryExcerpt] = useState<string>(initialProfile.defaultStoryExcerpt);
-  const [fullStory, setFullStory] = useState<string>(initialProfile.defaultFullStory);
-  const [thankYouNote, setThankYouNote] = useState<string>(initialProfile.defaultThankYouNote);
+  // Step 2 UI filter
+  const [themeFilter, setThemeFilter] = useState<'all' | 'standard' | 'premium' | 'exclusive'>('all');
 
-  // Optional Advanced Controls (Collapsed by Default)
+  // Step 3 UI state
   const [showAdvancedStyling, setShowAdvancedStyling] = useState<boolean>(false);
-  const [coverLayout, setCoverLayout] = useState<CoverLayoutStyle>(
-    (initialThemeSpec.defaultCoverLayout as CoverLayoutStyle) || 'arch-frame'
-  );
-  const [fontPairing, setFontPairing] = useState<FontPairingStyle>(
-    (initialThemeSpec.defaultFontPairing as FontPairingStyle) || 'cormorant-jakarta'
-  );
-  const [animationsEnabled, setAnimationsEnabled] = useState<boolean>(true);
-  const [animationId, setAnimationId] = useState<WebsiteAnimationId>(
-    initialThemeSpec.defaultAnimationId || 'liquid-silk'
-  );
-  const [visibility, setVisibility] = useState<WebsiteVisibilityType>('public');
-  const [hideVenue, setHideVenue] = useState<boolean>(false);
-  const [hideTargetAmounts, setHideTargetAmounts] = useState<boolean>(false);
-  const [hideContributionProgress, setHideContributionProgress] = useState<boolean>(false);
-  const [hideContributorNamesPublicly, setHideContributorNamesPublicly] = useState<boolean>(false);
-  const [disableGuestbook, setDisableGuestbook] = useState<boolean>(false);
-  const [guestbookModerationEnabled, setGuestbookModerationEnabled] = useState<boolean>(false);
+  const [newGalleryCaption, setNewGalleryCaption] = useState<string>('');
+  const [newGalleryTag, setNewGalleryTag] = useState<string>('Celebration');
+  const [newGalleryUrl, setNewGalleryUrl] = useState<string>('');
+  const [newMilestoneYear, setNewMilestoneYear] = useState<string>('');
+  const [newMilestoneTitle, setNewMilestoneTitle] = useState<string>('');
+  const [newMilestoneDesc, setNewMilestoneDesc] = useState<string>('');
+  const [highlightedStep3Section, setHighlightedStep3Section] = useState<string | null>(null);
 
-  // Step 4: Itinerary & Venue
-  const [venue, setVenue] = useState<string>('Umaid Bhawan Gardens, Jodhpur');
-  const [venueDirectionsNote, setVenueDirectionsNote] = useState<string>(
-    'Valet parking available at Gate 2. Please arrive 20 minutes prior to ceremony commencement.'
-  );
-  const [venueMapQuery, setVenueMapQuery] = useState<string>('Umaid Bhawan Palace, Jodhpur, Rajasthan');
-  const [events, setEvents] = useState<WeddingEventItem[]>(() =>
-    buildEventsFromProfile(initialCatSlug, '18 December 2027', 'Umaid Bhawan Gardens, Jodhpur')
-  );
+  // Step 4 UI state
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+  const [showAddEventForm, setShowAddEventForm] = useState<boolean>(false);
   const [newEvtTitle, setNewEvtTitle] = useState<string>('');
   const [newEvtDate, setNewEvtDate] = useState<string>('18 December 2027');
   const [newEvtTime, setNewEvtTime] = useState<string>('7:00 PM Onwards');
   const [newEvtVenue, setNewEvtVenue] = useState<string>('');
   const [newEvtDressCode, setNewEvtDressCode] = useState<string>('Festive Indian Elegance');
   const [newEvtDescription, setNewEvtDescription] = useState<string>('');
-  const [editingEventId, setEditingEventId] = useState<string | null>(null);
 
-  // Step 5: Gift Wishlist
-  const [wishlistGoals, setWishlistGoals] = useState<WishlistGoal[]>(() =>
-    buildStarterWishlistFromProfile(initialProfile, 1)
-  );
-  const [newGoalTitle, setNewGoalTitle] = useState('');
+  // Step 5 UI state
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [newGoalTitle, setNewGoalTitle] = useState<string>('');
   const [newGoalCategory, setNewGoalCategory] = useState<string>(WISHLIST_CATEGORIES[0]);
   const [newGoalTarget, setNewGoalTarget] = useState<number>(75000);
-  const [newGoalDescription, setNewGoalDescription] = useState('');
-  const [newGoalExternalUrl, setNewGoalExternalUrl] = useState('');
+  const [newGoalDescription, setNewGoalDescription] = useState<string>('');
+  const [newGoalExternalUrl, setNewGoalExternalUrl] = useState<string>('');
+  const [newGoalImageUrl, setNewGoalImageUrl] = useState<string>('');
 
-  // Step 6: Live Preview Viewport & Feedback
-  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  // Step 6 & Confirmation modals
+  const [upgradePublishTarget, setUpgradePublishTarget] = useState<DemoWeddingData | null>(null);
+  const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [publishedTenant, setPublishedTenant] = useState<DemoWeddingData | null>(null);
+  const [leaveConfirmTarget, setLeaveConfirmTarget] = useState<'home' | 'dashboard' | null>(null);
 
-  const activeProfile = getCelebrationProfile(celebrationCategory);
-  const urlPrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
+  // Scroll Refs
+  const editorScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedEditorScrollTopRef = useRef<number>(0);
+  const cmdSeqRef = useRef<number>(1);
+  const hydratedRef = useRef<boolean>(false);
 
-  const applyThemeSelection = (theme: WebsiteThemeExtendedSpec) => {
-    setSelectedThemeId(theme.id);
-    setPrimaryColor(theme.primaryColor);
-    setAccentColor(theme.accentColor);
-    setCanvasBg(theme.canvasBg);
-    setCoverLayout((theme.defaultCoverLayout as CoverLayoutStyle) || 'arch-frame');
-    setFontPairing((theme.defaultFontPairing as FontPairingStyle) || 'cormorant-jakarta');
-    setAnimationId(theme.defaultAnimationId || 'liquid-silk');
-  };
+  const step3HeroSectionRef = useRef<HTMLDivElement | null>(null);
+  const step3CopySectionRef = useRef<HTMLDivElement | null>(null);
+  const step3StorySectionRef = useRef<HTMLDivElement | null>(null);
+  const step3GallerySectionRef = useRef<HTMLDivElement | null>(null);
+  const step3VisibilitySectionRef = useRef<HTMLDivElement | null>(null);
 
-  const handleResetToThemeDefaults = () => {
-    const theme = ALL_WEBSITE_THEMES.find((t) => t.id === selectedThemeId) || ALL_WEBSITE_THEMES[0];
-    applyThemeSelection(theme);
-    setWebsiteLayout('premium-tab-grid');
-    setHeroImageTransform(DEFAULT_HERO_TRANSFORM);
-    setAnimationsEnabled(true);
-    setDraftNotice(`Restored "${theme.name}" native palette, typography, cover style, and layout defaults.`);
-    setTimeout(() => setDraftNotice(null), 4000);
-  };
+  const dispatchPreviewCommand = useCallback(
+    (
+      type: DemoWeddingStudioCommand['type'],
+      sectionId?: WebsiteSectionId
+    ) => {
+      cmdSeqRef.current += 1;
+      setStudioCommand({ seq: cmdSeqRef.current, type, sectionId });
+    },
+    []
+  );
 
-  const applyCategoryDefaults = (catSlug: CelebrationCategorySlug) => {
-    const profile = getCelebrationProfile(catSlug);
-    setCelebrationCategory(catSlug);
-    const recTheme =
-      ALL_WEBSITE_THEMES.find((t) => t.id === profile.recommendedThemeId) || ALL_WEBSITE_THEMES[0];
-    applyThemeSelection(recTheme);
-    setStoryExcerpt(profile.defaultStoryExcerpt);
-    setFullStory(profile.defaultFullStory);
-    setWelcomeNote(profile.defaultWelcomeNote);
-    setThankYouNote(profile.defaultThankYouNote);
-    setWishlistGoals(buildStarterWishlistFromProfile(profile));
-    setEvents(buildEventsFromProfile(catSlug, weddingDate, venue));
+  // Centralized state updater maintaining Undo/Redo history cleanly
+  const updateDraft = useCallback(
+    (
+      updater:
+        | Partial<WizardStudioDraft>
+        | ((prev: WizardStudioDraft) => WizardStudioDraft),
+      recordHistory = true
+    ) => {
+      setDraft((prev) => {
+        const next =
+          typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+        if (next === prev) return prev;
+        if (recordHistory) {
+          setHistoryPast((past) => [...past.slice(-(MAX_UNDO_HISTORY - 1)), prev]);
+          setHistoryFuture([]);
+        }
+        return next;
+      });
+      setIsDirty(true);
+      setDraftSaveStatus('unsaved');
+    },
+    []
+  );
 
-    if (!profile.requireSecondHonoree && partnerTwo === 'Meera Rathore') {
-      setPartnerTwo('');
-    }
-    if (profile.requireSecondHonoree && !partnerTwo.trim()) {
-      setPartnerTwo(profile.honoreeTwoPlaceholder.replace(/^e\.g\.\s*/i, ''));
-    }
-    if (partnerOne === 'Kabir Oberoi' && profile.slug !== 'wedding') {
-      setPartnerOne(profile.honoreeOnePlaceholder.replace(/^e\.g\.\s*/i, ''));
-    }
-  };
+  const handleUndo = useCallback(() => {
+    setHistoryPast((past) => {
+      if (past.length === 0) return past;
+      const previous = past[past.length - 1];
+      setDraft((curr) => {
+        setHistoryFuture((fut) => [curr, ...fut.slice(0, MAX_UNDO_HISTORY - 1)]);
+        return previous;
+      });
+      setIsDirty(true);
+      setDraftSaveStatus('unsaved');
+      return past.slice(0, -1);
+    });
+  }, []);
 
+  const handleRedo = useCallback(() => {
+    setHistoryFuture((fut) => {
+      if (fut.length === 0) return fut;
+      const next = fut[0];
+      setDraft((curr) => {
+        setHistoryPast((past) => [...past.slice(-(MAX_UNDO_HISTORY - 1)), curr]);
+        return next;
+      });
+      setIsDirty(true);
+      setDraftSaveStatus('unsaved');
+      return fut.slice(1);
+    });
+  }, []);
+
+  // Keyboard shortcuts for Undo / Redo inside Studio
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      // Let browser native input undo operate inside text fields unless user isn't focused in an input
+      if (tag === 'input' || tag === 'textarea') return;
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (
+        e.key.toLowerCase() === 'y' ||
+        (e.key.toLowerCase() === 'z' && e.shiftKey)
+      ) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo]);
+
+  // Load saved local draft once on mount (unless explicit initialCategory passed)
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
     if (initialCategory) {
-      applyCategoryDefaults(initialCategory);
+      setDraft(buildInitialWizardDraft(initialCategory));
       setCurrentStep(1);
-      setPublishedTenant(null);
+      setIsDirty(false);
+      setDraftSaveStatus('saved');
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialCategory]);
-
-  const WIZARD_STEPS = [
-    { step: 1, title: 'Celebration Details', short: 'Details' },
-    { step: 2, title: 'Choose Your Theme', short: 'Theme' },
-    { step: 3, title: 'Personalise Website', short: 'Personalise' },
-    { step: 4, title: 'Itinerary & Venue', short: 'Itinerary' },
-    { step: 5, title: 'Gift Wishlist', short: 'Wishlist' },
-    { step: 6, title: 'Preview & Publish', short: 'Publish' },
-  ];
-
-  // Load saved draft cleanly if present
-  useEffect(() => {
     try {
       const saved = localStorage.getItem(WIZARD_DRAFT_STORAGE_KEY);
       if (saved) {
-        const p = JSON.parse(saved);
-        if (p.celebrationCategory) setCelebrationCategory(p.celebrationCategory);
-        if (p.email) setEmail(p.email);
-        if (p.partnerOne) setPartnerOne(p.partnerOne);
-        if (typeof p.partnerTwo === 'string') setPartnerTwo(p.partnerTwo);
-        if (p.weddingDate) setWeddingDate(p.weddingDate);
-        if (p.weddingDateIso) setWeddingDateIso(p.weddingDateIso);
-        if (p.city) setCity(p.city);
-        if (p.venue) setVenue(p.venue);
-        if (p.venueDirectionsNote) setVenueDirectionsNote(p.venueDirectionsNote);
-        if (p.customSlug) {
-          setCustomSlug(p.customSlug);
-          setSlugTouchedManually(true);
+        const parsed = JSON.parse(saved);
+        const base = buildInitialWizardDraft(parsed.celebrationCategory);
+        const merged: WizardStudioDraft = {
+          ...base,
+          celebrationCategory: parsed.celebrationCategory || base.celebrationCategory,
+          celebrationTitle: parsed.celebrationTitle ?? base.celebrationTitle,
+          email: parsed.email ?? base.email,
+          partnerOne: parsed.partnerOne ?? base.partnerOne,
+          partnerTwo: typeof parsed.partnerTwo === 'string' ? parsed.partnerTwo : base.partnerTwo,
+          weddingDate: parsed.weddingDate ?? base.weddingDate,
+          weddingDateIso: parsed.weddingDateIso ?? base.weddingDateIso,
+          celebrationTime: parsed.celebrationTime ?? base.celebrationTime,
+          city: parsed.city ?? base.city,
+          venue: parsed.venue ?? base.venue,
+          venueDirectionsNote: parsed.venueDirectionsNote ?? base.venueDirectionsNote,
+          venueMapQuery: parsed.venueMapQuery ?? base.venueMapQuery,
+          customSlug: parsed.customSlug ?? base.customSlug,
+          slugTouchedManually: Boolean(parsed.customSlug),
+          selectedThemeId: parsed.selectedThemeId ?? base.selectedThemeId,
+          primaryColor: parsed.primaryColor ?? base.primaryColor,
+          accentColor: parsed.accentColor ?? base.accentColor,
+          secondaryAccentColor: parsed.secondaryAccentColor ?? base.secondaryAccentColor,
+          canvasBg: parsed.canvasBg ?? base.canvasBg,
+          websiteLayout: parsed.websiteLayout ?? base.websiteLayout,
+          fontPairing: parsed.fontPairing ?? base.fontPairing,
+          coverLayout: parsed.coverLayout ?? base.coverLayout,
+          buttonStyle: parsed.buttonStyle ?? base.buttonStyle,
+          cardStyle: parsed.cardStyle ?? base.cardStyle,
+          sectionSpacing: parsed.sectionSpacing ?? base.sectionSpacing,
+          animationsEnabled: parsed.animationsEnabled ?? base.animationsEnabled,
+          animationId: parsed.animationId ?? base.animationId,
+          backgroundPresetId: parsed.backgroundPresetId ?? base.backgroundPresetId,
+          customBackgroundImageUrl: parsed.customBackgroundImageUrl ?? base.customBackgroundImageUrl,
+          musicEnabled: parsed.musicEnabled ?? base.musicEnabled,
+          musicTrackId: parsed.musicTrackId ?? base.musicTrackId,
+          heroImage: parsed.heroImage ?? base.heroImage,
+          coupleImage: parsed.coupleImage ?? base.coupleImage,
+          heroImageTransform: parsed.heroImageTransform ?? base.heroImageTransform,
+          coupleImageTransform: parsed.coupleImageTransform ?? base.coupleImageTransform,
+          welcomeNote: parsed.welcomeNote ?? base.welcomeNote,
+          storyExcerpt: parsed.storyExcerpt ?? base.storyExcerpt,
+          fullStory: parsed.fullStory ?? base.fullStory,
+          thankYouNote: parsed.thankYouNote ?? base.thankYouNote,
+          milestones: Array.isArray(parsed.milestones) ? parsed.milestones : base.milestones,
+          gallery: Array.isArray(parsed.gallery) ? parsed.gallery : base.gallery,
+          sections: Array.isArray(parsed.sections) ? parsed.sections : base.sections,
+          events:
+            Array.isArray(parsed.events) && parsed.events.length > 0
+              ? parsed.events
+              : base.events,
+          wishlistEnabled: parsed.wishlistEnabled ?? true,
+          wishlistGoals: Array.isArray(parsed.wishlistGoals)
+            ? parsed.wishlistGoals
+            : base.wishlistGoals,
+          visibility: parsed.visibility ?? base.visibility,
+          hideVenue: Boolean(parsed.hideVenue),
+          hideTargetAmounts: Boolean(parsed.hideTargetAmounts),
+          hideContributionProgress: Boolean(parsed.hideContributionProgress),
+          hideContributorNamesPublicly: Boolean(parsed.hideContributorNamesPublicly),
+          disableGuestbook: Boolean(parsed.disableGuestbook),
+          guestbookModerationEnabled: Boolean(parsed.guestbookModerationEnabled),
+          hideShagunShriBranding: Boolean(parsed.hideShagunShriBranding),
+        };
+        setDraft(merged);
+        if (
+          typeof parsed.currentStep === 'number' &&
+          parsed.currentStep >= 1 &&
+          parsed.currentStep <= 6
+        ) {
+          setCurrentStep(parsed.currentStep);
         }
-        if (p.selectedThemeId) setSelectedThemeId(p.selectedThemeId);
-        if (p.primaryColor) setPrimaryColor(p.primaryColor);
-        if (p.accentColor) setAccentColor(p.accentColor);
-        if (p.canvasBg) setCanvasBg(p.canvasBg);
-        if (p.websiteLayout) setWebsiteLayout(p.websiteLayout);
-        if (p.heroImage) setHeroImage(p.heroImage);
-        if (p.coupleImage) setCoupleImage(p.coupleImage);
-        if (p.heroImageTransform) setHeroImageTransform(p.heroImageTransform);
-        if (p.welcomeNote) setWelcomeNote(p.welcomeNote);
-        if (p.storyExcerpt) setStoryExcerpt(p.storyExcerpt);
-        if (p.fullStory) setFullStory(p.fullStory);
-        if (p.thankYouNote) setThankYouNote(p.thankYouNote);
-        if (Array.isArray(p.events) && p.events.length > 0) setEvents(p.events);
-        if (Array.isArray(p.wishlistGoals)) setWishlistGoals(p.wishlistGoals);
-        if (typeof p.currentStep === 'number' && p.currentStep >= 1 && p.currentStep <= 6) {
-          setCurrentStep(p.currentStep);
+        if (parsed.savedAt) {
+          setLastSavedTimeLabel(parsed.savedAt);
         }
       }
     } catch {
-      // ignore malformed draft
+      // Ignore malformed stored draft
     }
-  }, []);
+  }, [initialCategory]);
 
-  // Automatically suggest URL slug based on honoree names unless edited manually
-  useEffect(() => {
-    if (!slugTouchedManually) {
-      const autoSlug = generateSlugFromPartnerNames(partnerOne, partnerTwo);
-      setCustomSlug(autoSlug);
-    }
-  }, [partnerOne, partnerTwo, slugTouchedManually]);
-
-  const slugValidation = checkSlugAvailability(
-    customSlug,
-    undefined,
-    partnerOne,
-    partnerTwo,
-    weddingDate
+  // Debounced automatic local draft persistence (zero Firestore writes)
+  const persistLocalDraft = useCallback(
+    (stepToSave: number, draftToSave: WizardStudioDraft): boolean => {
+      try {
+        setDraftSaveStatus('saving');
+        const nowStr = new Date().toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        const payload = {
+          ...draftToSave,
+          currentStep: stepToSave,
+          savedAt: nowStr,
+        };
+        localStorage.setItem(WIZARD_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+        setLastSavedTimeLabel(nowStr);
+        setDraftSaveStatus('saved');
+        return true;
+      } catch {
+        setDraftSaveStatus('error');
+        return false;
+      }
+    },
+    []
   );
 
-  const baseThemeSpec = useMemo(() => {
-    const ext = ALL_WEBSITE_THEMES.find((t) => t.id === selectedThemeId);
-    if (ext) return ext;
-    const legacy = resolveWeddingTheme(selectedThemeId);
+  useEffect(() => {
+    if (!isDirty) return;
+    const timer = window.setTimeout(() => {
+      persistLocalDraft(currentStep, draft);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [draft, currentStep, isDirty, persistLocalDraft]);
+
+  // Warn before closing tab if there are unpersisted changes
+  useEffect(() => {
+    if (!isDirty || draftSaveStatus === 'saved') return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty, draftSaveStatus]);
+
+  // Re-evaluate initialCategory changes cleanly
+  useEffect(() => {
+    if (!initialCategory) return;
+    const next = buildInitialWizardDraft(initialCategory);
+    setDraft(next);
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    setCurrentStep(1);
+    setPublishedTenant(null);
+    setIsDirty(false);
+    setDraftSaveStatus('saved');
+  }, [initialCategory]);
+
+  const activeProfile = getCelebrationProfile(draft.celebrationCategory);
+  const urlPrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
+
+  const activeThemeSpec: WebsiteThemeExtendedSpec = useMemo(() => {
     return (
-      ALL_WEBSITE_THEMES.find((t) => t.id === legacy.id) || ALL_WEBSITE_THEMES[0]
+      ALL_WEBSITE_THEMES.find((t) => t.id === draft.selectedThemeId) ||
+      ALL_WEBSITE_THEMES[0]
     );
-  }, [selectedThemeId]);
+  }, [draft.selectedThemeId]);
+
+  const previewWeddingData = useMemo(
+    () => convertWizardDraftToPreviewWeddingData(draft, activeThemeSpec),
+    [draft, activeThemeSpec]
+  );
+
+  const slugValidation = checkSlugAvailability(
+    draft.customSlug,
+    undefined,
+    draft.partnerOne,
+    draft.partnerTwo,
+    draft.weddingDate
+  );
+
+  const activeHostMembership = useMemo(() => {
+    const primaryWeddingId = weddings[0]?.id || 'wedding_aarav_ananya';
+    return getUserMembershipForWedding(primaryWeddingId);
+  }, [weddings, getUserMembershipForWedding]);
+
+  const hostEntitlements = useMemo(
+    () => evaluateWebsiteStudioEntitlements(activeHostMembership, membershipPlans),
+    [activeHostMembership, membershipPlans]
+  );
+
+  const activePlanSpec = useMemo(
+    () => membershipPlans.find((p) => p.id === activeHostMembership.planId),
+    [membershipPlans, activeHostMembership.planId]
+  );
+
+  const wishlistCapLimit = activePlanSpec?.wishlistItemsLimit ?? 2;
+
+  const readiness = useMemo(
+    () =>
+      evaluateStudioReadiness({
+        draft,
+        activeTheme: activeThemeSpec,
+        entitlements: hostEntitlements,
+        usageSummary: activeAccountUsageSummary,
+        slugAvailable: slugValidation.isAvailable,
+        wishlistCapLimit,
+      }),
+    [
+      draft,
+      activeThemeSpec,
+      hostEntitlements,
+      activeAccountUsageSummary,
+      slugValidation.isAvailable,
+      wishlistCapLimit,
+    ]
+  );
 
   const filteredThemes = useMemo(() => {
     if (themeFilter === 'all') return ALL_WEBSITE_THEMES;
     return ALL_WEBSITE_THEMES.filter((t) => t.tierCategory === themeFilter);
   }, [themeFilter]);
 
-  const handleSaveWizardDraft = (continueLater = false) => {
-    try {
-      const draftPayload = {
-        currentStep,
-        celebrationCategory,
-        email,
-        partnerOne,
-        partnerTwo,
-        weddingDate,
-        weddingDateIso,
-        city,
-        venue,
-        venueDirectionsNote,
-        customSlug,
-        selectedThemeId,
-        primaryColor,
-        accentColor,
-        canvasBg,
-        websiteLayout,
-        heroImage,
-        coupleImage,
-        heroImageTransform,
-        welcomeNote,
-        storyExcerpt,
-        fullStory,
-        thankYouNote,
-        events,
-        wishlistGoals,
-        savedAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-      };
-      localStorage.setItem(WIZARD_DRAFT_STORAGE_KEY, JSON.stringify(draftPayload));
-      setDraftNotice(
-        continueLater
-          ? `Progress saved locally at Step ${currentStep} of 6. You can safely close and resume anytime.`
-          : 'Website draft saved in browser storage.'
-      );
-      setTimeout(() => setDraftNotice(null), 5000);
-    } catch {
-      // ignore storage quota errors
+  const displayHonorees = formatHonoreeDisplayNames(
+    draft.partnerOne.trim() || 'Your Celebration',
+    draft.partnerTwo.trim(),
+    draft.celebrationCategory
+  );
+
+  // Contextual Step Preview Orchestration (on step changes only, never on typing)
+  useEffect(() => {
+    if (currentStep === 4) {
+      dispatchPreviewCommand('open_section', 'schedule');
+    } else if (currentStep === 5) {
+      dispatchPreviewCommand('scroll_to_wishlist');
+    } else {
+      dispatchPreviewCommand('close_section');
     }
+    if (editorScrollRef.current) {
+      editorScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [currentStep, dispatchPreviewCommand]);
+
+  const handleSaveDraftClick = () => {
+    const ok = persistLocalDraft(currentStep, draft);
+    if (ok) {
+      setIsDirty(false);
+      setStatusFeedback('Draft saved in browser storage.');
+      window.setTimeout(() => setStatusFeedback(null), 3500);
+    } else {
+      setStatusFeedback('Unable to write draft to browser storage.');
+    }
+  };
+
+  const handleRequestNavigation = (target: 'home' | 'dashboard') => {
+    if (isDirty) {
+      setLeaveConfirmTarget(target);
+      return;
+    }
+    if (target === 'dashboard' && onOpenDashboard) onOpenDashboard();
+    else if (target === 'home' && onBackHome) onBackHome();
+  };
+
+  const handleContinueLaterClick = () => {
+    if (isDirty) {
+      setLeaveConfirmTarget('home');
+      return;
+    }
+    const ok = persistLocalDraft(currentStep, draft);
+    if (ok) {
+      setStatusFeedback(
+        `Saved cleanly at Step ${currentStep} of 6. Returning home when ready...`
+      );
+      if (onBackHome) {
+        onBackHome();
+      }
+    }
+  };
+
+  const handleApplyCategoryDefaults = (catSlug: CelebrationCategorySlug) => {
+    const prof = getCelebrationProfile(catSlug);
+    const recTheme =
+      ALL_WEBSITE_THEMES.find((t) => t.id === prof.recommendedThemeId) ||
+      ALL_WEBSITE_THEMES[0];
+
+    updateDraft((prev) => {
+      const nextP2 =
+        !prof.requireSecondHonoree && prev.partnerTwo === 'Meera Rathore'
+          ? ''
+          : prof.requireSecondHonoree && !prev.partnerTwo.trim()
+          ? prof.honoreeTwoPlaceholder.replace(/^e\.g\.\s*/i, '')
+          : prev.partnerTwo;
+      const nextP1 =
+        prev.partnerOne === 'Kabir Oberoi' && prof.slug !== 'wedding'
+          ? prof.honoreeOnePlaceholder.replace(/^e\.g\.\s*/i, '')
+          : prev.partnerOne;
+      const autoSlug = prev.slugTouchedManually
+        ? prev.customSlug
+        : generateSlugFromPartnerNames(nextP1, nextP2);
+
+      return {
+        ...prev,
+        celebrationCategory: catSlug,
+        celebrationTitle: prof.shortTag,
+        partnerOne: nextP1,
+        partnerTwo: nextP2,
+        customSlug: autoSlug,
+        selectedThemeId: recTheme.id,
+        primaryColor: recTheme.primaryColor,
+        accentColor: recTheme.accentColor,
+        secondaryAccentColor: recTheme.secondaryAccentColor,
+        canvasBg: recTheme.canvasBg,
+        coverLayout: (recTheme.defaultCoverLayout as CoverLayoutStyle) || 'arch-frame',
+        fontPairing: (recTheme.defaultFontPairing as FontPairingStyle) || 'cormorant-jakarta',
+        animationId: recTheme.defaultAnimationId || 'liquid-silk',
+        backgroundPresetId: recTheme.defaultBackgroundPreset || 'clean-ivory',
+        welcomeNote: prof.defaultWelcomeNote,
+        storyExcerpt: prof.defaultStoryExcerpt,
+        fullStory: prof.defaultFullStory,
+        thankYouNote: prof.defaultThankYouNote,
+        wishlistGoals: buildStarterWishlistFromProfile(prof, 1),
+        events: buildEventsFromProfile(catSlug, prev.weddingDate, prev.venue),
+      };
+    });
+  };
+
+  // Step 2: Applying theme preserves ALL Step 1 details, photos, itinerary & wishlist!
+  const handleSelectThemeSpec = (theme: WebsiteThemeExtendedSpec) => {
+    updateDraft((prev) => ({
+      ...prev,
+      selectedThemeId: theme.id,
+      primaryColor: theme.primaryColor,
+      accentColor: theme.accentColor,
+      secondaryAccentColor: theme.secondaryAccentColor,
+      canvasBg: theme.canvasBg,
+      coverLayout: (theme.defaultCoverLayout as CoverLayoutStyle) || prev.coverLayout,
+      fontPairing: (theme.defaultFontPairing as FontPairingStyle) || prev.fontPairing,
+      animationId: theme.defaultAnimationId || prev.animationId,
+      backgroundPresetId: theme.defaultBackgroundPreset || prev.backgroundPresetId,
+    }));
+  };
+
+  const handleResetToThemeDefaults = () => {
+    updateDraft((prev) => ({
+      ...prev,
+      primaryColor: activeThemeSpec.primaryColor,
+      accentColor: activeThemeSpec.accentColor,
+      secondaryAccentColor: activeThemeSpec.secondaryAccentColor,
+      canvasBg: activeThemeSpec.canvasBg,
+      websiteLayout: 'premium-tab-grid',
+      coverLayout: (activeThemeSpec.defaultCoverLayout as CoverLayoutStyle) || 'arch-frame',
+      fontPairing:
+        (activeThemeSpec.defaultFontPairing as FontPairingStyle) || 'cormorant-jakarta',
+      buttonStyle: 'rounded',
+      cardStyle: 'elevated',
+      sectionSpacing: 'balanced',
+      animationsEnabled: true,
+      animationId: activeThemeSpec.defaultAnimationId || 'liquid-silk',
+      backgroundPresetId: activeThemeSpec.defaultBackgroundPreset || 'clean-ivory',
+      customBackgroundImageUrl: '',
+      heroImageTransform: { ...DEFAULT_HERO_TRANSFORM },
+    }));
+    setStatusFeedback(`Restored "${activeThemeSpec.name}" default styling.`);
+    window.setTimeout(() => setStatusFeedback(null), 3500);
   };
 
   const handleImageFileUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    target: 'hero' | 'couple'
+    target: 'hero' | 'couple' | 'gallery' | 'wishlist-new' | string
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -495,17 +679,29 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       const res = await uploadStudioImage({
         fileOrUrl: file,
         weddingId: slugValidation.normalizedSlug || 'wizard-draft',
-        category: target === 'hero' ? 'hero' : 'portrait',
+        category: target === 'hero' ? 'hero' : target === 'couple' ? 'portrait' : 'gallery',
       });
       if (target === 'hero') {
-        setHeroImage(res.url);
-      } else {
-        setCoupleImage(res.url);
+        updateDraft({ heroImage: res.url });
+      } else if (target === 'couple') {
+        updateDraft({ coupleImage: res.url });
+      } else if (target === 'gallery') {
+        setNewGalleryUrl(res.url);
+      } else if (target === 'wishlist-new') {
+        setNewGoalImageUrl(res.url);
+      } else if (target.startsWith('wishlist-edit:')) {
+        const goalId = target.replace('wishlist-edit:', '');
+        updateDraft((prev) => ({
+          ...prev,
+          wishlistGoals: prev.wishlistGoals.map((g) =>
+            g.id === goalId ? { ...g, image: res.url } : g
+          ),
+        }));
       }
       setMediaNotice(
         res.provider === 'cloudinary-signed'
-          ? 'Uploaded securely to ShagunShri Cloudinary media CDN.'
-          : res.message || 'Curated ShagunShri CDN asset applied safely (Base64 is never persisted).'
+          ? 'Uploaded cleanly to ShagunShri Cloudinary CDN.'
+          : res.message || 'Curated asset applied safely.'
       );
     } finally {
       setUploadingImage(false);
@@ -513,37 +709,37 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     }
   };
 
-  const handleApplySafeImageUrl = () => {
-    const trimmed = customUrlInput.trim();
+  const handleApplyCoverUrl = () => {
+    const trimmed = coverUrlInput.trim();
     if (!isSafeStudioMediaUrl(trimmed)) {
       setValidationError(
-        'Please enter a valid HTTPS image URL (Base64 data URLs and unverified scripts are blocked for security).'
+        'Please enter a valid HTTPS image URL (Base64 data URLs are blocked for security).'
       );
       return;
     }
     setValidationError(null);
-    setHeroImage(trimmed);
-    setMediaNotice('Custom HTTPS cover photograph applied.');
-    setCustomUrlInput('');
+    updateDraft({ heroImage: trimmed });
+    setCoverUrlInput('');
+    setMediaNotice('Custom HTTPS cover photo applied.');
   };
 
   const validateStep = (stepNumber: number): boolean => {
     setValidationError(null);
     if (stepNumber === 1) {
-      if (!email.trim() || !email.includes('@')) {
-        setValidationError('Please enter a valid account email address to manage your website.');
+      if (!draft.email.trim() || !draft.email.includes('@')) {
+        setValidationError('Enter a valid host email address to continue.');
         return false;
       }
-      if (!partnerOne.trim()) {
-        setValidationError(`Please enter ${activeProfile.honoreeOneLabel} to continue.`);
+      if (!draft.partnerOne.trim()) {
+        setValidationError(`Enter ${activeProfile.honoreeOneLabel} to continue.`);
         return false;
       }
-      if (activeProfile.requireSecondHonoree && !partnerTwo.trim()) {
-        setValidationError(`Please enter ${activeProfile.honoreeTwoLabel} to continue.`);
+      if (activeProfile.requireSecondHonoree && !draft.partnerTwo.trim()) {
+        setValidationError(`Enter ${activeProfile.honoreeTwoLabel} to continue.`);
         return false;
       }
-      if (!weddingDate.trim()) {
-        setValidationError(`Please specify your ${activeProfile.dateLabel.toLowerCase()}.`);
+      if (!draft.weddingDate.trim()) {
+        setValidationError(`Specify ${activeProfile.dateLabel.toLowerCase()}.`);
         return false;
       }
       if (!slugValidation.isAvailable) {
@@ -554,66 +750,153 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     return true;
   };
 
-  const handleNextStep = () => {
-    if (!validateStep(currentStep)) return;
-    setCurrentStep((prev) => Math.min(6, prev + 1));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handlePrevStep = () => {
+  const goToStep = (targetStep: number) => {
+    if (targetStep > currentStep && !validateStep(currentStep)) return;
     setValidationError(null);
-    setCurrentStep((prev) => Math.max(1, prev - 1));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setCurrentStep(Math.max(1, Math.min(6, targetStep)));
   };
 
-  const handleAddOrSaveEvent = (e: React.FormEvent) => {
+  // Step 3 Preview -> Editor click synchronization
+  const handlePreviewSectionClicked = useCallback(
+    (sectionId: WebsiteSectionId | 'hero') => {
+      if (currentStep !== 3) return;
+      const refMap: Partial<
+        Record<WebsiteSectionId | 'hero', React.RefObject<HTMLDivElement | null>>
+      > = {
+        hero: step3HeroSectionRef,
+        welcome: step3CopySectionRef,
+        story: step3StorySectionRef,
+        gallery: step3GallerySectionRef,
+        thank_you: step3CopySectionRef,
+      };
+      const targetRef = refMap[sectionId] || step3VisibilitySectionRef;
+      setHighlightedStep3Section(sectionId);
+      targetRef?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.setTimeout(() => setHighlightedStep3Section(null), 2200);
+    },
+    [currentStep]
+  );
+
+  // Step 3 Gallery helpers
+  const handleAddGalleryPhoto = (urlOverride?: string) => {
+    const urlToAdd = (urlOverride || newGalleryUrl).trim();
+    if (!isSafeStudioMediaUrl(urlToAdd)) {
+      setValidationError('Choose a curated image or enter a valid HTTPS image URL.');
+      return;
+    }
+    setValidationError(null);
+    updateDraft((prev) => ({
+      ...prev,
+      gallery: [
+        ...prev.gallery,
+        {
+          id: `wiz_gal_${Date.now()}`,
+          url: urlToAdd,
+          caption: newGalleryCaption.trim() || `${displayHonorees} · Moment`,
+          eventTag: newGalleryTag.trim() || activeProfile.title,
+          orderIndex: prev.gallery.length,
+        },
+      ],
+    }));
+    setNewGalleryCaption('');
+    setNewGalleryUrl('');
+  };
+
+  const handleMoveGalleryPhoto = (index: number, direction: -1 | 1) => {
+    updateDraft((prev) => {
+      const targetIdx = index + direction;
+      if (targetIdx < 0 || targetIdx >= prev.gallery.length) return prev;
+      const copy = [...prev.gallery];
+      const [item] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, item);
+      return {
+        ...prev,
+        gallery: copy.map((g, i) => ({ ...g, orderIndex: i })),
+      };
+    });
+  };
+
+  const handleMoveSectionOrder = (index: number, direction: -1 | 1) => {
+    updateDraft((prev) => {
+      const targetIdx = index + direction;
+      if (targetIdx < 0 || targetIdx >= prev.sections.length) return prev;
+      const copy = [...prev.sections];
+      const [item] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, item);
+      return {
+        ...prev,
+        sections: copy.map((s, i) => ({ ...s, orderIndex: i })),
+      };
+    });
+  };
+
+  // Step 4 Itinerary helpers (preserve existing IDs & RSVP links!)
+  const handleAddEvent = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEvtTitle.trim()) return;
     const item: WeddingEventItem = {
-      id: editingEventId || `wiz_evt_${Date.now()}`,
+      id: `wiz_evt_${Date.now()}`,
       title: newEvtTitle.trim(),
-      date: newEvtDate.trim() || weddingDate,
+      date: newEvtDate.trim() || draft.weddingDate,
       time: newEvtTime.trim() || '7:00 PM Onwards',
-      venue: newEvtVenue.trim() || venue,
+      venue: newEvtVenue.trim() || draft.venue,
       dressCode: newEvtDressCode.trim() || 'Festive Indian Attire',
       description:
         newEvtDescription.trim() ||
         'Join our family and loved ones for this auspicious celebration gathering.',
     };
-    if (editingEventId) {
-      setEvents((prev) => prev.map((ev) => (ev.id === editingEventId ? item : ev)));
-      setEditingEventId(null);
-    } else {
-      setEvents((prev) => [...prev, item]);
-    }
+    updateDraft((prev) => ({
+      ...prev,
+      events: [...prev.events, item],
+    }));
+    setExpandedEventId(item.id);
+    setShowAddEventForm(false);
     setNewEvtTitle('');
     setNewEvtDescription('');
+    dispatchPreviewCommand('open_section', 'schedule');
   };
 
-  const handleEditEventClick = (ev: WeddingEventItem) => {
-    setEditingEventId(ev.id);
-    setNewEvtTitle(ev.title);
-    setNewEvtDate(ev.date);
-    setNewEvtTime(ev.time);
-    setNewEvtVenue(ev.venue);
-    setNewEvtDressCode(ev.dressCode);
-    setNewEvtDescription(ev.description);
+  const handleUpdateEventField = (
+    eventId: string,
+    field: keyof WeddingEventItem,
+    value: string
+  ) => {
+    updateDraft((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) =>
+        ev.id === eventId ? { ...ev, [field]: value } : ev
+      ),
+    }));
   };
 
-  const handleRemoveEvent = (id: string) => {
-    setEvents((prev) => prev.filter((ev) => ev.id !== id));
-    if (editingEventId === id) {
-      setEditingEventId(null);
-      setNewEvtTitle('');
-    }
+  const handleMoveEvent = (index: number, direction: -1 | 1) => {
+    updateDraft((prev) => {
+      const targetIdx = index + direction;
+      if (targetIdx < 0 || targetIdx >= prev.events.length) return prev;
+      const copy = [...prev.events];
+      const [item] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, item);
+      return { ...prev, events: copy };
+    });
+    dispatchPreviewCommand('open_section', 'schedule');
   };
 
+  // Step 5 Wishlist helpers
   const handleAddGoalInWizard = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGoalTitle.trim()) return;
     const cleanedExternal = newGoalExternalUrl.trim();
     const safeExternal =
-      cleanedExternal && cleanedExternal.startsWith('https://') ? cleanedExternal : undefined;
+      cleanedExternal && cleanedExternal.startsWith('https://')
+        ? cleanedExternal
+        : undefined;
+    const safeImage = isSafeStudioMediaUrl(newGoalImageUrl.trim())
+      ? newGoalImageUrl.trim()
+      : newGoalCategory === 'Dream honeymoon' || newGoalCategory === 'International travel'
+      ? SHAGUNLY_IMAGES.goalHoneymoon
+      : newGoalCategory === 'Home appliances' || newGoalCategory === 'Experiences'
+      ? SHAGUNLY_IMAGES.goalCulinary
+      : SHAGUNLY_IMAGES.goalHome;
 
     const goal: WishlistGoal = {
       id: `wiz_goal_${Date.now()}`,
@@ -626,36 +909,48 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       targetAmount: Math.max(1000, Number(newGoalTarget) || 50000),
       raisedAmount: 0,
       contributorsCount: 0,
-      image:
-        newGoalCategory === 'Dream honeymoon' || newGoalCategory === 'International travel'
-          ? SHAGUNLY_IMAGES.goalHoneymoon
-          : newGoalCategory === 'Home appliances' || newGoalCategory === 'Experiences'
-          ? SHAGUNLY_IMAGES.goalCulinary
-          : SHAGUNLY_IMAGES.goalHome,
+      image: safeImage,
       externalProductUrl: safeExternal,
       suggestedAmounts: [501, 1001, 2101, 5001],
       isActive: true,
-      orderIndex: wishlistGoals.length,
+      orderIndex: draft.wishlistGoals.length,
     };
-    setWishlistGoals((prev) => [...prev, goal]);
+    updateDraft((prev) => ({
+      ...prev,
+      wishlistEnabled: true,
+      wishlistGoals: [...prev.wishlistGoals, goal],
+    }));
     setNewGoalTitle('');
     setNewGoalDescription('');
     setNewGoalExternalUrl('');
+    setNewGoalImageUrl('');
+    dispatchPreviewCommand('scroll_to_wishlist');
   };
 
-  const handleRemoveWizardGoal = (id: string) => {
-    setWishlistGoals((prev) => prev.filter((g) => g.id !== id));
+  const handleMoveGoal = (index: number, direction: -1 | 1) => {
+    updateDraft((prev) => {
+      const targetIdx = index + direction;
+      if (targetIdx < 0 || targetIdx >= prev.wishlistGoals.length) return prev;
+      const copy = [...prev.wishlistGoals];
+      const [item] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, item);
+      return {
+        ...prev,
+        wishlistGoals: copy.map((g, i) => ({ ...g, orderIndex: i })),
+      };
+    });
   };
 
+  // Explicit Save Draft or Publish execution
   const handlePublishNewWedding = (asDraftOnly = false) => {
     if (!validateStep(1)) {
       setCurrentStep(1);
       return;
     }
 
-    const p1 = partnerOne.trim() || 'Kabir Oberoi';
-    const p2 = partnerTwo.trim();
-    const coupleNames = formatHonoreeDisplayNames(p1, p2, celebrationCategory);
+    const p1 = draft.partnerOne.trim() || 'Kabir Oberoi';
+    const p2 = draft.partnerTwo.trim();
+    const coupleNames = formatHonoreeDisplayNames(p1, p2, draft.celebrationCategory);
     const s1 = p1.split(/\s+/)[0] || 'ShagunShri';
     const s2 = p2 ? p2.split(/\s+/)[0] : '';
     const computedHashtag = s2
@@ -666,68 +961,103 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     const hasCreditAvailable = activeAccountUsageSummary.celebrationsRemaining > 0;
     const shouldSaveDraftFirst = !wantsImmediatePublish || !hasCreditAvailable;
 
+    const syncedSections = draft.sections.map((s) => {
+      if (s.id === 'wishlist') return { ...s, enabled: draft.wishlistEnabled };
+      if (s.id === 'guestbook') return { ...s, enabled: s.enabled && !draft.disableGuestbook };
+      return s;
+    });
+
     const created = createOrRegisterCoupleTenant({
-      email,
+      email: draft.email,
       partnerOne: p1,
       partnerTwo: p2,
       coupleNames,
       honoreeRoleLabel: activeProfile.honoreeHeading,
       hashtag: computedHashtag,
       slug: slugValidation.normalizedSlug,
-      weddingDate,
-      weddingDateIso,
-      city,
-      venue,
-      heroImage,
-      coupleImage,
-      storyExcerpt,
-      fullStory,
-      welcomeNote,
-      thankYouNote,
-      themeId: baseThemeSpec.id,
-      celebrationCategory,
+      weddingDate: draft.weddingDate,
+      weddingDateIso: draft.weddingDateIso,
+      city: draft.city,
+      venue: draft.venue,
+      heroImage: draft.heroImage || SHAGUNLY_IMAGES.heroWedding,
+      coupleImage: draft.coupleImage || SHAGUNLY_IMAGES.demoCouple,
+      storyExcerpt: draft.storyExcerpt,
+      fullStory: draft.fullStory,
+      welcomeNote: draft.welcomeNote,
+      thankYouNote: draft.thankYouNote,
+      themeId: activeThemeSpec.id,
+      celebrationCategory: draft.celebrationCategory,
       recipientUpiId: '',
       recipientAccountHolder: '',
       publicationStatus: 'draft',
       onboardingCompleted: !shouldSaveDraftFirst,
       onboardingStep: 6,
-      events,
-      wishlist: wishlistGoals,
+      milestones: draft.milestones,
+      gallery: draft.gallery,
+      events: draft.events,
+      wishlist: draft.wishlistGoals,
       themeConfig: {
-        themeId: baseThemeSpec.id,
-        websiteLayout,
-        primaryColor,
-        accentColor,
-        secondaryAccentColor: baseThemeSpec.secondaryAccentColor,
-        canvasBg,
-        textColor: baseThemeSpec.textColor,
-        borderColor: baseThemeSpec.borderColor,
-        fontPairing,
-        coverLayout,
-        animationsEnabled,
-        animationId,
-        heroImageTransform,
-        venueDirectionsNote,
-        venueMapQuery,
+        themeId: activeThemeSpec.id,
+        websiteLayout: draft.websiteLayout,
+        primaryColor: draft.primaryColor,
+        accentColor: draft.accentColor,
+        secondaryAccentColor: draft.secondaryAccentColor || activeThemeSpec.secondaryAccentColor,
+        canvasBg: draft.canvasBg,
+        textColor: activeThemeSpec.textColor,
+        borderColor: activeThemeSpec.borderColor,
+        fontPairing: draft.fontPairing,
+        coverLayout: draft.coverLayout,
+        buttonStyle: draft.buttonStyle,
+        cardStyle: draft.cardStyle,
+        sectionSpacing: draft.sectionSpacing,
+        animationsEnabled: draft.animationsEnabled,
+        animationId: draft.animationId,
+        heroImageTransform: draft.heroImageTransform,
+        coupleImageTransform: draft.coupleImageTransform,
+        backgroundConfig: {
+          styleType: draft.customBackgroundImageUrl ? 'custom_image' : 'pattern',
+          presetId: draft.backgroundPresetId,
+          customImageUrl: draft.customBackgroundImageUrl || undefined,
+          customImageBrightnessPct: 18,
+        },
+        musicConfig: {
+          enabled: draft.musicEnabled,
+          trackId: draft.musicTrackId,
+          defaultPlaying: false,
+          volumePct: 35,
+        },
+        sections: syncedSections,
+        celebrationTitle: draft.celebrationTitle,
+        celebrationTime: draft.celebrationTime,
+        venueDirectionsNote: draft.venueDirectionsNote,
+        venueMapQuery: draft.venueMapQuery,
+        hideShagunShriBranding: draft.hideShagunShriBranding,
         sectionVisibility: {
-          story: true,
+          story: syncedSections.find((s) => s.id === 'story')?.enabled ?? true,
           milestones: true,
-          wishlist: true,
-          events: true,
-          gallery: true,
-          guestbook: !disableGuestbook,
-          thankYou: true,
-          digital_invitation: true,
+          wishlist: draft.wishlistEnabled,
+          events: syncedSections.find((s) => s.id === 'schedule')?.enabled ?? true,
+          gallery: syncedSections.find((s) => s.id === 'gallery')?.enabled ?? true,
+          venue: syncedSections.find((s) => s.id === 'venue')?.enabled ?? true,
+          rsvp: syncedSections.find((s) => s.id === 'rsvp')?.enabled ?? true,
+          countdown: syncedSections.find((s) => s.id === 'countdown')?.enabled ?? true,
+          guestbook:
+            !draft.disableGuestbook &&
+            (syncedSections.find((s) => s.id === 'guestbook')?.enabled ?? true),
+          memories: syncedSections.find((s) => s.id === 'memories')?.enabled ?? true,
+          thankYou: syncedSections.find((s) => s.id === 'thank_you')?.enabled ?? true,
+          digital_invitation:
+            syncedSections.find((s) => s.id === 'digital_invitation')?.enabled ?? true,
         },
       },
       privacy: {
-        visibility,
-        hideVenue,
-        hideTargetAmounts,
-        hideContributionProgress,
-        hideContributorNamesPublicly,
-        disableGuestbook,
-        guestbookModerationEnabled,
+        visibility: draft.visibility,
+        hideVenue: draft.hideVenue,
+        hideTargetAmounts: draft.hideTargetAmounts,
+        hideContributionProgress: draft.hideContributionProgress,
+        hideContributorNamesPublicly: draft.hideContributorNamesPublicly,
+        disableGuestbook: draft.disableGuestbook,
+        guestbookModerationEnabled: draft.guestbookModerationEnabled,
         deletionRequested: false,
       },
     });
@@ -742,39 +1072,56 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       created.themeId
     );
 
-    localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
-
     if (wantsImmediatePublish) {
       const pubRes = created.id
         ? publishWeddingChanges(created.id)
         : { success: false, requiresUpgrade: true };
       if (!pubRes.success && pubRes.requiresUpgrade) {
+        // Keep local draft safely preserved while user chooses plan in UpgradeToPublishModal
+        persistLocalDraft(currentStep, draft);
         setUpgradeReason(pubRes.error);
         setUpgradePublishTarget(created);
         return;
       }
+      localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+      setIsDirty(false);
       setPublishedTenant(pubRes.wedding || created);
       return;
     }
 
+    localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+    setIsDirty(false);
     setPublishedTenant(created);
   };
 
-  const progressPercent = Math.round((currentStep / WIZARD_STEPS.length) * 100);
-  const currentStepMeta = WIZARD_STEPS[currentStep - 1];
-  const displayHonorees = formatHonoreeDisplayNames(partnerOne, partnerTwo, celebrationCategory);
+  const handleOpenMobilePreview = () => {
+    if (editorScrollRef.current) {
+      savedEditorScrollTopRef.current = editorScrollRef.current.scrollTop;
+    }
+    setIsMobilePreviewOpen(true);
+  };
+
+  const handleCloseMobilePreview = () => {
+    setIsMobilePreviewOpen(false);
+    requestAnimationFrame(() => {
+      if (editorScrollRef.current) {
+        editorScrollRef.current.scrollTop = savedEditorScrollTopRef.current;
+      }
+    });
+  };
 
   const focalPointObjectPosition =
-    heroImageTransform.focalPoint === 'top'
+    draft.heroImageTransform.focalPoint === 'top'
       ? 'center top'
-      : heroImageTransform.focalPoint === 'bottom'
+      : draft.heroImageTransform.focalPoint === 'bottom'
       ? 'center bottom'
-      : heroImageTransform.focalPoint === 'left'
+      : draft.heroImageTransform.focalPoint === 'left'
       ? 'left center'
-      : heroImageTransform.focalPoint === 'right'
+      : draft.heroImageTransform.focalPoint === 'right'
       ? 'right center'
       : 'center center';
 
+  // Post-Publish / Post-Save Completion Screen
   if (publishedTenant) {
     const pubProfile = getCelebrationProfile(publishedTenant.celebrationCategory);
     const pubPrefix = pubProfile.slug === 'wedding' ? 'w' : 'c';
@@ -782,8 +1129,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       pubPrefix === 'c'
         ? getDynamicCelebrationUrl(publishedTenant.slug, 'c')
         : getDynamicWeddingUrl(publishedTenant.slug);
+
     return (
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="bg-white rounded-2xl border border-[#E4D5C3] p-8 sm:p-10 text-center space-y-6">
           <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-8 h-8" />
@@ -810,7 +1158,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               {fullUrl}
             </div>
             <div className="text-[11px] text-[#262626]/60">
-              Slug reserved in multi-tenant registry:{' '}
+              Slug reserved in registry:{' '}
               <strong>
                 /{pubPrefix}/{publishedTenant.slug}
               </strong>
@@ -846,1753 +1194,2370 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   }
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      {/* Header & Draft Action Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-7">
-        <div className="space-y-2 max-w-2xl">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#782F40]">
-            <Sparkles className="w-4 h-4 text-[#B89A5E]" />
-            <span>
-              Step {currentStep} of 6 · {activeProfile.title} Self-Service Website Builder
+    <div className="flex flex-col flex-1 min-h-0 lg:overflow-hidden bg-[#FAF7F2]">
+      {/* ================================================================= */}
+      {/* COMPACT TOP STUDIO TOOLBAR                                        */}
+      {/* ================================================================= */}
+      <header className="px-3 sm:px-5 py-2 bg-white border-b border-[#E4D5C3] flex items-center justify-between gap-3 shrink-0 z-20">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => handleRequestNavigation('home')}
+            className="inline-flex items-center gap-2 text-left cursor-pointer group shrink-0"
+            title="Return to ShagunShri Home"
+          >
+            <ShagunShriSimplifiedIcon variant="light" className="w-8 h-8" />
+            <span className="font-serif-luxury text-lg font-bold text-[#782F40] group-hover:opacity-80 hidden sm:inline">
+              ShagunShri
             </span>
+          </button>
+
+          <span className="text-[#E4D5C3] hidden sm:inline">|</span>
+
+          <div className="min-w-0">
+            <div className="text-xs sm:text-sm font-bold text-[#262626] truncate max-w-[180px] sm:max-w-[260px]">
+              {displayHonorees}
+            </div>
+            <div className="text-[11px] flex items-center gap-1.5 text-[#262626]/65 whitespace-nowrap">
+              {draftSaveStatus === 'saving' ? (
+                <span className="text-[#9C6A2C] font-semibold">Saving…</span>
+              ) : draftSaveStatus === 'error' ? (
+                <span className="text-red-700 font-semibold">Save failed</span>
+              ) : isDirty && draftSaveStatus === 'unsaved' ? (
+                <span className="text-amber-800 font-semibold">Unsaved changes</span>
+              ) : (
+                <span className="text-emerald-800 font-semibold">
+                  Draft saved{lastSavedTimeLabel ? ` · ${lastSavedTimeLabel}` : ''}
+                </span>
+              )}
+              <span className="hidden md:inline text-[#262626]/45">·</span>
+              <span className="hidden md:inline font-mono text-[#782F40]">
+                /{urlPrefix}/{slugValidation.normalizedSlug}
+              </span>
+            </div>
           </div>
-          <h1 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
-            Design Your Celebration Website
-          </h1>
-          <p className="text-sm text-[#262626]/75 leading-relaxed">
-            Free to design with ready-made templates and live previews across 13 Indian celebrations (<em className="font-serif-luxury font-semibold text-[15px] text-[#9C6A2C]">Shagun se sapno tak...</em>). Pay only when you publish, with 0% gift commission.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Undo / Redo */}
+          <div className="hidden sm:inline-flex items-center border border-[#E4D5C3] rounded-lg bg-[#FAF7F2] p-0.5">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={historyPast.length === 0}
+              title="Undo"
+              aria-label="Undo"
+              className="p-1.5 rounded text-[#262626] hover:bg-white disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={historyFuture.length === 0}
+              title="Redo"
+              aria-label="Redo"
+              className="p-1.5 rounded text-[#262626] hover:bg-white disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => handleSaveWizardDraft(false)}
-            className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#E4D5C3]/30 text-[#262626] border border-[#E4D5C3] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            onClick={handleSaveDraftClick}
+            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5 text-[#782F40]" />
-            <span>Save Draft</span>
+            <span className="hidden sm:inline">Save Draft</span>
           </button>
+
           <button
             type="button"
-            onClick={() => handleSaveWizardDraft(true)}
-            className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#E4D5C3]/30 text-[#262626] border border-[#E4D5C3] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            onClick={handleContinueLaterClick}
+            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Clock className="w-3.5 h-3.5 text-[#B89A5E]" />
-            <span>Continue Later</span>
+            <span className="hidden md:inline">Continue Later</span>
           </button>
+
           {onOpenDashboard && (
             <button
               type="button"
-              onClick={onOpenDashboard}
-              className="px-3.5 py-2 rounded-lg bg-[#262626] hover:bg-black text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              onClick={() => handleRequestNavigation('dashboard')}
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#262626] hover:bg-black text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <LayoutDashboard className="w-3.5 h-3.5 text-[#B89A5E]" />
-              <span>Host Dashboard</span>
+              <span className="hidden sm:inline">Host Dashboard</span>
             </button>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* 6-Step Progress Bar & Interactive Step Selector */}
-      <div className="bg-white rounded-2xl border border-[#E4D5C3] p-4 sm:p-5 mb-7 space-y-4">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-[#782F40]">
-            Step {currentStep} of 6: {currentStepMeta.title}
-          </span>
-          <span className="font-semibold text-[#262626]/70 tabular-nums">
-            {progressPercent}% Complete
-          </span>
-        </div>
-        <div className="w-full h-2 bg-[#FAF7F2] border border-[#E4D5C3] rounded-full overflow-hidden">
-          <div
-            className="h-full bg-[#782F40] transition-all duration-300 rounded-full"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          {WIZARD_STEPS.map((s) => {
-            const isActive = s.step === currentStep;
-            const isCompleted = s.step < currentStep;
-            return (
-              <button
-                key={s.step}
-                type="button"
-                onClick={() => {
-                  if (s.step > currentStep && !validateStep(currentStep)) return;
-                  setValidationError(null);
-                  setCurrentStep(s.step);
-                }}
-                className={`px-3 py-2.5 rounded-xl text-left text-xs font-medium border transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#782F40] text-white border-[#782F40] font-semibold shadow-sm'
-                    : isCompleted
-                    ? 'bg-emerald-50/80 text-emerald-900 border-emerald-200'
-                    : 'bg-[#FAF7F2] text-[#262626]/75 border-[#E4D5C3] hover:border-[#B89A5E]'
+      {/* ================================================================= */}
+      {/* ULTRA-COMPACT 6-STEP NAVIGATION BAR                               */}
+      {/* ================================================================= */}
+      <nav
+        aria-label="Website Builder Steps"
+        className="px-3 sm:px-5 py-1.5 bg-[#FAF7F2] border-b border-[#E4D5C3] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
+      >
+        {WIZARD_STEPS.map((s) => {
+          const active = s.step === currentStep;
+          const completed = s.step < currentStep;
+          return (
+            <button
+              key={s.step}
+              type="button"
+              onClick={() => goToStep(s.step)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer border ${
+                active
+                  ? 'bg-[#782F40] text-white border-[#782F40]'
+                  : completed
+                  ? 'bg-white text-emerald-900 border-emerald-200 hover:border-emerald-400'
+                  : 'bg-white text-[#262626]/75 border-[#E4D5C3] hover:border-[#B89A5E]'
+              }`}
+            >
+              <span
+                className={`w-4 h-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${
+                  active
+                    ? 'bg-white/20 text-white'
+                    : completed
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-[#FAF7F2] text-[#262626]/70'
                 }`}
               >
-                <div className="text-[10px] tabular-nums opacity-75">Step 0{s.step}</div>
-                <div className="truncate font-semibold">{s.title}</div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                {completed ? <Check className="w-2.5 h-2.5" /> : s.step}
+              </span>
+              <span className="hidden sm:inline">{s.title}</span>
+              <span className="sm:hidden">{s.short}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      {draftNotice && (
-        <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-2.5 text-xs font-semibold">
-          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-          <span>{draftNotice}</span>
-        </div>
-      )}
-
-      {validationError && (
-        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 flex items-center gap-2.5 text-xs font-semibold">
-          <AlertCircle className="w-4 h-4 text-red-700 shrink-0" />
-          <span>{validationError}</span>
-        </div>
-      )}
-
-      {/* Main Step Card */}
-      <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 sm:p-8 lg:p-10">
-        {/* ================================================================ */}
-        {/* STEP 1: CELEBRATION DETAILS                                      */}
-        {/* ================================================================ */}
-        {currentStep === 1 && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4D5C3] pb-5">
-              <div>
-                <span className="text-xs font-semibold text-[#782F40]">
-                  Step 1 of 6 · Celebration Details
-                </span>
-                <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                  Set Up Your Celebration &amp; Custom URL
-                </h2>
-                <p className="text-sm text-[#262626]/75 mt-1">
-                  Pick from all 13 occasions—starter themes, stories, ceremonies, and wishlist goals auto-fill immediately.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowWorkspaceSwitcher((prev) => !prev)}
-                className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#262626] hover:border-[#782F40] transition-colors cursor-pointer inline-flex items-center gap-1.5 self-start sm:self-auto"
-              >
-                <Users className="w-3.5 h-3.5 text-[#782F40]" />
-                <span>
-                  {showWorkspaceSwitcher
-                    ? 'Hide Existing Demo Tenants'
-                    : `Switch Existing Tenant (${weddings.length})`}
-                </span>
-              </button>
-            </div>
-
-            {showWorkspaceSwitcher && (
-              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
-                <div className="text-xs font-semibold text-[#782F40]">
-                  Jump Directly Into an Existing Multi-Tenant Celebration Workspace:
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {weddings.map((w) => {
-                    const p = getCelebrationProfile(w.celebrationCategory);
-                    const pref = p.slug === 'wedding' ? 'w' : 'c';
-                    return (
-                      <div
-                        key={w.id}
-                        className="p-3.5 rounded-xl bg-white border border-[#E4D5C3] flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-serif-luxury text-lg font-bold text-[#262626] truncate">
-                            {w.coupleNames}
-                          </div>
-                          <div className="text-[11px] text-[#262626]/70 truncate">
-                            /{pref}/{w.slug} · {w.city}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (w.id) setActiveWeddingById(w.id);
-                              loginDemoCouple(
-                                w.ownerEmail,
-                                w.coupleNames,
-                                w.id,
-                                w.slug,
-                                w.weddingDate,
-                                w.city,
-                                w.themeId
-                              );
-                              if (onOpenDashboard) onOpenDashboard();
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-[#782F40] text-white text-[11px] font-semibold hover:bg-[#5E2331] cursor-pointer"
-                          >
-                            Dashboard
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onViewLiveDemo(w.slug)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-semibold text-[#262626] cursor-pointer"
-                          >
-                            Visit
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+      {/* ================================================================= */}
+      {/* MANDATORY SPLIT-SCREEN WORKSPACE: LEFT 55% EDITOR / RIGHT 45% LIVE */}
+      {/* ================================================================= */}
+      <div className="flex-1 flex flex-col lg:flex-row lg:overflow-hidden min-h-0">
+        {/* LEFT PANEL: 55% EDITING CONTROLS (Full width on mobile/tablet) */}
+        <div
+          data-studio-panel="editor"
+          className="w-full lg:w-[55%] flex flex-col bg-white lg:border-r border-[#E4D5C3] lg:h-full min-h-0"
+        >
+          {/* Independently Scrollable Controls Body */}
+          <div
+            ref={editorScrollRef}
+            className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5"
+          >
+            {statusFeedback && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-2 text-xs font-semibold">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>{statusFeedback}</span>
               </div>
             )}
 
-            {/* 13 Celebration Categories */}
-            <div>
-              <label className="block text-xs font-semibold text-[#262626] mb-2">
-                Celebration Category (13 Supported Indian Occasions) *
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-                {CELEBRATION_CATEGORIES.map((cat) => {
-                  const selected = celebrationCategory === cat.slug;
-                  return (
-                    <button
-                      key={cat.slug}
-                      type="button"
-                      onClick={() => applyCategoryDefaults(cat.slug)}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                        selected
-                          ? 'bg-[#782F40] text-white border-[#782F40] shadow-xs'
-                          : 'bg-[#FAF7F2] text-[#262626] border-[#E4D5C3] hover:border-[#B89A5E]'
-                      }`}
-                    >
-                      <div className="text-xs font-bold leading-snug">{cat.title}</div>
-                      <div
-                        className={`text-[10px] mt-0.5 truncate ${
-                          selected ? 'text-white/80' : 'text-[#262626]/65'
-                        }`}
-                      >
-                        {cat.hindiSubtitle}
-                      </div>
-                    </button>
-                  );
-                })}
+            {validationError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 flex items-center gap-2 text-xs font-semibold">
+                <AlertCircle className="w-4 h-4 text-red-700 shrink-0" />
+                <span>{validationError}</span>
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  {activeProfile.honoreeOneLabel} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={partnerOne}
-                  onChange={(e) => setPartnerOne(e.target.value)}
-                  placeholder={activeProfile.honoreeOnePlaceholder}
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  {activeProfile.honoreeTwoLabel}{' '}
-                  {activeProfile.requireSecondHonoree ? '*' : '(Optional)'}
-                </label>
-                <input
-                  type="text"
-                  required={activeProfile.requireSecondHonoree}
-                  value={partnerTwo}
-                  onChange={(e) => setPartnerTwo(e.target.value)}
-                  placeholder={activeProfile.honoreeTwoPlaceholder}
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Calendar Date Picker
-                </label>
-                <input
-                  type="date"
-                  value={weddingDateIso}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setWeddingDateIso(val);
-                    if (val) {
-                      const d = new Date(val + 'T00:00:00');
-                      if (!isNaN(d.getTime())) {
-                        const formatted = d.toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric',
-                        });
-                        setWeddingDate(formatted);
-                        setNewEvtDate(formatted);
-                      }
-                    }
-                  }}
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Formatted Display Date *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={weddingDate}
-                  onChange={(e) => setWeddingDate(e.target.value)}
-                  placeholder="e.g. 18 December 2027"
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Celebration City *
-                </label>
-                <input
-                  type="text"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="e.g. Jodhpur, Rajasthan"
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-1">
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Host Account Email *
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="e.g. kabir.meera@demo.shagunly.in"
-                  className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
-                />
-                {user && (
-                  <p className="text-[11px] text-[#262626]/65 mt-1.5">
-                    Signed in as <strong>{user.coupleNames}</strong>. Completing this wizard creates an independent celebration tenant.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Personalised Website URL Slug *
-                </label>
-                <div className="flex items-center rounded-lg border border-[#E4D5C3] bg-[#FAF7F2] overflow-hidden">
-                  <span className="px-3 py-2.5 bg-[#E4D5C3]/40 text-xs font-mono text-[#262626]/75 border-r border-[#E4D5C3] select-none">
-                    /{urlPrefix}/
-                  </span>
-                  <input
-                    type="text"
-                    value={customSlug}
-                    onChange={(e) => {
-                      setSlugTouchedManually(true);
-                      setCustomSlug(normalizeCoupleSlug(e.target.value));
-                    }}
-                    placeholder="kabir-meera"
-                    className="flex-1 px-3 py-2.5 bg-transparent text-sm font-mono font-semibold text-[#782F40] focus:outline-none"
-                  />
-                </div>
-                <div
-                  className={`mt-2 px-3 py-2 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2 ${
-                    slugValidation.isAvailable
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-amber-50 border-amber-200 text-amber-900'
-                  }`}
-                >
-                  <span className="font-semibold">{slugValidation.statusMessage}</span>
-                  {slugValidation.suggestions.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {slugValidation.suggestions.slice(0, 3).map((sug) => (
-                        <button
-                          key={sug}
-                          type="button"
-                          onClick={() => {
-                            setSlugTouchedManually(true);
-                            setCustomSlug(sug);
-                          }}
-                          className="px-2 py-0.5 rounded bg-white border border-amber-300 font-mono text-[11px] text-[#782F40] hover:border-[#782F40] cursor-pointer"
-                        >
-                          /{urlPrefix}/{sug}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ================================================================ */}
-        {/* STEP 2: CHOOSE YOUR THEME                                        */}
-        {/* ================================================================ */}
-        {currentStep === 2 && (
-          <div className="space-y-7">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div>
-                <span className="text-xs font-semibold text-[#782F40]">
-                  Step 2 of 6 · 23 Curated Indian &amp; Contemporary Themes
-                </span>
-                <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                  Choose Your Theme, Colour Palette &amp; Layout
-                </h2>
-                <p className="text-sm text-[#262626]/75 mt-1">
-                  Preview all 23 ready-to-use visual themes free. Switch palettes or reset back to theme defaults in one click.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleResetToThemeDefaults}
-                className="px-4 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer self-start"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset to Theme Defaults</span>
-              </button>
-            </div>
-
-            {/* Category filter bar */}
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { id: 'all' as const, label: `All ${ALL_WEBSITE_THEMES.length} Themes` },
-                { id: 'standard' as const, label: 'Standard' },
-                { id: 'premium' as const, label: 'Premium' },
-                { id: 'exclusive' as const, label: 'Shahi Exclusive' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setThemeFilter(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    themeFilter === tab.id
-                      ? 'bg-[#782F40] text-white border-[#782F40]'
-                      : 'bg-[#FAF7F2] text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Large Visual Theme Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-[540px] overflow-y-auto pr-1">
-              {filteredThemes.map((theme) => {
-                const isSelected = selectedThemeId === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    onClick={() => applyThemeSelection(theme)}
-                    className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'ring-2 ring-[#782F40]/40 shadow-md scale-[1.01]'
-                        : 'hover:shadow-sm'
-                    }`}
-                    style={{
-                      backgroundColor: theme.canvasBg,
-                      borderColor: isSelected ? theme.primaryColor : theme.borderColor,
-                      color: theme.textColor,
-                    }}
-                  >
-                    <div>
-                      <div className="relative h-28 overflow-hidden">
-                        <OptimizedPicture
-                          src={theme.previewImage}
-                          alt={theme.name}
-                          className="w-full h-full object-cover"
-                        />
-                        <div
-                          className="absolute inset-0"
-                          style={{
-                            background: `linear-gradient(to top, ${theme.canvasBg} 4%, transparent 65%)`,
-                          }}
-                        />
-                        <span
-                          className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold shadow-xs"
-                          style={{
-                            backgroundColor: theme.badgeBg,
-                            color: theme.primaryColor,
-                          }}
-                        >
-                          {theme.tierCategory === 'exclusive'
-                            ? 'Shahi Exclusive'
-                            : theme.tierCategory === 'premium'
-                            ? 'Premium'
-                            : 'Standard'}
-                        </span>
-                      </div>
-
-                      <div className="p-4 pt-2 space-y-1.5">
-                        <div
-                          className="text-[11px] font-bold truncate"
-                          style={{ color: theme.primaryColor }}
-                        >
-                          {theme.festiveMoodTag}
-                        </div>
-                        <h3 className="font-serif-luxury text-xl font-bold leading-snug">
-                          {theme.name}
-                        </h3>
-                        <p className="text-xs opacity-80 line-clamp-2 leading-relaxed">
-                          {theme.tagline}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div
-                      className="px-4 py-2.5 border-t flex items-center justify-between"
-                      style={{
-                        borderColor: theme.borderColor,
-                        backgroundColor: theme.surfaceBg,
-                      }}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        {[
-                          theme.primaryColor,
-                          theme.accentColor,
-                          theme.secondaryAccentColor,
-                          theme.canvasBg,
-                        ].map((hex, i) => (
-                          <span
-                            key={i}
-                            className="w-3.5 h-3.5 rounded-full border border-black/25"
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                      </div>
-                      <span
-                        className="text-xs font-bold"
-                        style={{ color: theme.primaryColor }}
-                      >
-                        {isSelected ? 'Selected ✓' : 'Choose Theme'}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Suggested Colour Palettes & Ready-Made Website Layout */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-5 border-t border-[#E4D5C3]">
-              <div className="lg:col-span-6 space-y-3">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#782F40]">
-                  <Palette className="w-4 h-4 text-[#B89A5E]" />
-                  <span>Suggested Colour Palettes (One-Click Accent Presets)</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {SUGGESTED_COLOUR_PALETTES.map((pal) => {
-                    const active =
-                      primaryColor === pal.primaryColor &&
-                      accentColor === pal.accentColor &&
-                      canvasBg === pal.canvasBg;
-                    return (
-                      <button
-                        key={pal.id}
-                        type="button"
-                        onClick={() => {
-                          setPrimaryColor(pal.primaryColor);
-                          setAccentColor(pal.accentColor);
-                          setCanvasBg(pal.canvasBg);
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                          active
-                            ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
-                            : 'border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#B89A5E]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 mb-1.5">
-                          <span
-                            className="w-4 h-4 rounded-full border border-black/20"
-                            style={{ backgroundColor: pal.primaryColor }}
-                          />
-                          <span
-                            className="w-4 h-4 rounded-full border border-black/20"
-                            style={{ backgroundColor: pal.accentColor }}
-                          />
-                          <span
-                            className="w-4 h-4 rounded-full border border-black/20"
-                            style={{ backgroundColor: pal.canvasBg }}
-                          />
-                        </div>
-                        <div className="text-[11px] font-semibold text-[#262626] truncate">
-                          {pal.label}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="lg:col-span-6 space-y-3">
-                <div className="text-xs font-bold text-[#782F40]">
-                  Ready-Made Website Layout
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {WEBSITE_LAYOUT_OPTIONS.map((opt) => {
-                    const active = websiteLayout === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setWebsiteLayout(opt.id)}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
-                          active
-                            ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
-                            : 'border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#B89A5E]'
-                        }`}
-                      >
-                        <div className="text-[10px] font-bold text-[#782F40]">{opt.badge}</div>
-                        <div className="text-xs font-bold text-[#262626]">{opt.label}</div>
-                        <p className="text-[11px] text-[#262626]/70 leading-snug line-clamp-2">
-                          {opt.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ================================================================ */}
-        {/* STEP 3: PERSONALISE YOUR WEBSITE                                 */}
-        {/* ================================================================ */}
-        {currentStep === 3 && (
-          <div className="space-y-7">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <span className="text-xs font-semibold text-[#782F40]">
-                  Step 3 of 6 · Personalise Photos, Copy &amp; Framing
-                </span>
-                <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                  Personalise Photographs &amp; {activeProfile.storyKicker}
-                </h2>
-                <p className="text-sm text-[#262626]/75 mt-1">
-                  Select a curated hero photograph or upload your own, position it effortlessly, and refine your welcome message.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setWelcomeNote(activeProfile.defaultWelcomeNote);
-                  setStoryExcerpt(activeProfile.defaultStoryExcerpt);
-                  setFullStory(activeProfile.defaultFullStory);
-                  setThankYouNote(activeProfile.defaultThankYouNote);
-                  setDraftNotice(`Reset copy to ${activeProfile.title} occasion defaults.`);
-                  setTimeout(() => setDraftNotice(null), 3500);
-                }}
-                className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#782F40] hover:border-[#782F40] cursor-pointer inline-flex items-center gap-1.5 self-start"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Copy to Occasion Defaults</span>
-              </button>
-            </div>
+            )}
 
             {mediaNotice && (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
-                {mediaNotice}
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2">
+                <span>{mediaNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setMediaNotice(null)}
+                  className="text-emerald-700 hover:opacity-75 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
             )}
 
-            {/* Cover Image Picker + Image Positioning Controls */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 space-y-4">
-                <div className="text-xs font-bold text-[#262626]">
-                  Choose Curated Cover Photograph or Upload Your Own
+            {/* ============================================================ */}
+            {/* STEP 1: CELEBRATION DETAILS                                  */}
+            {/* ============================================================ */}
+            {currentStep === 1 && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
+                  <div>
+                    <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      1. Celebration Details
+                    </h1>
+                    <p className="text-xs text-[#262626]/70">
+                      Every detail updates your live celebration preview instantaneously.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowWorkspaceSwitcher((prev) => !prev)}
+                    className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#262626] hover:border-[#782F40] cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Users className="w-3.5 h-3.5 text-[#782F40]" />
+                    <span>{showWorkspaceSwitcher ? 'Hide Tenants' : `Demo Tenants (${weddings.length})`}</span>
+                  </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {CURATED_STUDIO_GALLERY_ASSETS.map((asset) => {
-                    const isSelected = heroImage === asset.url;
-                    return (
-                      <button
-                        key={asset.id}
-                        type="button"
-                        onClick={() => {
-                          setHeroImage(asset.url);
-                          if (asset.category === 'portrait') setCoupleImage(asset.url);
-                        }}
-                        className={`rounded-xl border overflow-hidden text-left transition-all cursor-pointer ${
-                          isSelected
-                            ? 'border-[#782F40] ring-2 ring-[#782F40]/30'
-                            : 'border-[#E4D5C3] hover:border-[#B89A5E]'
-                        }`}
-                      >
-                        <div className="aspect-4/3 bg-[#FAF7F2]">
+
+                {showWorkspaceSwitcher && (
+                  <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5">
+                    <div className="text-xs font-semibold text-[#782F40]">
+                      Open Existing Demo Celebration Workspace:
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {weddings.map((w) => {
+                        const p = getCelebrationProfile(w.celebrationCategory);
+                        const pref = p.slug === 'wedding' ? 'w' : 'c';
+                        return (
+                          <div
+                            key={w.id}
+                            className="p-2.5 rounded-lg bg-white border border-[#E4D5C3] flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#262626] truncate">
+                                {w.coupleNames}
+                              </div>
+                              <div className="text-[10px] text-[#262626]/65 truncate">
+                                /{pref}/{w.slug}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (w.id) setActiveWeddingById(w.id);
+                                  loginDemoCouple(
+                                    w.ownerEmail,
+                                    w.coupleNames,
+                                    w.id,
+                                    w.slug,
+                                    w.weddingDate,
+                                    w.city,
+                                    w.themeId
+                                  );
+                                  if (onOpenDashboard) onOpenDashboard();
+                                }}
+                                className="px-2 py-1 rounded bg-[#782F40] text-white text-[10px] font-semibold cursor-pointer"
+                              >
+                                Dashboard
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onViewLiveDemo(w.slug)}
+                                className="px-2 py-1 rounded bg-[#FAF7F2] border border-[#E4D5C3] text-[10px] font-semibold cursor-pointer"
+                              >
+                                Visit
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 13 Celebration Categories */}
+                <div>
+                  <label className="block text-xs font-semibold text-[#262626] mb-1.5">
+                    Celebration Category (13 Indian Occasions) *
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
+                    {CELEBRATION_CATEGORIES.map((cat) => {
+                      const selected = draft.celebrationCategory === cat.slug;
+                      return (
+                        <button
+                          key={cat.slug}
+                          type="button"
+                          onClick={() => handleApplyCategoryDefaults(cat.slug)}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            selected
+                              ? 'bg-[#782F40] text-white border-[#782F40]'
+                              : 'bg-[#FAF7F2] text-[#262626] border-[#E4D5C3] hover:border-[#B89A5E]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold leading-snug truncate">{cat.title}</div>
+                          <div
+                            className={`text-[10px] truncate ${
+                              selected ? 'text-white/80' : 'text-[#262626]/65'
+                            }`}
+                          >
+                            {cat.hindiSubtitle}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Celebration Name & Honorees */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      Celebration Name / Heading Tag
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.celebrationTitle}
+                      onChange={(e) => updateDraft({ celebrationTitle: e.target.value })}
+                      placeholder={activeProfile.shortTag}
+                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      {activeProfile.honoreeOneLabel} *
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.partnerOne}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateDraft((prev) => ({
+                          ...prev,
+                          partnerOne: val,
+                          customSlug: prev.slugTouchedManually
+                            ? prev.customSlug
+                            : generateSlugFromPartnerNames(val, prev.partnerTwo),
+                        }));
+                      }}
+                      placeholder={activeProfile.honoreeOnePlaceholder}
+                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      {activeProfile.honoreeTwoLabel}{' '}
+                      {activeProfile.requireSecondHonoree ? '*' : '(Optional)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.partnerTwo}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateDraft((prev) => ({
+                          ...prev,
+                          partnerTwo: val,
+                          customSlug: prev.slugTouchedManually
+                            ? prev.customSlug
+                            : generateSlugFromPartnerNames(prev.partnerOne, val),
+                        }));
+                      }}
+                      placeholder={activeProfile.honoreeTwoPlaceholder}
+                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-sm text-[#262626]"
+                    />
+                  </div>
+                </div>
+
+                {/* Date, Time & City */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      Calendar Date
+                    </label>
+                    <input
+                      type="date"
+                      value={draft.weddingDateIso}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        let formatted = draft.weddingDate;
+                        if (val) {
+                          const d = new Date(val + 'T00:00:00');
+                          if (!isNaN(d.getTime())) {
+                            formatted = d.toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'long',
+                              year: 'numeric',
+                            });
+                            setNewEvtDate(formatted);
+                          }
+                        }
+                        updateDraft({ weddingDateIso: val, weddingDate: formatted });
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      Display Date *
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.weddingDate}
+                      onChange={(e) => updateDraft({ weddingDate: e.target.value })}
+                      placeholder="18 December 2027"
+                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      Celebration Time
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.celebrationTime}
+                      onChange={(e) => updateDraft({ celebrationTime: e.target.value })}
+                      placeholder="7:00 PM Onwards"
+                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      City / Location
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.city}
+                      onChange={(e) => updateDraft({ city: e.target.value })}
+                      placeholder="Jodhpur, Rajasthan"
+                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                  </div>
+                </div>
+
+                {/* Cover Photo Upload & Curated Strip */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#262626]">
+                      Cover Photograph
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label className="px-3 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                        <Upload className="w-3.5 h-3.5 text-[#E4D5C3]" />
+                        <span>{uploadingImage ? 'Uploading…' : 'Upload Cover Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          disabled={uploadingImage}
+                          onChange={(e) => handleImageFileUpload(e, 'hero')}
+                        />
+                      </label>
+                      {draft.heroImage && (
+                        <button
+                          type="button"
+                          onClick={() => updateDraft({ heroImage: '' })}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-semibold text-[#262626]/80 hover:text-red-700 cursor-pointer"
+                        >
+                          Clear Photo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {CURATED_STUDIO_GALLERY_ASSETS.slice(0, 6).map((asset) => {
+                      const active = draft.heroImage === asset.url;
+                      return (
+                        <button
+                          key={asset.id}
+                          type="button"
+                          onClick={() => updateDraft({ heroImage: asset.url })}
+                          className={`rounded-lg overflow-hidden border aspect-4/3 cursor-pointer ${
+                            active
+                              ? 'border-[#782F40] ring-2 ring-[#782F40]/30'
+                              : 'border-[#E4D5C3]'
+                          }`}
+                          title={asset.label}
+                        >
                           <OptimizedPicture
                             src={asset.url}
                             alt={asset.label}
                             className="w-full h-full object-cover"
                           />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Welcome Message */}
+                <div>
+                  <label className="block text-xs font-semibold text-[#262626] mb-1">
+                    Welcome Message for Guests
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draft.welcomeNote}
+                    onChange={(e) => updateDraft({ welcomeNote: e.target.value })}
+                    placeholder="Share a warm welcome note with your family & loved ones..."
+                    className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
+                  />
+                </div>
+
+                {/* Host Email & Website URL Slug */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      Host Account Email *
+                    </label>
+                    <input
+                      type="email"
+                      value={draft.email}
+                      onChange={(e) => updateDraft({ email: e.target.value })}
+                      placeholder="host@example.com"
+                      className="w-full px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                    {user && (
+                      <p className="text-[10px] text-[#262626]/65 mt-1">
+                        Signed in as <strong>{user.coupleNames}</strong>.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#262626] mb-1">
+                      Website URL Slug *
+                    </label>
+                    <div className="flex items-center rounded-lg border border-[#E4D5C3] bg-[#FAF7F2] overflow-hidden">
+                      <span className="px-2.5 py-2 bg-[#E4D5C3]/40 text-xs font-mono text-[#262626]/75 border-r border-[#E4D5C3]">
+                        /{urlPrefix}/
+                      </span>
+                      <input
+                        type="text"
+                        value={draft.customSlug}
+                        onChange={(e) =>
+                          updateDraft({
+                            slugTouchedManually: true,
+                            customSlug: normalizeCoupleSlug(e.target.value),
+                          })
+                        }
+                        placeholder="your-celebration"
+                        className="flex-1 px-2.5 py-2 bg-transparent text-xs font-mono font-semibold text-[#782F40] focus:outline-none"
+                      />
+                    </div>
+                    <div
+                      className={`mt-1.5 text-[11px] font-semibold ${
+                        slugValidation.isAvailable ? 'text-emerald-800' : 'text-amber-800'
+                      }`}
+                    >
+                      {slugValidation.statusMessage}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* STEP 2: CHOOSE YOUR THEME (ALL 23 VISUAL THEMES)             */}
+            {/* ============================================================ */}
+            {currentStep === 2 && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
+                  <div>
+                    <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      2. Choose Your Theme ({ALL_WEBSITE_THEMES.length} Ready Themes)
+                    </h1>
+                    <p className="text-xs text-[#262626]/70">
+                      Click any theme to preview colours, typography &amp; motifs instantly. Custom palettes &amp; layouts live in Step 3.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { id: 'all' as const, label: `All (${ALL_WEBSITE_THEMES.length})` },
+                    { id: 'standard' as const, label: 'Standard' },
+                    { id: 'premium' as const, label: 'Premium' },
+                    { id: 'exclusive' as const, label: 'Shahi Exclusive' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setThemeFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        themeFilter === tab.id
+                          ? 'bg-[#782F40] text-white border-[#782F40]'
+                          : 'bg-[#FAF7F2] text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {filteredThemes.map((theme) => {
+                    const isSelected = draft.selectedThemeId === theme.id;
+                    const requiresHigherPlan =
+                      theme.minTierOrder > hostEntitlements.tierOrder;
+
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => handleSelectThemeSpec(theme)}
+                        className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? 'ring-2 ring-[#782F40]/40 shadow-md'
+                            : 'hover:shadow-sm'
+                        }`}
+                        style={{
+                          backgroundColor: theme.canvasBg,
+                          borderColor: isSelected ? theme.primaryColor : theme.borderColor,
+                          color: theme.textColor,
+                        }}
+                      >
+                        <div>
+                          <div className="relative h-24 overflow-hidden">
+                            <OptimizedPicture
+                              src={theme.previewImage}
+                              alt={theme.name}
+                              className="w-full h-full object-cover"
+                            />
+                            <div
+                              className="absolute inset-0"
+                              style={{
+                                background: `linear-gradient(to top, ${theme.canvasBg} 5%, transparent 65%)`,
+                              }}
+                            />
+                            <span
+                              className="absolute top-2 right-2 px-2 py-0.5 rounded text-[10px] font-bold"
+                              style={{
+                                backgroundColor: theme.badgeBg,
+                                color: theme.primaryColor,
+                              }}
+                            >
+                              {theme.tierCategory === 'exclusive'
+                                ? 'Shahi Exclusive'
+                                : theme.tierCategory === 'premium'
+                                ? 'Premium'
+                                : 'Standard'}
+                            </span>
+                          </div>
+
+                          <div className="p-3.5 pt-1.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="font-serif-luxury text-lg font-bold leading-snug truncate">
+                                {theme.name}
+                              </h3>
+                              {isSelected && (
+                                <CheckCircle2
+                                  className="w-4 h-4 shrink-0"
+                                  style={{ color: theme.primaryColor }}
+                                />
+                              )}
+                            </div>
+                            <p className="text-[11px] opacity-80 line-clamp-2">
+                              {theme.tagline}
+                            </p>
+                          </div>
                         </div>
-                        <div className="p-2 bg-white text-[11px] font-semibold flex items-center justify-between gap-1">
-                          <span className="truncate">{asset.label}</span>
-                          {isSelected && <span className="text-[#782F40]">✓</span>}
+
+                        <div
+                          className="px-3.5 py-2 border-t flex items-center justify-between text-[11px]"
+                          style={{
+                            borderColor: theme.borderColor,
+                            backgroundColor: theme.surfaceBg,
+                          }}
+                        >
+                          <div className="flex items-center gap-1">
+                            {[
+                              theme.primaryColor,
+                              theme.accentColor,
+                              theme.secondaryAccentColor,
+                              theme.canvasBg,
+                            ].map((hex, i) => (
+                              <span
+                                key={i}
+                                className="w-3 h-3 rounded-full border border-black/20"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                          <span className="font-semibold" style={{ color: theme.primaryColor }}>
+                            {requiresHigherPlan
+                              ? `Preview · Unlocks Tier ${theme.minTierOrder}+`
+                              : isSelected
+                              ? 'Active ✓'
+                              : 'Included'}
+                          </span>
                         </div>
                       </button>
                     );
                   })}
                 </div>
+              </div>
+            )}
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <label className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
-                    <Upload className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                    <span>{uploadingImage ? 'Uploading...' : 'Upload Cover Photo'}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      disabled={uploadingImage}
-                      onChange={(e) => handleImageFileUpload(e, 'hero')}
-                    />
-                  </label>
-                  <label className="px-4 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
-                    <Upload className="w-3.5 h-3.5 text-[#782F40]" />
-                    <span>Upload Honoree Portrait</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      disabled={uploadingImage}
-                      onChange={(e) => handleImageFileUpload(e, 'couple')}
-                    />
-                  </label>
-                </div>
-
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={customUrlInput}
-                    onChange={(e) => setCustomUrlInput(e.target.value)}
-                    placeholder="Or paste an HTTPS photograph URL..."
-                    className="flex-1 px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                  />
+            {/* ============================================================ */}
+            {/* STEP 3: PERSONALISE YOUR WEBSITE                             */}
+            {/* ============================================================ */}
+            {currentStep === 3 && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
+                  <div>
+                    <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      3. Personalise Your Website
+                    </h1>
+                    <p className="text-xs text-[#262626]/70">
+                      Choose layout, colours, font pairing, photos, story &amp; section visibility.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={handleApplySafeImageUrl}
-                    className="px-4 py-2 rounded-lg bg-[#262626] text-white text-xs font-semibold cursor-pointer"
+                    onClick={handleResetToThemeDefaults}
+                    className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    Apply URL
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset to Theme Defaults</span>
                   </button>
                 </div>
-              </div>
 
-              {/* Simple Image Positioning Controls & Live Crop Preview */}
-              <div className="lg:col-span-5 p-4 rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-4">
-                <div className="text-xs font-bold text-[#782F40]">
-                  Cover Photo Framing &amp; Positioning
-                </div>
-                <div className="relative h-44 rounded-xl overflow-hidden border border-[#E4D5C3]">
-                  <img
-                    src={heroImage}
-                    alt="Cover framing preview"
-                    className="w-full h-full object-cover transition-transform duration-200"
-                    style={{
-                      objectPosition: focalPointObjectPosition,
-                      transform: `scale(${heroImageTransform.zoomPct / 100})`,
-                    }}
-                  />
-                  <div
-                    className="absolute inset-0 flex items-end p-4"
-                    style={{
-                      backgroundColor: `rgba(20, 12, 14, ${heroImageTransform.overlayOpacityPct / 100})`,
-                    }}
-                  >
-                    <div className="text-white">
-                      <div className="text-[10px] uppercase tracking-wider opacity-85">
-                        {activeProfile.title}
-                      </div>
-                      <div className="font-serif-luxury text-xl font-bold">{displayHonorees}</div>
-                    </div>
+                {/* Layout Selector */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-[#782F40]">
+                    Website Layout Structure
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {WEBSITE_LAYOUT_OPTIONS.map((opt) => {
+                      const active = draft.websiteLayout === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateDraft({ websiteLayout: opt.id })}
+                          className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                            active
+                              ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
+                              : 'border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#B89A5E]'
+                          }`}
+                        >
+                          <div className="text-[10px] font-bold text-[#782F40]">{opt.badge}</div>
+                          <div className="text-xs font-bold text-[#262626] mt-0.5">{opt.label}</div>
+                          <p className="text-[11px] text-[#262626]/70 line-clamp-2 mt-0.5">
+                            {opt.description}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div>
-                  <div className="text-[11px] font-semibold text-[#262626] mb-1.5">Focal Point</div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {(['center', 'top', 'bottom', 'left', 'right'] as const).map((fp) => (
-                      <button
-                        key={fp}
-                        type="button"
-                        onClick={() =>
-                          setHeroImageTransform((prev) => ({ ...prev, focalPoint: fp }))
-                        }
-                        className={`py-1.5 rounded-lg text-[11px] font-semibold capitalize border cursor-pointer ${
-                          heroImageTransform.focalPoint === fp
-                            ? 'bg-[#782F40] text-white border-[#782F40]'
-                            : 'bg-white text-[#262626] border-[#E4D5C3]'
-                        }`}
-                      >
-                        {fp}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="flex justify-between text-[11px] font-semibold text-[#262626] mb-1">
-                      <span>Zoom</span>
-                      <span className="tabular-nums">{heroImageTransform.zoomPct}%</span>
+                {/* Colour Palette & Font Pairing */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E4D5C3]">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
+                      <Palette className="w-3.5 h-3.5 text-[#B89A5E]" />
+                      <span>Colour Palette</span>
                     </div>
-                    <input
-                      type="range"
-                      min={100}
-                      max={125}
-                      value={heroImageTransform.zoomPct}
-                      onChange={(e) =>
-                        setHeroImageTransform((prev) => ({
-                          ...prev,
-                          zoomPct: Number(e.target.value),
-                        }))
-                      }
-                      className="w-full accent-[#782F40]"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-[11px] font-semibold text-[#262626] mb-1">
-                      <span>Contrast Tint</span>
-                      <span className="tabular-nums">{heroImageTransform.overlayOpacityPct}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={10}
-                      max={60}
-                      value={heroImageTransform.overlayOpacityPct}
-                      onChange={(e) =>
-                        setHeroImageTransform((prev) => ({
-                          ...prev,
-                          overlayOpacityPct: Number(e.target.value),
-                        }))
-                      }
-                      className="w-full accent-[#782F40]"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Celebration Copy Fields */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E4D5C3]">
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Welcome Message for Guests
-                </label>
-                <textarea
-                  rows={3}
-                  value={welcomeNote}
-                  onChange={(e) => setWelcomeNote(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Personalised Thank-You Message
-                </label>
-                <textarea
-                  rows={3}
-                  value={thankYouNote}
-                  onChange={(e) => setThankYouNote(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Headline Story Quote
-                </label>
-                <textarea
-                  rows={2}
-                  value={storyExcerpt}
-                  onChange={(e) => setStoryExcerpt(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  {activeProfile.storyHeading} (Full Narrative)
-                </label>
-                <textarea
-                  rows={2}
-                  value={fullStory}
-                  onChange={(e) => setFullStory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                />
-              </div>
-            </div>
-
-            {/* Optional Advanced Customisation Controls (COLLAPSED BY DEFAULT) */}
-            <div className="rounded-2xl border border-[#E4D5C3] overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowAdvancedStyling((prev) => !prev)}
-                className="w-full px-5 py-3.5 bg-[#FAF7F2] flex items-center justify-between text-left cursor-pointer hover:bg-[#E4D5C3]/25 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-[#782F40]" />
-                  <div>
-                    <div className="text-xs font-bold text-[#262626]">
-                      Optional Advanced Customisation Controls
-                    </div>
-                    <div className="text-[11px] text-[#262626]/65">
-                      Predefined font pairings, cover arch styles, liquid entrance motion, and guest privacy settings.
-                    </div>
-                  </div>
-                </div>
-                {showAdvancedStyling ? (
-                  <ChevronUp className="w-4 h-4 text-[#782F40]" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-[#782F40]" />
-                )}
-              </button>
-
-              {showAdvancedStyling && (
-                <div className="p-5 bg-white border-t border-[#E4D5C3] space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#262626] mb-1">
-                        Predefined Font Combination
-                      </label>
-                      <select
-                        value={fontPairing}
-                        onChange={(e) => setFontPairing(e.target.value as FontPairingStyle)}
-                        className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                      >
-                        {WEBSITE_FONT_PAIRINGS.map((fp) => (
-                          <option key={fp.id} value={fp.id}>
-                            {fp.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#262626] mb-1">
-                        Cover Layout Architecture
-                      </label>
-                      <select
-                        value={coverLayout}
-                        onChange={(e) => setCoverLayout(e.target.value as CoverLayoutStyle)}
-                        className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                      >
-                        {WEBSITE_COVER_LAYOUTS.map((cl) => (
-                          <option key={cl.id} value={cl.id}>
-                            {cl.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#262626] mb-1">
-                        Entrance &amp; Liquid Motion Preset
-                      </label>
-                      <select
-                        value={animationsEnabled ? animationId : 'none'}
-                        onChange={(e) => {
-                          const val = e.target.value as WebsiteAnimationId;
-                          if (val === 'none') {
-                            setAnimationsEnabled(false);
-                            setAnimationId('none');
-                          } else {
-                            setAnimationsEnabled(true);
-                            setAnimationId(val);
-                          }
-                        }}
-                        className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                      >
-                        {WEBSITE_ANIMATIONS.map((an) => (
-                          <option key={an.id} value={an.id}>
-                            {an.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Privacy & Visibility Controls */}
-                  <div className="space-y-3 pt-2 border-t border-[#E4D5C3]">
-                    <div className="text-xs font-bold text-[#782F40]">
-                      Website Visibility &amp; Guest Privacy
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {[
-                        {
-                          id: 'public' as WebsiteVisibilityType,
-                          title: 'Public',
-                          desc: 'Visible to anyone opening your website link.',
-                          icon: Globe,
-                        },
-                        {
-                          id: 'unlisted' as WebsiteVisibilityType,
-                          title: 'Unlisted',
-                          desc: 'Accessible via direct link; hidden from search engines.',
-                          icon: EyeOff,
-                        },
-                        {
-                          id: 'private' as WebsiteVisibilityType,
-                          title: 'Private',
-                          desc: 'Restricted to owners and co-owners.',
-                          icon: Lock,
-                        },
-                      ].map((opt) => {
-                        const Icon = opt.icon;
-                        const active = visibility === opt.id;
+                    <div className="grid grid-cols-2 gap-2">
+                      {SUGGESTED_COLOUR_PALETTES.map((pal) => {
+                        const active =
+                          draft.primaryColor === pal.primaryColor &&
+                          draft.accentColor === pal.accentColor &&
+                          draft.canvasBg === pal.canvasBg;
                         return (
                           <button
-                            key={opt.id}
+                            key={pal.id}
                             type="button"
-                            onClick={() => setVisibility(opt.id)}
-                            className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                            onClick={() =>
+                              updateDraft({
+                                primaryColor: pal.primaryColor,
+                                accentColor: pal.accentColor,
+                                canvasBg: pal.canvasBg,
+                              })
+                            }
+                            className={`p-2 rounded-lg border text-left cursor-pointer flex items-center gap-2 ${
                               active
                                 ? 'border-[#782F40] bg-[#782F40]/5'
                                 : 'border-[#E4D5C3] bg-[#FAF7F2]'
                             }`}
                           >
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-xs font-bold text-[#262626]">{opt.title}</span>
-                              <Icon className="w-3.5 h-3.5 text-[#782F40]" />
+                            <div className="flex items-center -space-x-1 shrink-0">
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-white"
+                                style={{ backgroundColor: pal.primaryColor }}
+                              />
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-white"
+                                style={{ backgroundColor: pal.accentColor }}
+                              />
                             </div>
-                            <p className="text-[11px] text-[#262626]/70">{opt.desc}</p>
+                            <span className="text-[11px] font-semibold truncate">{pal.label}</span>
                           </button>
                         );
                       })}
                     </div>
+                  </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {[
-                        {
-                          label: 'Hide ceremony venue publicly',
-                          checked: hideVenue,
-                          onChange: setHideVenue,
-                        },
-                        {
-                          label: 'Hide wishlist target amounts publicly',
-                          checked: hideTargetAmounts,
-                          onChange: setHideTargetAmounts,
-                        },
-                        {
-                          label: 'Hide contribution progress bars publicly',
-                          checked: hideContributionProgress,
-                          onChange: setHideContributionProgress,
-                        },
-                        {
-                          label: 'Hide contributor names publicly',
-                          checked: hideContributorNamesPublicly,
-                          onChange: setHideContributorNamesPublicly,
-                        },
-                        {
-                          label: 'Require host approval before guestbook wishes appear',
-                          checked: guestbookModerationEnabled,
-                          onChange: setGuestbookModerationEnabled,
-                        },
-                        {
-                          label: 'Disable public digital guestbook',
-                          checked: disableGuestbook,
-                          onChange: setDisableGuestbook,
-                        },
-                      ].map((item) => (
-                        <label
-                          key={item.label}
-                          className="flex items-center justify-between p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-medium text-[#262626] cursor-pointer"
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-[#782F40]">
+                      Typography Font Pairing
+                    </label>
+                    <select
+                      value={draft.fontPairing}
+                      onChange={(e) =>
+                        updateDraft({ fontPairing: e.target.value as FontPairingStyle })
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-medium text-[#262626]"
+                    >
+                      {WEBSITE_FONT_PAIRINGS.map((fp) => (
+                        <option key={fp.id} value={fp.id}>
+                          {fp.label}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="block text-[11px] font-semibold text-[#262626] pt-1">
+                      Welcome Message
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={draft.welcomeNote}
+                      onFocus={() => dispatchPreviewCommand('scroll_to_top')}
+                      onChange={(e) => updateDraft({ welcomeNote: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
+                    />
+                  </div>
+                </div>
+
+                {/* Cover Photo Framing & Positioning */}
+                <div
+                  ref={step3HeroSectionRef}
+                  className={`p-4 rounded-xl border space-y-3 transition-colors ${
+                    highlightedStep3Section === 'hero'
+                      ? 'bg-[#782F40]/5 border-[#782F40]'
+                      : 'bg-[#FAF7F2] border-[#E4D5C3]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => dispatchPreviewCommand('scroll_to_top')}
+                      className="text-xs font-bold text-[#782F40] hover:underline cursor-pointer"
+                    >
+                      Cover &amp; Honoree Photo Positioning
+                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-2.5 py-1 rounded-lg bg-[#782F40] text-white text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
+                        <Upload className="w-3 h-3" />
+                        <span>Cover</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          disabled={uploadingImage}
+                          onChange={(e) => handleImageFileUpload(e, 'hero')}
+                        />
+                      </label>
+                      <label className="px-2.5 py-1 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
+                        <Upload className="w-3 h-3 text-[#782F40]" />
+                        <span>Portrait</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          disabled={uploadingImage}
+                          onChange={(e) => handleImageFileUpload(e, 'couple')}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <div className="relative h-28 rounded-xl overflow-hidden border border-[#E4D5C3]">
+                      {draft.heroImage ? (
+                        <img
+                          src={draft.heroImage}
+                          alt="Cover preview"
+                          className="w-full h-full object-cover"
+                          style={{
+                            objectPosition: focalPointObjectPosition,
+                            transform: `scale(${draft.heroImageTransform.zoomPct / 100})`,
+                          }}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-white text-xs text-[#262626]/55">
+                          No cover image
+                        </div>
+                      )}
+                      <div
+                        className="absolute inset-0 pointer-events-none"
+                        style={{
+                          backgroundColor: `rgba(20, 12, 14, ${
+                            draft.heroImageTransform.overlayOpacityPct / 100
+                          })`,
+                        }}
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-5 gap-1">
+                        {(['center', 'top', 'bottom', 'left', 'right'] as const).map((fp) => (
+                          <button
+                            key={fp}
+                            type="button"
+                            onClick={() =>
+                              updateDraft((prev) => ({
+                                ...prev,
+                                heroImageTransform: {
+                                  ...prev.heroImageTransform,
+                                  focalPoint: fp,
+                                },
+                              }))
+                            }
+                            className={`py-1 rounded text-[10px] font-semibold capitalize border cursor-pointer ${
+                              draft.heroImageTransform.focalPoint === fp
+                                ? 'bg-[#782F40] text-white border-[#782F40]'
+                                : 'bg-white border-[#E4D5C3]'
+                            }`}
+                          >
+                            {fp}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="w-12 shrink-0">Zoom</span>
+                        <input
+                          type="range"
+                          min={100}
+                          max={125}
+                          value={draft.heroImageTransform.zoomPct}
+                          onChange={(e) =>
+                            updateDraft((prev) => ({
+                              ...prev,
+                              heroImageTransform: {
+                                ...prev.heroImageTransform,
+                                zoomPct: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="flex-1 accent-[#782F40]"
+                        />
+                        <span className="tabular-nums w-9 text-right">
+                          {draft.heroImageTransform.zoomPct}%
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="url"
+                          value={coverUrlInput}
+                          onChange={(e) => setCoverUrlInput(e.target.value)}
+                          placeholder="Paste HTTPS cover URL..."
+                          className="flex-1 px-2.5 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyCoverUrl}
+                          className="px-2.5 py-1 rounded bg-[#262626] text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          <span>{item.label}</span>
-                          <input
-                            type="checkbox"
-                            checked={item.checked}
-                            onChange={(e) => item.onChange(e.target.checked)}
-                            className="rounded border-[#E4D5C3] text-[#782F40]"
+                          Use
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Our Moments & Story + Thank-You Copy */}
+                <div
+                  ref={step3StorySectionRef}
+                  className={`p-4 rounded-xl border space-y-3 transition-colors ${
+                    highlightedStep3Section === 'story' ||
+                    highlightedStep3Section === 'welcome' ||
+                    highlightedStep3Section === 'thank_you'
+                      ? 'bg-[#782F40]/5 border-[#782F40]'
+                      : 'bg-[#FAF7F2] border-[#E4D5C3]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Our Moments, Story &amp; Thank-You Note</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => dispatchPreviewCommand('open_section', 'story')}
+                      className="text-[11px] font-semibold text-[#782F40] hover:underline cursor-pointer"
+                    >
+                      Preview Story →
+                    </button>
+                  </div>
+
+                  <div ref={step3CopySectionRef} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#262626] mb-1">
+                        Story Quote / Excerpt
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.storyExcerpt}
+                        onFocus={() => dispatchPreviewCommand('open_section', 'story')}
+                        onChange={(e) => updateDraft({ storyExcerpt: e.target.value })}
+                        className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#262626] mb-1">
+                        Personalised Thank-You Message
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.thankYouNote}
+                        onFocus={() => dispatchPreviewCommand('open_section', 'thank_you')}
+                        onChange={(e) => updateDraft({ thankYouNote: e.target.value })}
+                        className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-[11px] font-semibold text-[#262626] mb-1">
+                        {activeProfile.storyHeading} (Full Narrative)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.fullStory}
+                        onFocus={() => dispatchPreviewCommand('open_section', 'story')}
+                        onChange={(e) => updateDraft({ fullStory: e.target.value })}
+                        className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Milestones Manager */}
+                  <div className="pt-2 border-t border-[#E4D5C3]/80 space-y-2">
+                    <div className="text-[11px] font-bold text-[#262626]">
+                      Timeline Milestones ({draft.milestones.length})
+                    </div>
+                    {draft.milestones.map((ms) => (
+                      <div
+                        key={ms.id}
+                        className="p-2 rounded-lg bg-white border border-[#E4D5C3] flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-[#782F40]">{ms.year}</span> ·{' '}
+                          <span className="font-semibold">{ms.title}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateDraft((prev) => ({
+                              ...prev,
+                              milestones: prev.milestones.filter((m) => m.id !== ms.id),
+                            }))
+                          }
+                          className="p-1 text-[#262626]/50 hover:text-red-700 cursor-pointer"
+                          title="Remove milestone"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={newMilestoneYear}
+                        onChange={(e) => setNewMilestoneYear(e.target.value)}
+                        placeholder="Year / Chapter"
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={newMilestoneTitle}
+                        onChange={(e) => setNewMilestoneTitle(e.target.value)}
+                        placeholder="Milestone Title"
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={newMilestoneDesc}
+                          onChange={(e) => setNewMilestoneDesc(e.target.value)}
+                          placeholder="Short description"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newMilestoneTitle.trim()) return;
+                            updateDraft((prev) => ({
+                              ...prev,
+                              milestones: [
+                                ...prev.milestones,
+                                {
+                                  id: `wiz_ms_${Date.now()}`,
+                                  year: newMilestoneYear.trim() || 'Chapter',
+                                  title: newMilestoneTitle.trim(),
+                                  description: newMilestoneDesc.trim() || 'A cherished family chapter.',
+                                },
+                              ],
+                            }));
+                            setNewMilestoneYear('');
+                            setNewMilestoneTitle('');
+                            setNewMilestoneDesc('');
+                            dispatchPreviewCommand('open_section', 'story');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold cursor-pointer shrink-0"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Photo Gallery Manager */}
+                <div
+                  ref={step3GallerySectionRef}
+                  className={`p-4 rounded-xl border space-y-3 transition-colors ${
+                    highlightedStep3Section === 'gallery'
+                      ? 'bg-[#782F40]/5 border-[#782F40]'
+                      : 'bg-[#FAF7F2] border-[#E4D5C3]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
+                      <Images className="w-3.5 h-3.5" />
+                      <span>Photo Gallery ({draft.gallery.length})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => dispatchPreviewCommand('open_section', 'gallery')}
+                      className="text-[11px] font-semibold text-[#782F40] hover:underline cursor-pointer"
+                    >
+                      Preview Gallery →
+                    </button>
+                  </div>
+
+                  {draft.gallery.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {draft.gallery.map((photo, idx) => (
+                        <div
+                          key={photo.id}
+                          className="p-2 rounded-lg bg-white border border-[#E4D5C3] flex items-center gap-2"
+                        >
+                          <img
+                            src={photo.url}
+                            alt={photo.caption}
+                            className="w-12 h-10 rounded object-cover shrink-0"
                           />
-                        </label>
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <input
+                              type="text"
+                              value={photo.caption}
+                              onChange={(e) =>
+                                updateDraft((prev) => ({
+                                  ...prev,
+                                  gallery: prev.gallery.map((g) =>
+                                    g.id === photo.id ? { ...g, caption: e.target.value } : g
+                                  ),
+                                }))
+                              }
+                              className="w-full px-1.5 py-0.5 rounded border border-[#E4D5C3] text-[11px]"
+                            />
+                            <div className="text-[10px] text-[#262626]/60 truncate">
+                              {photo.eventTag}
+                            </div>
+                          </div>
+                          <div className="flex flex-col gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveGalleryPhoto(idx, -1)}
+                              disabled={idx === 0}
+                              className="p-0.5 text-[#262626]/60 hover:text-[#782F40] disabled:opacity-30 cursor-pointer"
+                              title="Move up"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveGalleryPhoto(idx, 1)}
+                              disabled={idx === draft.gallery.length - 1}
+                              className="p-0.5 text-[#262626]/60 hover:text-[#782F40] disabled:opacity-30 cursor-pointer"
+                              title="Move down"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDraft((prev) => ({
+                                ...prev,
+                                gallery: prev.gallery.filter((g) => g.id !== photo.id),
+                              }))
+                            }
+                            className="p-1 text-[#262626]/50 hover:text-red-700 cursor-pointer"
+                            title="Delete photo"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       ))}
                     </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ================================================================ */}
-        {/* STEP 4: ITINERARY & VENUE                                        */}
-        {/* ================================================================ */}
-        {currentStep === 4 && (
-          <div className="space-y-6">
-            <div>
-              <span className="text-xs font-semibold text-[#782F40]">
-                Step 4 of 6 · Itinerary &amp; Venue
-              </span>
-              <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                Configure Venue Directions &amp; Celebration Schedule
-              </h2>
-              <p className="text-sm text-[#262626]/75 mt-1">
-                Guests access these ceremonies and directions directly from your interactive Itinerary and Venue tiles.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3]">
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  {activeProfile.venueLabel}
-                </label>
-                <input
-                  type="text"
-                  value={venue}
-                  onChange={(e) => setVenue(e.target.value)}
-                  placeholder="e.g. Umaid Bhawan Gardens, Jodhpur"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Map Search / Landmark Label
-                </label>
-                <input
-                  type="text"
-                  value={venueMapQuery}
-                  onChange={(e) => setVenueMapQuery(e.target.value)}
-                  placeholder="e.g. Umaid Bhawan Palace, Jodhpur, Rajasthan"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-[#262626] mb-1">
-                  Arrival, Valet &amp; Hospitality Note for Guests
-                </label>
-                <input
-                  type="text"
-                  value={venueDirectionsNote}
-                  onChange={(e) => setVenueDirectionsNote(e.target.value)}
-                  placeholder="Parking instructions, airport transfer contact, or landmark guidance..."
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Left: Add or Edit Ceremony Form */}
-              <form
-                onSubmit={handleAddOrSaveEvent}
-                className="lg:col-span-5 p-5 rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
-              >
-                <div className="text-xs font-bold text-[#782F40]">
-                  {editingEventId ? 'Edit Schedule Item' : 'Add Ceremony / Schedule Gathering'}
-                </div>
-
-                {/* Quick Occasion Presets */}
-                <div className="flex flex-wrap gap-1.5">
-                  {activeProfile.eventPresets.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setNewEvtTitle(preset === 'Custom event' ? '' : preset)}
-                      className="px-2.5 py-1 rounded-md bg-white border border-[#E4D5C3] hover:border-[#782F40] text-[11px] font-semibold text-[#782F40] cursor-pointer"
-                    >
-                      + {preset}
-                    </button>
-                  ))}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#262626] mb-1">
-                    Event / Ceremony Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newEvtTitle}
-                    onChange={(e) => setNewEvtTitle(e.target.value)}
-                    placeholder="e.g. Sangeet & Family Dinner"
-                    className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#262626] mb-1">
-                      Date
-                    </label>
-                    <input
-                      type="text"
-                      value={newEvtDate}
-                      onChange={(e) => setNewEvtDate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#262626] mb-1">
-                      Time / Muhurat
-                    </label>
-                    <input
-                      type="text"
-                      value={newEvtTime}
-                      onChange={(e) => setNewEvtTime(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#262626] mb-1">
-                      Event Venue / Hall
-                    </label>
-                    <input
-                      type="text"
-                      value={newEvtVenue}
-                      onChange={(e) => setNewEvtVenue(e.target.value)}
-                      placeholder={venue}
-                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#262626] mb-1">
-                      Dress Code
-                    </label>
-                    <input
-                      type="text"
-                      value={newEvtDressCode}
-                      onChange={(e) => setNewEvtDressCode(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#262626] mb-1">
-                    Short Guest Note
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={newEvtDescription}
-                    onChange={(e) => setNewEvtDescription(e.target.value)}
-                    placeholder="Highlights, attire note, or hospitality details..."
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                  />
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    className="flex-1 py-2.5 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                    <span>{editingEventId ? 'Save Schedule Changes' : 'Add to Itinerary'}</span>
-                  </button>
-                  {editingEventId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingEventId(null);
-                        setNewEvtTitle('');
-                        setNewEvtDescription('');
-                      }}
-                      className="px-3 py-2 rounded-lg border border-[#E4D5C3] bg-white text-xs font-semibold text-[#262626] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
                   )}
-                </div>
-              </form>
 
-              {/* Right: Current Itinerary List */}
-              <div className="lg:col-span-7 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold text-[#262626]">
-                    Celebration Schedule ({events.length}{' '}
-                    {events.length === 1 ? 'Event' : 'Events'})
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={newGalleryCaption}
+                      onChange={(e) => setNewGalleryCaption(e.target.value)}
+                      placeholder="Photo caption"
+                      className="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={newGalleryTag}
+                      onChange={(e) => setNewGalleryTag(e.target.value)}
+                      placeholder="Tag"
+                      className="w-24 px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                    <label className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold cursor-pointer inline-flex items-center gap-1">
+                      <Upload className="w-3.5 h-3.5 text-[#782F40]" />
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingImage}
+                        onChange={(e) => handleImageFileUpload(e, 'gallery')}
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      value={newGalleryUrl}
+                      onChange={(e) => setNewGalleryUrl(e.target.value)}
+                      placeholder="Or HTTPS URL..."
+                      className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddGalleryPhoto()}
+                      className="px-3 py-1.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Add Photo
+                    </button>
                   </div>
+                </div>
+
+                {/* Section Visibility Toggles */}
+                <div
+                  ref={step3VisibilitySectionRef}
+                  className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5"
+                >
+                  <div className="text-xs font-bold text-[#782F40]">
+                    Show or Hide Celebration Sections
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {draft.sections
+                      .filter(
+                        (s) => s.id !== 'welcome' && s.id !== 'honoree' && s.id !== 'footer'
+                      )
+                      .map((sec) => {
+                        const meta = WEBSITE_SECTION_CATALOG.find((m) => m.id === sec.id);
+                        const checked =
+                          sec.id === 'wishlist' ? draft.wishlistEnabled : sec.enabled;
+                        return (
+                          <label
+                            key={sec.id}
+                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-semibold text-[#262626] cursor-pointer"
+                          >
+                            <span className="truncate">{meta?.label || sec.id}</span>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const val = e.target.checked;
+                                if (sec.id === 'wishlist') {
+                                  updateDraft({ wishlistEnabled: val });
+                                } else {
+                                  updateDraft((prev) => ({
+                                    ...prev,
+                                    sections: prev.sections.map((item) =>
+                                      item.id === sec.id ? { ...item, enabled: val } : item
+                                    ),
+                                  }));
+                                }
+                              }}
+                              className="rounded border-[#E4D5C3] text-[#782F40]"
+                            />
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+
+                {/* COLLAPSED BY DEFAULT: Advanced Customisation Settings */}
+                <div className="rounded-xl border border-[#E4D5C3] overflow-hidden">
                   <button
                     type="button"
-                    onClick={() =>
-                      setEvents(buildEventsFromProfile(celebrationCategory, weddingDate, venue))
-                    }
-                    className="text-[11px] font-semibold text-[#782F40] hover:underline cursor-pointer"
+                    onClick={() => setShowAdvancedStyling((prev) => !prev)}
+                    className="w-full px-4 py-3 bg-[#FAF7F2] flex items-center justify-between text-left cursor-pointer hover:bg-[#E4D5C3]/25 transition-colors"
                   >
-                    Restore Starter {activeProfile.title} Events
+                    <div className="flex items-center gap-2">
+                      <SlidersHorizontal className="w-4 h-4 text-[#782F40]" />
+                      <div>
+                        <div className="text-xs font-bold text-[#262626]">
+                          Advanced Customisation Settings
+                        </div>
+                        <div className="text-[11px] text-[#262626]/65">
+                          Custom hex colours, cover frame, button/card styles, background textures, animations, music &amp; privacy.
+                        </div>
+                      </div>
+                    </div>
+                    {showAdvancedStyling ? (
+                      <ChevronUp className="w-4 h-4 text-[#782F40]" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-[#782F40]" />
+                    )}
                   </button>
-                </div>
 
-                {events.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-start justify-between gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#782F40]">
-                        <span>{ev.date}</span>
-                        <span>·</span>
-                        <span>{ev.time}</span>
-                        {ev.dressCode && (
-                          <>
-                            <span>·</span>
-                            <span className="text-[#9C6A2C]">{ev.dressCode}</span>
-                          </>
+                  {showAdvancedStyling && (
+                    <div className="p-4 bg-white border-t border-[#E4D5C3] space-y-5 text-xs">
+                      {/* Custom Hex Colours */}
+                      <div className="grid grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Primary Hex
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={draft.primaryColor}
+                              onChange={(e) => updateDraft({ primaryColor: e.target.value })}
+                              className="w-7 h-7 rounded border border-[#E4D5C3] cursor-pointer"
+                            />
+                            <span className="font-mono text-[11px]">{draft.primaryColor}</span>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Accent Hex
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={draft.accentColor}
+                              onChange={(e) => updateDraft({ accentColor: e.target.value })}
+                              className="w-7 h-7 rounded border border-[#E4D5C3] cursor-pointer"
+                            />
+                            <span className="font-mono text-[11px]">{draft.accentColor}</span>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Canvas Bg
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={draft.canvasBg}
+                              onChange={(e) => updateDraft({ canvasBg: e.target.value })}
+                              className="w-7 h-7 rounded border border-[#E4D5C3] cursor-pointer"
+                            />
+                            <span className="font-mono text-[11px]">{draft.canvasBg}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Cover Architecture, Animations & Background Texture */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Cover Frame
+                          </label>
+                          <select
+                            value={draft.coverLayout}
+                            onChange={(e) =>
+                              updateDraft({ coverLayout: e.target.value as CoverLayoutStyle })
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+                          >
+                            {WEBSITE_COVER_LAYOUTS.map((cl) => (
+                              <option key={cl.id} value={cl.id}>
+                                {cl.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Liquid &amp; Motion Preset
+                          </label>
+                          <select
+                            value={draft.animationsEnabled ? draft.animationId : 'none'}
+                            onChange={(e) => {
+                              const val = e.target.value as WebsiteAnimationId;
+                              updateDraft({
+                                animationsEnabled: val !== 'none',
+                                animationId: val,
+                              });
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+                          >
+                            {WEBSITE_ANIMATIONS.map((an) => (
+                              <option key={an.id} value={an.id}>
+                                {an.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Background Texture
+                          </label>
+                          <select
+                            value={draft.backgroundPresetId}
+                            onChange={(e) =>
+                              updateDraft({
+                                backgroundPresetId: e.target.value as WebsiteBackgroundPresetId,
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+                          >
+                            {WEBSITE_BACKGROUND_PRESETS.map((bp) => (
+                              <option key={bp.id} value={bp.id}>
+                                {bp.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Button Style, Card Style & Section Spacing */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Button Corners
+                          </label>
+                          <select
+                            value={draft.buttonStyle}
+                            onChange={(e) =>
+                              updateDraft({
+                                buttonStyle: e.target.value as 'rounded' | 'sharp' | 'soft-pill',
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+                          >
+                            <option value="rounded">Soft Rounded</option>
+                            <option value="sharp">Editorial Sharp</option>
+                            <option value="soft-pill">Pill Corners</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Card Finish
+                          </label>
+                          <select
+                            value={draft.cardStyle}
+                            onChange={(e) =>
+                              updateDraft({
+                                cardStyle: e.target.value as 'elevated' | 'bordered' | 'soft-tinted',
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+                          >
+                            <option value="elevated">Soft Shadow Elevated</option>
+                            <option value="bordered">Heritage Bordered</option>
+                            <option value="soft-tinted">Soft Tinted Wash</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Section Spacing
+                          </label>
+                          <select
+                            value={draft.sectionSpacing}
+                            onChange={(e) =>
+                              updateDraft({
+                                sectionSpacing: e.target.value as 'cozy' | 'balanced' | 'airy',
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+                          >
+                            <option value="cozy">Compact Cozy</option>
+                            <option value="balanced">Balanced</option>
+                            <option value="airy">Airy Editorial</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Background Music Toggle */}
+                      <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex flex-wrap items-center justify-between gap-3">
+                        <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draft.musicEnabled}
+                            onChange={(e) => updateDraft({ musicEnabled: e.target.checked })}
+                            className="rounded border-[#E4D5C3] text-[#782F40]"
+                          />
+                          <Music2 className="w-3.5 h-3.5 text-[#782F40]" />
+                          <span>Consent-Based Ambient Music</span>
+                        </label>
+                        {draft.musicEnabled && (
+                          <select
+                            value={draft.musicTrackId}
+                            onChange={(e) =>
+                              updateDraft({ musicTrackId: e.target.value as WebsiteMusicTrackId })
+                            }
+                            className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3]"
+                          >
+                            {WEBSITE_MUSIC_TRACKS.map((trk) => (
+                              <option key={trk.id} value={trk.id}>
+                                {trk.title}
+                              </option>
+                            ))}
+                          </select>
                         )}
                       </div>
-                      <h4 className="font-serif-luxury text-lg font-bold text-[#262626]">
-                        {ev.title}
-                      </h4>
-                      <div className="text-xs text-[#262626]/75">{ev.venue}</div>
-                      {ev.description && (
-                        <p className="text-xs text-[#262626]/70">{ev.description}</p>
-                      )}
+
+                      {/* Section Reordering */}
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-bold text-[#782F40]">
+                          Reorder Sections (Applies to Classic Scroll &amp; Tile Sequence)
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
+                          {draft.sections.map((sec, idx) => {
+                            const meta = WEBSITE_SECTION_CATALOG.find((m) => m.id === sec.id);
+                            return (
+                              <div
+                                key={sec.id}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2"
+                              >
+                                <span className="truncate font-medium">
+                                  {idx + 1}. {meta?.label || sec.id}
+                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMoveSectionOrder(idx, -1)}
+                                    disabled={idx === 0}
+                                    className="p-0.5 disabled:opacity-30 cursor-pointer"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMoveSectionOrder(idx, 1)}
+                                    disabled={idx === draft.sections.length - 1}
+                                    className="p-0.5 disabled:opacity-30 cursor-pointer"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Privacy & Visibility Settings */}
+                      <div className="space-y-2.5 pt-2 border-t border-[#E4D5C3]">
+                        <div className="font-bold text-[#782F40]">
+                          Website Visibility &amp; Privacy Controls
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { id: 'public' as WebsiteVisibilityType, title: 'Public', icon: Globe },
+                            { id: 'unlisted' as WebsiteVisibilityType, title: 'Unlisted', icon: EyeOff },
+                            { id: 'private' as WebsiteVisibilityType, title: 'Private', icon: Lock },
+                          ].map(({ id, title, icon: Icon }) => (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => updateDraft({ visibility: id })}
+                              className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 font-semibold cursor-pointer ${
+                                draft.visibility === id
+                                  ? 'border-[#782F40] bg-[#782F40]/5 text-[#782F40]'
+                                  : 'border-[#E4D5C3] bg-[#FAF7F2]'
+                              }`}
+                            >
+                              <Icon className="w-3.5 h-3.5" />
+                              <span>{title}</span>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {[
+                            {
+                              label: 'Hide venue publicly',
+                              val: draft.hideVenue,
+                              set: (v: boolean) => updateDraft({ hideVenue: v }),
+                            },
+                            {
+                              label: 'Hide wishlist target amounts',
+                              val: draft.hideTargetAmounts,
+                              set: (v: boolean) => updateDraft({ hideTargetAmounts: v }),
+                            },
+                            {
+                              label: 'Hide contribution progress bars',
+                              val: draft.hideContributionProgress,
+                              set: (v: boolean) => updateDraft({ hideContributionProgress: v }),
+                            },
+                            {
+                              label: 'Hide contributor names publicly',
+                              val: draft.hideContributorNamesPublicly,
+                              set: (v: boolean) => updateDraft({ hideContributorNamesPublicly: v }),
+                            },
+                            {
+                              label: 'Moderate guestbook before publish',
+                              val: draft.guestbookModerationEnabled,
+                              set: (v: boolean) => updateDraft({ guestbookModerationEnabled: v }),
+                            },
+                            {
+                              label: 'Disable public digital guestbook',
+                              val: draft.disableGuestbook,
+                              set: (v: boolean) => updateDraft({ disableGuestbook: v }),
+                            },
+                          ].map((chk) => (
+                            <label
+                              key={chk.label}
+                              className="flex items-center justify-between p-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] cursor-pointer"
+                            >
+                              <span>{chk.label}</span>
+                              <input
+                                type="checkbox"
+                                checked={chk.val}
+                                onChange={(e) => chk.set(e.target.checked)}
+                                className="rounded border-[#E4D5C3] text-[#782F40]"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* STEP 4: ITINERARY & VENUE                                    */}
+            {/* ============================================================ */}
+            {currentStep === 4 && (
+              <div className="space-y-5">
+                <div className="border-b border-[#E4D5C3] pb-3">
+                  <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                    4. Itinerary &amp; Venue
+                  </h1>
+                  <p className="text-xs text-[#262626]/70">
+                    Editing ceremonies opens Itinerary in the live preview; editing venue opens Location &amp; Directions.
+                  </p>
+                </div>
+
+                {/* Ceremonies / Itinerary Expandable Cards */}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => dispatchPreviewCommand('open_section', 'schedule')}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#782F40] hover:underline cursor-pointer"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>Ceremonies &amp; Schedule ({draft.events.length})</span>
+                    </button>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleEditEventClick(ev)}
-                        className="p-1.5 rounded-lg text-[#262626]/60 hover:text-[#782F40] hover:bg-white cursor-pointer"
-                        title="Edit event"
+                        onClick={() => {
+                          updateDraft({
+                            events: buildEventsFromProfile(
+                              draft.celebrationCategory,
+                              draft.weddingDate,
+                              draft.venue
+                            ),
+                          });
+                          dispatchPreviewCommand('open_section', 'schedule');
+                        }}
+                        className="text-[11px] font-semibold text-[#262626]/70 hover:text-[#782F40] cursor-pointer"
                       >
-                        <Edit3 className="w-4 h-4" />
+                        Restore Defaults
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleRemoveEvent(ev.id)}
-                        className="p-1.5 rounded-lg text-[#262626]/50 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                        title="Remove event"
+                        onClick={() => {
+                          setShowAddEventForm((v) => !v);
+                          dispatchPreviewCommand('open_section', 'schedule');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Ceremony</span>
                       </button>
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* ================================================================ */}
-        {/* STEP 5: GIFT WISHLIST                                            */}
-        {/* ================================================================ */}
-        {currentStep === 5 && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <span className="text-xs font-semibold text-[#782F40]">
-                  Step 5 of 6 · Dream Gift Wishlist (0% Gift Commission)
-                </span>
-                <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                  Curate Your {activeProfile.title} Gift Wishlist
-                </h2>
-                <p className="text-sm text-[#262626]/75 mt-1">
-                  Your Gift Wishlist stays directly accessible on the main landing page. 100% of guest Shagun transfers go directly to your verified UPI destination.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWishlistGoals(buildStarterWishlistFromProfile(activeProfile, 1))}
-                className="text-xs font-semibold text-[#782F40] hover:underline cursor-pointer self-start"
-              >
-                Reset to {activeProfile.title} Starter Goals
-              </button>
-            </div>
+                  {showAddEventForm && (
+                    <form
+                      onSubmit={handleAddEvent}
+                      className="p-4 rounded-xl bg-[#FAF7F2] border border-[#B89A5E] space-y-3"
+                    >
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeProfile.eventPresets.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() =>
+                              setNewEvtTitle(preset === 'Custom event' ? '' : preset)
+                            }
+                            className="px-2 py-0.5 rounded bg-white border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40] cursor-pointer"
+                          >
+                            + {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          required
+                          value={newEvtTitle}
+                          onChange={(e) => setNewEvtTitle(e.target.value)}
+                          placeholder="Ceremony Title *"
+                          className="px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={newEvtDate}
+                          onChange={(e) => setNewEvtDate(e.target.value)}
+                          placeholder="Date"
+                          className="px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={newEvtTime}
+                          onChange={(e) => setNewEvtTime(e.target.value)}
+                          placeholder="Time / Muhurat"
+                          className="px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={newEvtDressCode}
+                          onChange={(e) => setNewEvtDressCode(e.target.value)}
+                          placeholder="Dress Code"
+                          className="px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                        />
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={newEvtDescription}
+                        onChange={(e) => setNewEvtDescription(e.target.value)}
+                        placeholder="Notes for guests..."
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddEventForm(false)}
+                          className="px-3 py-1.5 rounded-lg border border-[#E4D5C3] bg-white text-xs font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-4 py-1.5 rounded-lg bg-[#782F40] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Save Ceremony
+                        </button>
+                      </div>
+                    </form>
+                  )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              <div className="lg:col-span-6 space-y-4">
-                <form
-                  onSubmit={handleAddGoalInWizard}
-                  className="p-5 rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
-                >
-                  <div className="text-xs font-bold text-[#782F40]">Add Custom Wishlist Goal</div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#262626] mb-1">
-                      Goal Title *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={newGoalTitle}
-                      onChange={(e) => setNewGoalTitle(e.target.value)}
-                      placeholder="e.g. Swiss Alps Honeymoon or First Home Interiors"
-                      className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                    />
+                  <div className="space-y-2.5">
+                    {draft.events.map((ev, idx) => {
+                      const isExpanded = expandedEventId === ev.id;
+                      return (
+                        <div
+                          key={ev.id}
+                          className="rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] overflow-hidden"
+                        >
+                          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpandedEventId(isExpanded ? null : ev.id);
+                                dispatchPreviewCommand('open_section', 'schedule');
+                              }}
+                              className="flex-1 text-left min-w-0 cursor-pointer"
+                            >
+                              <div className="text-xs font-bold text-[#262626] truncate">
+                                0{idx + 1}. {ev.title}
+                              </div>
+                              <div className="text-[11px] text-[#262626]/65 truncate">
+                                {ev.date} · {ev.time}
+                              </div>
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleMoveEvent(idx, -1)}
+                                disabled={idx === 0}
+                                className="p-1 text-[#262626]/60 hover:text-[#782F40] disabled:opacity-30 cursor-pointer"
+                                title="Move ceremony up"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveEvent(idx, 1)}
+                                disabled={idx === draft.events.length - 1}
+                                className="p-1 text-[#262626]/60 hover:text-[#782F40] disabled:opacity-30 cursor-pointer"
+                                title="Move ceremony down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExpandedEventId(isExpanded ? null : ev.id);
+                                  dispatchPreviewCommand('open_section', 'schedule');
+                                }}
+                                className="p-1 text-[#782F40] cursor-pointer"
+                                title="Edit ceremony"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateDraft((prev) => ({
+                                    ...prev,
+                                    events: prev.events.filter((item) => item.id !== ev.id),
+                                  }))
+                                }
+                                className="p-1 text-[#262626]/50 hover:text-red-700 cursor-pointer"
+                                title="Delete ceremony"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="p-3.5 border-t border-[#E4D5C3] space-y-2.5">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="block text-[10px] font-semibold mb-0.5">
+                                    Title
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={ev.title}
+                                    onFocus={() => dispatchPreviewCommand('open_section', 'schedule')}
+                                    onChange={(e) =>
+                                      handleUpdateEventField(ev.id, 'title', e.target.value)
+                                    }
+                                    className="w-full px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3] text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-semibold mb-0.5">
+                                    Date
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={ev.date}
+                                    onFocus={() => dispatchPreviewCommand('open_section', 'schedule')}
+                                    onChange={(e) =>
+                                      handleUpdateEventField(ev.id, 'date', e.target.value)
+                                    }
+                                    className="w-full px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3] text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-semibold mb-0.5">
+                                    Time
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={ev.time}
+                                    onFocus={() => dispatchPreviewCommand('open_section', 'schedule')}
+                                    onChange={(e) =>
+                                      handleUpdateEventField(ev.id, 'time', e.target.value)
+                                    }
+                                    className="w-full px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3] text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-semibold mb-0.5">
+                                    Event Venue / Hall
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={ev.venue}
+                                    onFocus={() => dispatchPreviewCommand('open_section', 'schedule')}
+                                    onChange={(e) =>
+                                      handleUpdateEventField(ev.id, 'venue', e.target.value)
+                                    }
+                                    className="w-full px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3] text-xs"
+                                  />
+                                </div>
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-semibold mb-0.5">
+                                  Description
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={ev.description}
+                                  onFocus={() => dispatchPreviewCommand('open_section', 'schedule')}
+                                  onChange={(e) =>
+                                    handleUpdateEventField(ev.id, 'description', e.target.value)
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3] text-xs"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
+                </div>
+
+                {/* Primary Venue, Location & Map Link */}
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => dispatchPreviewCommand('open_section', 'venue')}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#782F40] hover:underline cursor-pointer"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Primary Venue &amp; Directions</span>
+                  </button>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-[#262626] mb-1">
-                        Category
+                      <label className="block text-[11px] font-semibold text-[#262626] mb-1">
+                        {activeProfile.venueLabel}
                       </label>
-                      <select
-                        value={newGoalCategory}
-                        onChange={(e) => setNewGoalCategory(e.target.value)}
-                        className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                      >
-                        {WISHLIST_CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {cat}
-                          </option>
-                        ))}
-                      </select>
+                      <input
+                        type="text"
+                        value={draft.venue}
+                        onFocus={() => dispatchPreviewCommand('open_section', 'venue')}
+                        onChange={(e) => updateDraft({ venue: e.target.value })}
+                        placeholder="e.g. Umaid Bhawan Gardens, Jodhpur"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#262626] mb-1">
-                        Target Amount (INR)
+                      <label className="block text-[11px] font-semibold text-[#262626] mb-1">
+                        Map Search / Landmark Query
                       </label>
+                      <input
+                        type="text"
+                        value={draft.venueMapQuery}
+                        onFocus={() => dispatchPreviewCommand('open_section', 'venue')}
+                        onChange={(e) => updateDraft({ venueMapQuery: e.target.value })}
+                        placeholder="Search query for Open Venue in Maps button"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-[#262626] mb-1">
+                        Directions, Parking &amp; Hospitality Note
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.venueDirectionsNote}
+                        onFocus={() => dispatchPreviewCommand('open_section', 'venue')}
+                        onChange={(e) => updateDraft({ venueDirectionsNote: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* STEP 5: GIFT WISHLIST                                        */}
+            {/* ============================================================ */}
+            {currentStep === 5 && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
+                  <div>
+                    <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      5. Gift Wishlist (0% Commission)
+                    </h1>
+                    <p className="text-xs text-[#262626]/70">
+                      Wishlist items appear prominently on your main celebration website below Block A.
+                    </p>
+                  </div>
+                  <label className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center gap-2 text-xs font-bold text-[#782F40] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.wishlistEnabled}
+                      onChange={(e) => {
+                        updateDraft({ wishlistEnabled: e.target.checked });
+                        dispatchPreviewCommand('scroll_to_wishlist');
+                      }}
+                      className="rounded border-[#E4D5C3] text-[#782F40]"
+                    />
+                    <span>Show Wishlist on Website</span>
+                  </label>
+                </div>
+
+                {/* Add Gift Item Form */}
+                <form
+                  onSubmit={handleAddGoalInWizard}
+                  className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#782F40] inline-flex items-center gap-1.5">
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>Add Wishlist Gift Item</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateDraft({
+                          wishlistGoals: buildStarterWishlistFromProfile(activeProfile, 1),
+                        })
+                      }
+                      className="text-[11px] font-semibold text-[#782F40] hover:underline cursor-pointer"
+                    >
+                      Restore Starter Goals
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="sm:col-span-2">
+                      <input
+                        type="text"
+                        required
+                        value={newGoalTitle}
+                        onChange={(e) => setNewGoalTitle(e.target.value)}
+                        placeholder="Gift Title (e.g. Honeymoon in Udaipur) *"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                    <div>
                       <input
                         type="number"
                         min={1000}
                         max={10000000}
                         value={newGoalTarget}
                         onChange={(e) => setNewGoalTarget(Number(e.target.value) || 25000)}
-                        className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626] tabular-nums"
+                        placeholder="Target INR"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs tabular-nums"
                       />
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#262626] mb-1">
-                      Description
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={newGoalDescription}
-                      onChange={(e) => setNewGoalDescription(e.target.value)}
-                      placeholder="Tell your guests why this milestone matters..."
-                      className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#262626] mb-1">
-                      Optional Product Reference URL (HTTPS)
-                    </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <select
+                      value={newGoalCategory}
+                      onChange={(e) => setNewGoalCategory(e.target.value)}
+                      className="px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    >
+                      {WISHLIST_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="url"
                       value={newGoalExternalUrl}
                       onChange={(e) => setNewGoalExternalUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="w-full px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
+                      placeholder="Optional Product Reference URL (https://...)"
+                      className="px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
                     />
                   </div>
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Plus className="w-4 h-4 text-[#E4D5C3]" />
-                    <span>Add Goal to Wishlist</span>
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={newGoalDescription}
+                      onChange={(e) => setNewGoalDescription(e.target.value)}
+                      placeholder="Short note telling guests why this dream matters..."
+                      className="flex-1 min-w-[180px] px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                    <label className="px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                      <Upload className="w-3.5 h-3.5 text-[#782F40]" />
+                      <span>{newGoalImageUrl ? 'Photo Ready ✓' : 'Item Photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingImage}
+                        onChange={(e) => handleImageFileUpload(e, 'wishlist-new')}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Item</span>
+                    </button>
+                  </div>
                 </form>
 
-                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 space-y-1">
-                  <div className="font-bold">0% ShagunShri Gift Commission · Direct UPI</div>
-                  <p className="opacity-85 leading-relaxed">
-                    Recipient UPI IDs and QR images are kept isolated from website design. After creating your website, lock your UPI QR safely inside <strong>Secure QR Lock</strong> in your Host Dashboard.
-                  </p>
-                </div>
-              </div>
-
-              <div className="lg:col-span-6 space-y-3">
-                <div className="text-xs font-bold text-[#262626]">
-                  Active Wishlist Goals ({wishlistGoals.length})
-                </div>
-                {wishlistGoals.length === 0 ? (
-                  <div className="p-6 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/70">
-                    No wishlist goals added yet. Guests will still be able to send Direct Shagun once your Secure QR Lock is active.
-                  </div>
-                ) : (
-                  wishlistGoals.map((g) => (
-                    <div
-                      key={g.id}
-                      className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-start justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <span className="text-[11px] font-semibold text-[#782F40]">
-                          {g.category}
-                        </span>
-                        <h4 className="font-serif-luxury text-lg font-bold text-[#262626]">
-                          {g.title}
-                        </h4>
-                        <p className="text-xs text-[#262626]/70">{g.description}</p>
-                        <div className="text-xs font-bold text-[#782F40] tabular-nums">
-                          Target: ₹{formatInr(g.targetAmount)}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveWizardGoal(g.id)}
-                        className="p-1.5 rounded-lg text-[#262626]/50 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                        title="Remove goal"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ================================================================ */}
-        {/* STEP 6: INTERACTIVE LIVE PREVIEW & PUBLISH                       */}
-        {/* ================================================================ */}
-        {currentStep === 6 && (
-          <div className="space-y-7">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div>
-                <span className="text-xs font-semibold text-[#782F40]">
-                  Step 6 of 6 · Live Interactive Preview &amp; Publish ({activeProfile.title})
-                </span>
-                <h2 className="font-serif-luxury text-3xl font-bold text-[#262626] mt-1">
-                  Preview Your Website &amp; Publish Live
-                </h2>
-                <p className="text-sm text-[#262626]/75 mt-1">
-                  Switch between desktop and mobile viewports to inspect your live celebration design before saving privately or publishing.
-                </p>
-              </div>
-
-              <div className="inline-flex items-center p-1 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] self-start">
-                <button
-                  type="button"
-                  onClick={() => setPreviewViewport('desktop')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                    previewViewport === 'desktop'
-                      ? 'bg-[#782F40] text-white'
-                      : 'text-[#262626]/75'
-                  }`}
-                >
-                  <Monitor className="w-3.5 h-3.5" />
-                  <span>Desktop</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewViewport('mobile')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                    previewViewport === 'mobile'
-                      ? 'bg-[#782F40] text-white'
-                      : 'text-[#262626]/75'
-                  }`}
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>Mobile</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Interactive Live Website Preview Container */}
-              <div className="lg:col-span-8 flex justify-center bg-[#FAF7F2] rounded-2xl border border-[#E4D5C3] p-4 sm:p-6">
-                <div
-                  className={`w-full rounded-2xl overflow-hidden border shadow-sm transition-all duration-300 ${
-                    previewViewport === 'mobile' ? 'max-w-[380px]' : 'max-w-full'
-                  }`}
-                  style={{
-                    backgroundColor: canvasBg,
-                    borderColor: baseThemeSpec.borderColor,
-                    color: baseThemeSpec.textColor,
-                  }}
-                >
-                  {/* Simulated Browser URL Bar */}
-                  <div
-                    className="px-4 py-2 border-b flex items-center justify-between text-[11px]"
-                    style={{
-                      backgroundColor: baseThemeSpec.surfaceBg,
-                      borderColor: baseThemeSpec.borderColor,
-                    }}
-                  >
-                    <span className="font-mono font-semibold truncate" style={{ color: primaryColor }}>
-                      shagunshri.in/{urlPrefix}/{slugValidation.normalizedSlug}
-                    </span>
-                    <span className="opacity-70 shrink-0">{baseThemeSpec.name}</span>
-                  </div>
-
-                  {/* Hero Section Preview */}
-                  <div className="relative h-52 sm:h-60 overflow-hidden">
-                    <img
-                      src={heroImage}
-                      alt={displayHonorees}
-                      className="w-full h-full object-cover"
-                      style={{
-                        objectPosition: focalPointObjectPosition,
-                        transform: `scale(${heroImageTransform.zoomPct / 100})`,
-                      }}
-                    />
-                    <div
-                      className="absolute inset-0 flex flex-col justify-end p-5 text-white"
-                      style={{
-                        background: `linear-gradient(to top, rgba(16,10,12,0.78) 12%, rgba(16,10,12,${heroImageTransform.overlayOpacityPct / 100}) 70%)`,
-                      }}
-                    >
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-200">
-                        {activeProfile.title} · {weddingDate}
-                      </div>
-                      <h3 className="font-serif-luxury text-2xl sm:text-3xl font-bold leading-tight mt-0.5">
-                        {displayHonorees}
-                      </h3>
-                      <p className="text-xs text-white/85 mt-1 line-clamp-2">{welcomeNote}</p>
-                    </div>
-                  </div>
-
-                  {/* Preview Body */}
-                  <div className="p-4 sm:p-5 space-y-4">
-                    {/* Block A: Itinerary & Venue Tiles */}
-                    {websiteLayout !== 'classic-scroll' && (
-                      <div
-                        className={`grid gap-2.5 ${
-                          previewViewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-2'
-                        }`}
-                      >
-                        <div
-                          className="p-3 rounded-xl border flex items-center gap-2.5"
-                          style={{
-                            backgroundColor: baseThemeSpec.surfaceBg,
-                            borderColor: baseThemeSpec.borderColor,
-                          }}
-                        >
-                          <Calendar className="w-4 h-4 shrink-0" style={{ color: primaryColor }} />
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold truncate">
-                              Itinerary ({events.length})
-                            </div>
-                            <div className="text-[10px] opacity-70 truncate">
-                              {events[0]?.title || 'Ceremony Schedule'}
-                            </div>
-                          </div>
-                        </div>
-                        <div
-                          className="p-3 rounded-xl border flex items-center gap-2.5"
-                          style={{
-                            backgroundColor: baseThemeSpec.surfaceBg,
-                            borderColor: baseThemeSpec.borderColor,
-                          }}
-                        >
-                          <MapPin className="w-4 h-4 shrink-0" style={{ color: primaryColor }} />
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold truncate">Venue &amp; Directions</div>
-                            <div className="text-[10px] opacity-70 truncate">
-                              {hideVenue ? `${city} (Venue Private)` : `${venue}`}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                {/* Active Wishlist Cards */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#262626]">
+                    <span>Active Wishlist Items ({draft.wishlistGoals.length})</span>
+                    {wishlistCapLimit > 0 && wishlistCapLimit < 999 && (
+                      <span className="text-[11px] font-medium text-[#262626]/65">
+                        {hostEntitlements.planName} publish allowance: {wishlistCapLimit} items
+                      </span>
                     )}
-
-                    {/* Block B: Direct Gift Wishlist on Main Landing Page */}
-                    <div
-                      className="p-3.5 rounded-xl border space-y-2.5"
-                      style={{
-                        backgroundColor: baseThemeSpec.surfaceBg,
-                        borderColor: baseThemeSpec.borderColor,
-                      }}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: primaryColor }}>
-                          <Gift className="w-4 h-4" />
-                          <span>Gift Wishlist (Always Visible · 0% Commission)</span>
-                        </div>
-                        <span className="text-[10px] opacity-75">{wishlistGoals.length} Goals</span>
-                      </div>
-                      <div
-                        className={`grid gap-2 ${
-                          previewViewport === 'mobile' ? 'grid-cols-1' : 'grid-cols-2'
-                        }`}
-                      >
-                        {wishlistGoals.slice(0, 2).map((g) => (
-                          <div
-                            key={g.id}
-                            className="p-2.5 rounded-lg border text-xs"
-                            style={{ borderColor: baseThemeSpec.borderColor }}
-                          >
-                            <div className="font-bold truncate">{g.title}</div>
-                            {!hideTargetAmounts && (
-                              <div className="text-[11px] font-semibold mt-0.5" style={{ color: accentColor }}>
-                                Goal: ₹{formatInr(g.targetAmount)}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Block C: Remaining Interactive Section Tiles */}
-                    <div
-                      className={`grid gap-2 ${
-                        previewViewport === 'mobile' ? 'grid-cols-2' : 'grid-cols-4'
-                      }`}
-                    >
-                      {[
-                        { label: 'Our Story', icon: BookOpen },
-                        { label: 'Photo Gallery', icon: Images },
-                        { label: 'RSVP', icon: MailCheck },
-                        { label: 'Digital Invite', icon: Sparkles },
-                        { label: 'Direct Shagun', icon: QrCode },
-                        { label: 'Guestbook', icon: MessageSquareHeart },
-                        { label: 'Memories Book', icon: Camera },
-                        { label: 'Thank You', icon: HeartHandshake },
-                      ].map((tile) => {
-                        const Icon = tile.icon;
-                        return (
-                          <div
-                            key={tile.label}
-                            className="p-2.5 rounded-xl border flex items-center gap-2"
-                            style={{
-                              backgroundColor: baseThemeSpec.surfaceBg,
-                              borderColor: baseThemeSpec.borderColor,
-                            }}
-                          >
-                            <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: primaryColor }} />
-                            <span className="text-[11px] font-semibold truncate">{tile.label}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
                   </div>
+
+                  {draft.wishlistGoals.length === 0 ? (
+                    <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]/70">
+                      No wishlist items added yet. Direct Shagun remains available once your Secure QR Lock is verified.
+                    </div>
+                  ) : (
+                    draft.wishlistGoals.map((goal, idx) => {
+                      const isEditing = editingGoalId === goal.id;
+                      const hasConfirmedFunds = (goal.raisedAmount || 0) > 0;
+                      return (
+                        <div
+                          key={goal.id}
+                          className="rounded-xl border border-[#E4D5C3] bg-white overflow-hidden"
+                        >
+                          <div className="p-3 flex items-center gap-3">
+                            <img
+                              src={goal.image}
+                              alt={goal.title}
+                              className="w-16 h-14 rounded-lg object-cover border border-[#E4D5C3] shrink-0"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[10px] font-bold text-[#782F40]">
+                                {goal.category}
+                              </div>
+                              <div className="text-xs sm:text-sm font-bold text-[#262626] truncate">
+                                {goal.title}
+                              </div>
+                              <div className="text-[11px] font-semibold text-[#782F40] tabular-nums">
+                                Target: ₹{formatInr(goal.targetAmount)}
+                                {hasConfirmedFunds &&
+                                  ` · ₹${formatInr(goal.raisedAmount)} raised`}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleMoveGoal(idx, -1)}
+                                disabled={idx === 0}
+                                className="p-1 text-[#262626]/60 hover:text-[#782F40] disabled:opacity-30 cursor-pointer"
+                                title="Move up"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveGoal(idx, 1)}
+                                disabled={idx === draft.wishlistGoals.length - 1}
+                                className="p-1 text-[#262626]/60 hover:text-[#782F40] disabled:opacity-30 cursor-pointer"
+                                title="Move down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingGoalId(isEditing ? null : goal.id)
+                                }
+                                className="p-1 text-[#782F40] cursor-pointer"
+                                title="Edit wishlist item"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={hasConfirmedFunds}
+                                title={
+                                  hasConfirmedFunds
+                                    ? 'Items with confirmed contributions cannot be deleted'
+                                    : 'Remove goal'
+                                }
+                                onClick={() =>
+                                  updateDraft((prev) => ({
+                                    ...prev,
+                                    wishlistGoals: prev.wishlistGoals.filter(
+                                      (g) => g.id !== goal.id
+                                    ),
+                                  }))
+                                }
+                                className="p-1 text-[#262626]/50 hover:text-red-700 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {isEditing && (
+                            <div className="p-3 bg-[#FAF7F2] border-t border-[#E4D5C3] space-y-2.5 text-xs">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  value={goal.title}
+                                  onChange={(e) =>
+                                    updateDraft((prev) => ({
+                                      ...prev,
+                                      wishlistGoals: prev.wishlistGoals.map((g) =>
+                                        g.id === goal.id ? { ...g, title: e.target.value } : g
+                                      ),
+                                    }))
+                                  }
+                                  className="px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3]"
+                                />
+                                <input
+                                  type="number"
+                                  min={1000}
+                                  value={goal.targetAmount}
+                                  onChange={(e) =>
+                                    updateDraft((prev) => ({
+                                      ...prev,
+                                      wishlistGoals: prev.wishlistGoals.map((g) =>
+                                        g.id === goal.id
+                                          ? {
+                                              ...g,
+                                              targetAmount: Math.max(
+                                                1000,
+                                                Number(e.target.value) || 1000
+                                              ),
+                                            }
+                                          : g
+                                      ),
+                                    }))
+                                  }
+                                  className="px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3] tabular-nums"
+                                />
+                              </div>
+                              <textarea
+                                rows={2}
+                                value={goal.description}
+                                onChange={(e) =>
+                                  updateDraft((prev) => ({
+                                    ...prev,
+                                    wishlistGoals: prev.wishlistGoals.map((g) =>
+                                      g.id === goal.id ? { ...g, description: e.target.value } : g
+                                    ),
+                                  }))
+                                }
+                                className="w-full px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3]"
+                              />
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
+                                  <Upload className="w-3 h-3 text-[#782F40]" />
+                                  <span>Change Product Photo</span>
+                                  <input
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    className="hidden"
+                                    onChange={(e) =>
+                                      handleImageFileUpload(e, `wishlist-edit:${goal.id}`)
+                                    }
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingGoalId(null)}
+                                  className="px-3 py-1 rounded bg-[#782F40] text-white text-[11px] font-semibold cursor-pointer"
+                                >
+                                  Done
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
+            )}
 
-              {/* Right Column: Summary & Publish Card */}
-              <div className="lg:col-span-4 space-y-4">
-                <div className="p-5 rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3 text-xs">
-                  <div className="font-bold text-[#782F40]">Summary Snapshot</div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <span className="text-[#262626]/60">Category:</span>
-                      <div className="font-semibold text-[#262626]">{activeProfile.title}</div>
-                    </div>
-                    <div>
-                      <span className="text-[#262626]/60">Theme:</span>
-                      <div className="font-semibold text-[#262626]">{baseThemeSpec.name}</div>
-                    </div>
-                    <div>
-                      <span className="text-[#262626]/60">Events:</span>
-                      <div className="font-semibold text-[#262626]">{events.length} Gatherings</div>
-                    </div>
-                    <div>
-                      <span className="text-[#262626]/60">Wishlist:</span>
-                      <div className="font-semibold text-[#262626]">{wishlistGoals.length} Goals</div>
-                    </div>
+            {/* ============================================================ */}
+            {/* STEP 6: PREVIEW & PUBLISH (READINESS CHECKLIST & CREDITS)    */}
+            {/* ============================================================ */}
+            {currentStep === 6 && (
+              <div className="space-y-5">
+                <div className="border-b border-[#E4D5C3] pb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      6. Preview &amp; Publish
+                    </h1>
+                    <p className="text-xs text-[#262626]/70">
+                      Review your Website Readiness Checklist before saving privately or publishing live.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                        setIsDesktopPreviewExpanded(true);
+                      } else {
+                        handleOpenMobilePreview();
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] hover:border-[#782F40] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>Full-Screen Preview</span>
+                  </button>
+                </div>
+
+                {/* Website Readiness Checklist */}
+                <div className="rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#782F40]">
+                    <span>Website Readiness Checklist</span>
+                    <span className="tabular-nums">
+                      {readiness.readyCount} / {readiness.items.length} Ready
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-[#E4D5C3]/70 bg-white rounded-xl border border-[#E4D5C3]">
+                    {readiness.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          {item.status === 'ready' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                          ) : item.status === 'upgrade_required' ? (
+                            <Sparkles className="w-4 h-4 text-[#9C6A2C] shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#262626]">{item.label}</div>
+                            <div className="text-[11px] text-[#262626]/70">{item.detail}</div>
+                          </div>
+                        </div>
+                        {item.jumpStep < 6 && (
+                          <button
+                            type="button"
+                            onClick={() => goToStep(item.jumpStep)}
+                            className="px-2.5 py-1 rounded border border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#782F40] text-[11px] font-semibold text-[#782F40] cursor-pointer shrink-0"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
 
-                <div className="p-6 rounded-2xl bg-[#262626] text-[#FAF7F2] space-y-5">
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-[#B89A5E]">
-                      Free to Design. Pay to Publish. Celebrate Without Gift Commission.
+                {/* Publication Action Card */}
+                <div className="p-5 rounded-2xl bg-[#262626] text-[#FAF7F2] space-y-4">
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold text-[#B89A5E]">
+                      Free to Design · Pay to Publish · 0% ShagunShri Gift Commission
                     </div>
-                    <h4 className="font-serif-luxury text-2xl font-bold text-white">
+                    <h2 className="font-serif-luxury text-2xl font-bold text-white">
                       {activeAccountUsageSummary.celebrationsRemaining > 0
-                        ? `${activeAccountUsageSummary.celebrationsRemaining} Website Credit Ready`
+                        ? `${activeAccountUsageSummary.celebrationsRemaining} Website Publication Credit Ready`
                         : 'Shubh Free Preview (0 Credits)'}
-                    </h4>
+                    </h2>
                     <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
                       {activeAccountUsageSummary.celebrationsRemaining > 0
-                        ? 'Publishing uses 1 Website Publication Credit. All future edits, theme switches, and updates consume 0 credits.'
-                        : 'Save your private preview draft free anytime, or unlock publication from Samriddhi (₹499 one-time) with 0% gift commission.'}
+                        ? 'Publishing uses 1 Website Publication Credit. All future edits, theme switches, and updates stay 100% free.'
+                        : 'Save a private draft anytime for free, or upgrade cleanly from ₹499 one-time to publish live with your current design preserved.'}
                     </p>
                   </div>
 
-                  <div className="space-y-2.5">
+                  <div className="flex flex-wrap gap-2.5">
                     <button
                       type="button"
                       onClick={() => handlePublishNewWedding(false)}
-                      className="w-full py-3.5 px-5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-1 min-w-[200px] py-3 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-2"
                     >
                       <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
                       <span>
@@ -2601,65 +3566,219 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                           : `Upgrade & Publish (/${urlPrefix}/${slugValidation.normalizedSlug})`}
                       </span>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => handlePublishNewWedding(true)}
-                      className="w-full py-2.5 px-5 rounded-lg bg-white/10 hover:bg-white/15 text-[#FAF7F2] text-xs font-semibold transition-colors cursor-pointer"
+                      className="py-3 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-[#FAF7F2] text-xs font-semibold cursor-pointer"
                     >
-                      Save Private Draft (Free Preview)
+                      Save Draft Privately
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => goToStep(1)}
+                      className="py-3 px-4 rounded-lg border border-white/20 hover:bg-white/10 text-[#FAF7F2] text-xs font-semibold cursor-pointer"
+                    >
+                      Edit Details
                     </button>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
-        )}
 
-        {/* Bottom Wizard Navigation Footer */}
-        <div className="mt-8 pt-6 border-t border-[#E4D5C3] flex flex-wrap items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={handlePrevStep}
-            disabled={currentStep === 1}
-            className={`px-4 py-2.5 rounded-lg border border-[#E4D5C3] text-xs font-semibold inline-flex items-center gap-1.5 ${
-              currentStep === 1
-                ? 'opacity-40 cursor-not-allowed text-[#262626]/50'
-                : 'bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 text-[#262626] cursor-pointer'
-            }`}
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Previous Step</span>
-          </button>
-
-          {currentStep < 6 && (
+          {/* Sticky Bottom Navigation Toolbar */}
+          <div className="px-4 sm:px-6 py-3 bg-[#FAF7F2] border-t border-[#E4D5C3] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleNextStep}
-              className="px-6 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2"
+              onClick={() => goToStep(currentStep - 1)}
+              disabled={currentStep === 1}
+              className={`px-3.5 py-2 rounded-lg border border-[#E4D5C3] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                currentStep === 1
+                  ? 'opacity-40 cursor-not-allowed text-[#262626]/50 bg-white'
+                  : 'bg-white hover:bg-[#E4D5C3]/35 text-[#262626] cursor-pointer'
+              }`}
             >
-              <span>Next: {WIZARD_STEPS[currentStep]?.title}</span>
-              <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
             </button>
-          )}
+
+            {/* Mobile & Narrow Tablet (<1024px) Live Preview Switch Button */}
+            <button
+              type="button"
+              onClick={handleOpenMobilePreview}
+              className="lg:hidden px-3.5 py-2 rounded-lg bg-[#262626] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Eye className="w-3.5 h-3.5 text-[#B89A5E]" />
+              <span>Live Preview</span>
+            </button>
+
+            {currentStep < 6 ? (
+              <button
+                type="button"
+                onClick={() => goToStep(currentStep + 1)}
+                className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <span>Continue</span>
+                <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handlePublishNewWedding(false)}
+                className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
+                <span>
+                  {activeAccountUsageSummary.celebrationsRemaining > 0
+                    ? 'Publish Website'
+                    : 'Upgrade & Publish'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* RIGHT PANEL: 45% PERMANENT LIVE WEBSITE PREVIEW (Desktop lg+) */}
+        <aside
+          data-studio-panel="live-preview"
+          className="hidden lg:flex lg:w-[45%] flex-col h-full min-h-0"
+        >
+          <StudioLivePreviewPane
+            previewData={previewWeddingData}
+            device={previewDevice}
+            onChangeDevice={setPreviewDevice}
+            isExpandedModal={false}
+            onToggleExpand={() => setIsDesktopPreviewExpanded(true)}
+            studioCommand={studioCommand}
+            onStudioSectionSelect={handlePreviewSectionClicked}
+            themeName={activeThemeSpec.name}
+            urlSlugDisplay={`shagunshri.in/${urlPrefix}/${slugValidation.normalizedSlug}`}
+          />
+        </aside>
       </div>
 
+      {/* EXPANDED FULLSCREEN PREVIEW OVERLAY (Desktop Expand Button) */}
+      {isDesktopPreviewExpanded && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Expanded Live Website Preview"
+          className="fixed inset-0 z-50 bg-black/75 flex flex-col"
+        >
+          <StudioLivePreviewPane
+            previewData={previewWeddingData}
+            device={previewDevice}
+            onChangeDevice={setPreviewDevice}
+            isExpandedModal={true}
+            onToggleExpand={() => setIsDesktopPreviewExpanded(false)}
+            studioCommand={studioCommand}
+            onStudioSectionSelect={handlePreviewSectionClicked}
+            themeName={activeThemeSpec.name}
+            urlSlugDisplay={`shagunshri.in/${urlPrefix}/${slugValidation.normalizedSlug}`}
+          />
+        </div>
+      )}
+
+      {/* MOBILE & NARROW TABLET FULL-SCREEN INTERACTIVE PREVIEW OVERLAY */}
+      {isMobilePreviewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile Full-Screen Live Preview"
+          className="fixed inset-0 z-50 bg-[#EFE9DF] flex flex-col lg:hidden"
+        >
+          <StudioLivePreviewPane
+            previewData={previewWeddingData}
+            device={previewDevice}
+            onChangeDevice={setPreviewDevice}
+            isExpandedModal={true}
+            mobileBackToEditor={handleCloseMobilePreview}
+            studioCommand={studioCommand}
+            onStudioSectionSelect={handlePreviewSectionClicked}
+            themeName={activeThemeSpec.name}
+            urlSlugDisplay={`shagunshri.in/${urlPrefix}/${slugValidation.normalizedSlug}`}
+          />
+        </div>
+      )}
+
+      {/* UNSAVED CHANGES CONFIRMATION PROMPT */}
+      {leaveConfirmTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Save draft before leaving"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+              Save Your Website Draft Before Leaving?
+            </h3>
+            <p className="text-xs text-[#262626]/75 leading-relaxed">
+              You have unsaved edits in your website studio. Save your progress locally to resume seamlessly anytime, or discard unsaved changes.
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setLeaveConfirmTarget(null)}
+                className="px-3.5 py-2 rounded-lg border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const dest = leaveConfirmTarget;
+                  setLeaveConfirmTarget(null);
+                  setIsDirty(false);
+                  if (dest === 'dashboard' && onOpenDashboard) onOpenDashboard();
+                  else if (dest === 'home' && onBackHome) onBackHome();
+                }}
+                className="px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-red-800 cursor-pointer"
+              >
+                Discard &amp; Leave
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const dest = leaveConfirmTarget;
+                  persistLocalDraft(currentStep, draft);
+                  setIsDirty(false);
+                  setLeaveConfirmTarget(null);
+                  if (dest === 'dashboard' && onOpenDashboard) onOpenDashboard();
+                  else if (dest === 'home' && onBackHome) onBackHome();
+                }}
+                className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
+              >
+                Save Draft &amp; Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SHUBH FREE PREVIEW UPGRADE MODAL (Preserves Draft Until Published) */}
       {upgradePublishTarget && (
         <UpgradeToPublishModal
           isOpen={true}
           wedding={upgradePublishTarget}
           reasonMessage={upgradeReason}
           onClose={() => {
-            setPublishedTenant(upgradePublishTarget);
             setUpgradePublishTarget(null);
+            setStatusFeedback(
+              'Your design draft has been preserved cleanly. Publish anytime once you activate a plan.'
+            );
           }}
           onPublished={(published) => {
             const target = published || upgradePublishTarget;
+            localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+            setIsDirty(false);
             setUpgradePublishTarget(null);
             setPublishedTenant(target);
           }}
         />
       )}
-    </section>
+    </div>
   );
 };

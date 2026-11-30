@@ -43,6 +43,7 @@ import {
   resolveWeddingTheme,
   ContributionRecord,
   INITIAL_SEEDED_WEDDINGS,
+  SHAGUNLY_IMAGES,
 } from '../data/shagunlyData';
 import { evaluateWebsiteStudioEntitlements } from '../data/membershipArchitecture';
 import { useTenant, ContentReportItem } from '../context/TenantContext';
@@ -96,6 +97,17 @@ const LazyWeddingCardCanvasPreview = React.lazy(() =>
   }))
 );
 
+export interface DemoWeddingStudioCommand {
+  seq: number;
+  type:
+    | 'open_section'
+    | 'close_section'
+    | 'scroll_to_wishlist'
+    | 'scroll_to_top'
+    | 'scroll_to_section';
+  sectionId?: WebsiteSectionId;
+}
+
 interface DemoWeddingViewProps {
   demoData: DemoWeddingData;
   onAddSimulatedBlessing?: (goalId: string, blessing: GuestBlessing) => void;
@@ -106,6 +118,10 @@ interface DemoWeddingViewProps {
   onOpenWebInvitationCard?: (cardSlug: string) => void;
   isStudioPreview?: boolean;
   studioViewport?: 'desktop' | 'tablet' | 'mobile';
+  studioCommand?: DemoWeddingStudioCommand | null;
+  onStudioSectionSelect?: (sectionId: WebsiteSectionId | 'hero') => void;
+  hideStudioStatusStrip?: boolean;
+  studioScrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 /**
@@ -316,6 +332,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   onOpenWebInvitationCard,
   isStudioPreview = false,
   studioViewport = 'desktop',
+  studioCommand = null,
+  onStudioSectionSelect,
+  hideStudioStatusStrip = false,
+  studioScrollContainerRef,
 }) => {
   const {
     weddings,
@@ -382,6 +402,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const [modalSecurityError, setModalSecurityError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isStudioPreview) return;
     void refreshSecureQrState(weddingIdKey);
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
@@ -394,7 +415,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
-  }, [weddingIdKey]);
+  }, [weddingIdKey, isStudioPreview]);
 
   const hostMembership = getUserMembershipForWedding(weddingIdKey);
   const entitlements = useMemo(
@@ -500,16 +521,18 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     activeTheme.heroBannerGradient ||
     `linear-gradient(135deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`;
 
-  const coverLayout = entitlements.canUseCustomLayouts
-    ? resolvedConfig.coverLayout
-    : activeTheme.defaultCoverLayout === 'editorial-split' ||
-      activeTheme.defaultCoverLayout === 'cinematic-monogram'
-    ? activeTheme.defaultCoverLayout
-    : 'arch-frame';
+  const coverLayout =
+    entitlements.canUseCustomLayouts || isStudioPreview
+      ? resolvedConfig.coverLayout
+      : activeTheme.defaultCoverLayout === 'editorial-split' ||
+        activeTheme.defaultCoverLayout === 'cinematic-monogram'
+      ? activeTheme.defaultCoverLayout
+      : 'arch-frame';
 
-  const fontPairing = entitlements.canCustomiseFonts
-    ? resolvedConfig.fontPairing
-    : activeTheme.defaultFontPairing;
+  const fontPairing =
+    entitlements.canCustomiseFonts || isStudioPreview
+      ? resolvedConfig.fontPairing
+      : activeTheme.defaultFontPairing;
   const headingFontClass = getHeadingFontClass(fontPairing);
   const bodyFontClass = getBodyFontClass(fontPairing);
 
@@ -731,13 +754,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     });
   }, [demoData.memories, memoriesSortOrder]);
 
-  const heroImageUrl = buildOptimizedStudioImageUrl(
-    demoData.heroImage || demoData.coupleImage,
-    resolvedConfig.heroImageTransform,
-    1400
-  );
+  const heroImageUrl = demoData.heroImage
+    ? buildOptimizedStudioImageUrl(
+        demoData.heroImage,
+        resolvedConfig.heroImageTransform,
+        1400
+      )
+    : '';
   const coupleImageUrl = buildOptimizedStudioImageUrl(
-    demoData.coupleImage || demoData.heroImage,
+    demoData.coupleImage || demoData.heroImage || SHAGUNLY_IMAGES.demoCouple,
     resolvedConfig.coupleImageTransform,
     1000
   );
@@ -806,6 +831,14 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     setActivePaymentRequest(null);
     setWebhookSimulationBanner(null);
 
+    if (isStudioPreview) {
+      setModalSecurityError(
+        'Studio Preview Mode — Interactive gifting & payment submissions are disabled while designing your website.'
+      );
+      setIsVerifyingModalSecurity(false);
+      return;
+    }
+
     const latest = await refreshSecureQrState(weddingIdKey);
     if (!latest || latest.giftingFrozen || !latest.activeConfig?.upiId) {
       setModalSecurityError(
@@ -817,7 +850,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   };
 
   const handleGeneratePaymentRequest = async () => {
-    if (!selectedGoal || isPaymentBlocked) return;
+    if (isStudioPreview || !selectedGoal || isPaymentBlocked) return;
     setModalSecurityError(null);
     const res = createSimulatedPaymentRequest({
       weddingId: weddingIdKey,
@@ -846,7 +879,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
    */
   const handleSimulateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedGoal || isPaymentBlocked) return;
+    if (isStudioPreview || !selectedGoal || isPaymentBlocked) return;
 
     setIsVerifyingModalSecurity(true);
     setModalSecurityError(null);
@@ -901,7 +934,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       | 'delayed_expired'
       | 'failed'
   ) => {
-    if (!activePaymentRequest) return;
+    if (isStudioPreview || !activePaymentRequest) return;
     const outcome = triggerSimulatedProviderNotification({
       paymentRequestId: activePaymentRequest.paymentRequestId,
       scenario,
@@ -916,6 +949,18 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     e.preventDefault();
     setWishErrorMsg(null);
     if (!wishGuestName.trim() || !wishMessage.trim()) return;
+    if (isStudioPreview) {
+      setWishGuestName('');
+      setWishMessage('');
+      setWishSubmittedNotice(
+        'Studio Preview Mode — Guestbook wishes are not saved to production records while designing.'
+      );
+      setTimeout(() => {
+        setWishSubmittedNotice(null);
+        setGuestbookModalOpen(false);
+      }, 2400);
+      return;
+    }
     const res = submitGuestbookWish({
       weddingId: demoData.id || 'wedding_aarav_ananya',
       guestName: wishGuestName,
@@ -975,6 +1020,20 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const handleGuestMemorySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setMemErrorMsg(null);
+    if (isStudioPreview) {
+      setMemGuestName('');
+      setMemTitle('');
+      setMemCaption('');
+      setMemPhotoUrl('');
+      setMemSuccessNotice(
+        'Studio Preview Mode — Guest photo memories are not saved to production records while designing.'
+      );
+      setTimeout(() => {
+        setMemSuccessNotice(null);
+        setMemoryModalOpen(false);
+      }, 2400);
+      return;
+    }
     const res = submitGuestMemoryContribution(weddingIdKey, {
       title: memTitle.trim() || 'Celebration Keepsake',
       authorName: memGuestName.trim(),
@@ -1024,7 +1083,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   // Background pattern / texture CSS overlay
   const backgroundPatternStyle = useMemo<React.CSSProperties>(() => {
     const bgCfg = resolvedConfig.backgroundConfig;
-    if (!entitlements.canUseCustomBackgrounds || !bgCfg) {
+    if ((!entitlements.canUseCustomBackgrounds && !isStudioPreview) || !bgCfg) {
       return { backgroundColor: canvasBg };
     }
     if (bgCfg.styleType === 'custom_image' && sanitizeStudioUrl(bgCfg.customImageUrl)) {
@@ -1082,6 +1141,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   }, [
     resolvedConfig.backgroundConfig,
     entitlements.canUseCustomBackgrounds,
+    isStudioPreview,
     canvasBg,
     accentColor,
     primaryColor,
@@ -1368,21 +1428,112 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     tileButtonRefs.current[sectionId] = node;
   };
 
+  const lastProcessedStudioSeqRef = useRef<number>(0);
+
+  const scrollElementInStudioOrPage = (
+    el: HTMLElement | null,
+    behavior: ScrollBehavior = 'smooth'
+  ) => {
+    if (!el) return;
+    const container = studioScrollContainerRef?.current;
+    if (isStudioPreview && container) {
+      const top =
+        el.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop -
+        12;
+      container.scrollTo({ top: Math.max(0, top), behavior });
+      return;
+    }
+    el.scrollIntoView({ behavior, block: 'start' });
+  };
+
   useEffect(() => {
     if (isStudioPreview && activeTileSection && studioExpandedViewRef.current) {
-      studioExpandedViewRef.current.scrollIntoView({ behavior: 'auto', block: 'start' });
+      if (studioScrollContainerRef?.current) {
+        studioScrollContainerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+      } else {
+        studioExpandedViewRef.current.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
     }
-  }, [isStudioPreview, activeTileSection]);
+  }, [isStudioPreview, activeTileSection, studioScrollContainerRef]);
 
   const scrollToWishlistSection = () => {
     const el = document.getElementById('sec-wishlist');
-    if (el) {
-      el.scrollIntoView({
-        behavior: effectiveAnimationsEnabled ? 'smooth' : 'auto',
-        block: 'start',
-      });
-    }
+    scrollElementInStudioOrPage(el, effectiveAnimationsEnabled ? 'smooth' : 'auto');
   };
+
+  useEffect(() => {
+    if (!isStudioPreview || !studioCommand) return;
+    if (studioCommand.seq === lastProcessedStudioSeqRef.current) return;
+    lastProcessedStudioSeqRef.current = studioCommand.seq;
+
+    if (studioCommand.type === 'close_section') {
+      setActiveTileSection(null);
+      if (studioScrollContainerRef?.current) {
+        studioScrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (studioCommand.type === 'scroll_to_top') {
+      setActiveTileSection(null);
+      if (studioScrollContainerRef?.current) {
+        studioScrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (studioCommand.type === 'scroll_to_wishlist') {
+      setActiveTileSection(null);
+      requestAnimationFrame(() => {
+        const el = document.getElementById('sec-wishlist');
+        scrollElementInStudioOrPage(el, 'smooth');
+      });
+      return;
+    }
+
+    if (studioCommand.type === 'open_section' && studioCommand.sectionId) {
+      if (
+        isModularLayout &&
+        modularTileSections.some((s) => s.id === studioCommand.sectionId)
+      ) {
+        setActiveTileSection(studioCommand.sectionId);
+        if (studioScrollContainerRef?.current) {
+          studioScrollContainerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      } else {
+        setActiveTileSection(null);
+        requestAnimationFrame(() => {
+          const el = document.getElementById(`sec-${studioCommand.sectionId}`);
+          scrollElementInStudioOrPage(el, 'smooth');
+        });
+      }
+      return;
+    }
+
+    if (studioCommand.type === 'scroll_to_section' && studioCommand.sectionId) {
+      if (
+        isModularLayout &&
+        modularTileSections.some((s) => s.id === studioCommand.sectionId)
+      ) {
+        setActiveTileSection(studioCommand.sectionId);
+      } else {
+        setActiveTileSection(null);
+        requestAnimationFrame(() => {
+          const el =
+            studioCommand.sectionId === 'welcome'
+              ? studioScrollContainerRef?.current ?? null
+              : document.getElementById(`sec-${studioCommand.sectionId}`);
+          if (el && el === studioScrollContainerRef?.current) {
+            el.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            scrollElementInStudioOrPage(el, 'smooth');
+          }
+        });
+      }
+    }
+  }, [isStudioPreview, studioCommand, isModularLayout, modularTileSections, studioScrollContainerRef]);
 
   const restoreSavedScrollPositionAndFocus = () => {
     const returnSectionId = lastOpenedSectionRef.current;
@@ -1402,6 +1553,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const handleOpenSectionTile = (sectionId: WebsiteSectionId) => {
     if (!modularTileSections.some((s) => s.id === sectionId)) return;
     lastOpenedSectionRef.current = sectionId;
+    if (isStudioPreview && onStudioSectionSelect) {
+      onStudioSectionSelect(sectionId);
+    }
     if (!isStudioPreview && typeof window !== 'undefined') {
       savedScrollYRef.current = window.scrollY;
       try {
@@ -1455,7 +1609,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       return;
     }
     if (isStudioPreview || typeof window === 'undefined') {
-      setActiveTileSection(null);
+      if (!isStudioPreview) setActiveTileSection(null);
       return;
     }
     const params = new URLSearchParams(window.location.search);
@@ -1519,6 +1673,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   ]);
 
   const isCompactPreview = isStudioPreview && studioViewport === 'mobile';
+  const isTabletPreview = isStudioPreview && studioViewport === 'tablet';
   const showWhiteLabelFooter =
     entitlements.canRemoveBranding && Boolean(resolvedConfig.hideShagunShriBranding);
   const directShagunSectionRendered = orderedEnabledSections.some((s) => s.id === 'direct_shagun');
@@ -1611,8 +1766,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </div>
                 </div>
               ) : coverLayout === 'editorial-split' ? (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-                  <div className="lg:col-span-6 order-2 lg:order-1">
+                <div className={`grid gap-10 items-center ${isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
+                  <div className={isCompactPreview ? 'order-2' : 'lg:col-span-6 order-2 lg:order-1'}>
                     <div className="rounded-xl overflow-hidden border aspect-4/3" style={{ borderColor }}>
                       <OptimizedPicture
                         src={coupleImageUrl}
@@ -1686,8 +1841,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </div>
                 </div>
               ) : coverLayout === 'asymmetric-gallery' ? (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                  <div className="lg:col-span-6 space-y-4">
+                <div className={`grid gap-8 items-center ${isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
+                  <div className={isCompactPreview ? 'space-y-4' : 'lg:col-span-6 space-y-4'}>
                     <ThemeOrnamentMotif
                       styleType={activeTheme.ornamentStyle}
                       primaryColor={primaryColor}
@@ -1762,8 +1917,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </div>
               ) : (
                 /* Default: arch-frame */
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-                  <div className="lg:col-span-7 space-y-5">
+                <div className={`grid gap-8 items-center ${isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12 lg:gap-12'}`}>
+                  <div className={isCompactPreview ? 'space-y-5' : 'lg:col-span-7 space-y-5'}>
                     <ThemeOrnamentMotif
                       styleType={activeTheme.ornamentStyle}
                       primaryColor={primaryColor}
@@ -1978,7 +2133,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </h2>
               {customSubtitle && <p className="text-xs opacity-75 mt-1">{customSubtitle}</p>}
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div
+              className={`grid gap-5 ${
+                isCompactPreview
+                  ? 'grid-cols-1'
+                  : isTabletPreview
+                  ? 'grid-cols-2'
+                  : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+              }`}
+            >
               {demoData.events.map((evt, index) => (
                 <div key={evt.id} className="p-5 rounded-xl border space-y-2" style={cardVariantStyle}>
                   <div className="text-xs font-semibold tabular-nums" style={{ color: primaryColor }}>
@@ -2004,12 +2167,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       case 'story':
         return (
           <section
+            id="sec-story"
             key="story"
             className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
             style={{ borderColor }}
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-              <div className="lg:col-span-7 space-y-4">
+            <div className={`grid gap-10 items-start ${isCompactPreview || isTabletPreview ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
+              <div className={isCompactPreview || isTabletPreview ? 'space-y-4' : 'lg:col-span-7 space-y-4'}>
                 <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
                   {activeProfile.storyKicker}
                 </div>
@@ -2051,6 +2215,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         if (!demoData.gallery || demoData.gallery.length === 0) return null;
         return (
           <section
+            id="sec-gallery"
             key="gallery"
             className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
             style={{ borderColor }}
@@ -2066,7 +2231,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </div>
               <span className="text-xs opacity-70">Click any photograph for fullscreen view</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div
+              className={`grid gap-5 ${
+                isCompactPreview
+                  ? 'grid-cols-1'
+                  : isTabletPreview
+                  ? 'grid-cols-2'
+                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+              }`}
+            >
               {demoData.gallery.map((photo) => (
                 <button
                   key={photo.id}
@@ -2272,8 +2445,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         );
 
       case 'wishlist':
+        if (!orderedEnabledSections.some((s) => s.id === 'wishlist')) return null;
         return (
           <section
+            id="sec-wishlist-inner"
             key="wishlist"
             className={`${
               effectiveWebsiteLayout === 'premium-tab-grid'
@@ -2298,7 +2473,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </p>
             </div>
 
-            {!directShagunSectionRendered && isPaymentBlocked && (
+            {!directShagunSectionRendered && isPaymentBlocked && !isStudioPreview && (
               <div className="mb-8 p-5 rounded-2xl border-2 border-red-300 bg-red-50 text-red-950 text-xs font-semibold flex items-center gap-3">
                 <Lock className="w-5 h-5 text-red-700 shrink-0" />
                 <span>
@@ -2307,7 +2482,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div
+              className={`grid gap-8 ${
+                isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+              }`}
+            >
               {activeWishlist.map((goal) => {
                 const percent =
                   goal.targetAmount > 0
@@ -2498,7 +2677,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              className={`grid gap-4 ${
+                isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+              }`}
+            >
               {approvedGuestbookEntries.map((entry) => (
                 <div key={entry.id} className="p-5 rounded-xl border space-y-2.5" style={cardVariantStyle}>
                   <div className="flex items-center justify-between gap-2">
@@ -2642,7 +2825,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div
+                className={`grid gap-5 ${
+                  isCompactPreview
+                    ? 'grid-cols-1'
+                    : isTabletPreview
+                    ? 'grid-cols-2'
+                    : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+                }`}
+              >
                 {approvedMemoriesList.map((mem) => (
                   <article key={mem.id} className="rounded-2xl border overflow-hidden flex flex-col" style={cardVariantStyle}>
                     {mem.photoUrl && (
@@ -2753,7 +2944,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className={`grid gap-6 items-center ${isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
                   <div className="lg:col-span-6 flex justify-center">
                     <div className="w-full max-w-md rounded-2xl overflow-hidden border shadow-sm" style={{ borderColor }}>
                       <Suspense
@@ -2835,6 +3026,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       case 'thank_you':
         return (
           <section
+            id="sec-thank_you"
             key="thank_you"
             className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} text-center space-y-5 ${animationEntranceClass}`}
           >
@@ -2863,7 +3055,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   <span>·</span>
                   <button
                     type="button"
-                    onClick={onOpenCreateStudio}
+                    onClick={() => {
+                      if (!isStudioPreview) onOpenCreateStudio();
+                    }}
                     className="underline hover:opacity-100 cursor-pointer font-semibold"
                     style={{ color: primaryColor }}
                   >
@@ -3044,7 +3238,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       )}
 
       {/* Subtle Studio Draft Indicator when previewed inside Studio */}
-      {isStudioPreview && (
+      {isStudioPreview && !hideStudioStatusStrip && (
         <div className="px-4 py-1.5 text-[11px] font-semibold flex items-center justify-between border-b" style={{ backgroundColor: activeTheme.surfaceBg, borderColor }}>
           <span className="inline-flex items-center gap-1.5" style={{ color: primaryColor }}>
             <Eye className="w-3.5 h-3.5" />
@@ -3289,11 +3483,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           fallbackCountdownHours={countdown.hours}
           showCountdownBlock={orderedEnabledSections.some((s) => s.id === 'countdown')}
           showFooterBlock={orderedEnabledSections.some((s) => s.id === 'footer')}
+          showWishlistBlock={orderedEnabledSections.some((s) => s.id === 'wishlist')}
           modularTileSections={modularTileSections}
           activeTileSection={activeTileSection}
           isStudioPreview={isStudioPreview}
           studioViewport={studioViewport}
           studioExpandedViewRef={studioExpandedViewRef}
+          onStudioSectionSelect={onStudioSectionSelect}
           onRegisterTileRef={registerTileButtonRef}
           onOpenSection={handleOpenSectionTile}
           onCloseSection={() => handleCloseSectionTile(false)}
@@ -3318,7 +3514,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               {orderedEnabledSections.some((s) => s.id === 'honoree') && renderSectionBlock('honoree')}
               {orderedEnabledSections.some((s) => s.id === 'countdown') && renderSectionBlock('countdown')}
 
-              <div id="sec-wishlist">{renderSectionBlock('wishlist')}</div>
+              {orderedEnabledSections.some((s) => s.id === 'wishlist') && (
+                <div id="sec-wishlist">{renderSectionBlock('wishlist')}</div>
+              )}
 
               {modularTileSections.length > 0 && (
                 <section
