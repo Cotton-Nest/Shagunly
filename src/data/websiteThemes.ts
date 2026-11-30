@@ -35,6 +35,9 @@ export type WebsiteAnimationId =
   | 'fade-in'
   | 'gentle-slide'
   | 'soft-reveal'
+  | 'liquid-silk'
+  | 'liquid-gold-shimmer'
+  | 'liquid-aura'
   | 'floral-entrance'
   | 'floating-elements'
   | 'royal-curtain'
@@ -145,7 +148,7 @@ export const ALL_WEBSITE_THEMES: WebsiteThemeExtendedSpec[] = [
     typographyNote: 'Cormorant Garamond Display · Plus Jakarta Sans Body',
     defaultCoverLayout: 'arch-frame',
     defaultFontPairing: 'cormorant-jakarta',
-    defaultAnimationId: 'fade-in',
+    defaultAnimationId: 'liquid-silk',
     defaultBackgroundPreset: 'silk-grain',
     ornamentStyle: 'heritage-jharokha',
     allowedCategories: ALL_13_CATEGORIES,
@@ -602,7 +605,7 @@ export const ALL_WEBSITE_THEMES: WebsiteThemeExtendedSpec[] = [
     typographyNote: 'Bodoni Moda · Couture Monogram',
     defaultCoverLayout: 'cinematic-monogram',
     defaultFontPairing: 'bodoni-jakarta',
-    defaultAnimationId: 'layered-entrance',
+    defaultAnimationId: 'liquid-gold-shimmer',
     defaultBackgroundPreset: 'silk-grain',
     ornamentStyle: 'champagne-monogram',
     allowedCategories: ALL_13_CATEGORIES,
@@ -877,7 +880,7 @@ export const ALL_WEBSITE_THEMES: WebsiteThemeExtendedSpec[] = [
     typographyNote: 'Playfair Display · 24K Filigree Crest',
     defaultCoverLayout: 'royal-scroll',
     defaultFontPairing: 'playfair-dm',
-    defaultAnimationId: 'luxury-opening',
+    defaultAnimationId: 'liquid-gold-shimmer',
     defaultBackgroundPreset: 'zari-weave',
     ornamentStyle: 'champagne-monogram',
     allowedCategories: ALL_13_CATEGORIES,
@@ -910,7 +913,7 @@ export const ALL_WEBSITE_THEMES: WebsiteThemeExtendedSpec[] = [
     typographyNote: 'Fraunces Display · Couture Layered Gallery',
     defaultCoverLayout: 'asymmetric-gallery',
     defaultFontPairing: 'fraunces-manrope',
-    defaultAnimationId: 'premium-layered',
+    defaultAnimationId: 'liquid-aura',
     defaultBackgroundPreset: 'botanical-vine',
     ornamentStyle: 'botanical-sage',
     allowedCategories: ALL_13_CATEGORIES,
@@ -1061,6 +1064,27 @@ export const WEBSITE_ANIMATIONS: Array<{
     description: 'Refined fade and micro-elevation transition.',
     tier: 'standard',
     minTierOrder: 3,
+  },
+  {
+    id: 'liquid-silk',
+    label: 'Liquid Silk Flow',
+    description: 'Fluid morphing silk entrance with soft blur-to-crisp editorial cadence.',
+    tier: 'standard',
+    minTierOrder: 3,
+  },
+  {
+    id: 'liquid-gold-shimmer',
+    label: 'Liquid Gold Shimmer',
+    description: 'Molten zari light sheen paired with fluid silk settling across frames.',
+    tier: 'premium',
+    minTierOrder: 4,
+  },
+  {
+    id: 'liquid-aura',
+    label: 'Shahi Liquid Aura',
+    description: 'Exclusive organic morphing gradient aura with luminous foil glow.',
+    tier: 'exclusive',
+    minTierOrder: 6,
   },
   {
     id: 'floral-entrance',

@@ -354,7 +354,8 @@ export function App() {
       <main className="flex-1">
         <ErrorBoundary>
           <Suspense fallback={<SectionLoadingFallback />}>
-            {activeTab === 'home' && (
+            <div key={`${activeTab}-${activeSlug}`} className="shagun-anim-fade-in">
+              {activeTab === 'home' && (
               <>
                 <Hero
                   onCreatePage={() => handleOpenOnboardingForCategory(undefined)}
@@ -556,6 +557,7 @@ export function App() {
                 onPreviewWeddingSlug={(slug) => navigateToTab('wedding-page', slug)}
               />
             )}
+            </div>
           </Suspense>
         </ErrorBoundary>
       </main>

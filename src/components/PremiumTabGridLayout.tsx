@@ -19,6 +19,7 @@ import {
 import { getImageObjectPositionCss } from '../services/cloudinary';
 import { OptimizedPicture } from './OptimizedPicture';
 import { CelebrationSectionTile } from './CelebrationSectionTile';
+import { LiquidAmbientCanvas } from './LiquidBackdrop';
 
 export interface PremiumTabGridLayoutProps {
   demoData: DemoWeddingData;
@@ -160,7 +161,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           <section
             aria-label="Celebration Introduction"
             data-layout-block="block-a-introduction"
-            className={`relative border-b ${animationEntranceClass}`}
+            className={`relative overflow-hidden border-b ${animationEntranceClass}`}
             style={{
               borderColor,
               background:
@@ -168,7 +169,16 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
                 `linear-gradient(180deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`,
             }}
           >
-            <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-10 sm:pb-12 space-y-6 sm:space-y-8">
+            {effectiveAnimationsEnabled && (
+              <LiquidAmbientCanvas
+                primaryColor={primaryColor}
+                accentColor={accentColor}
+                secondaryColor={secondaryAccentColor}
+                darkSurface={activeTheme.isDarkTheme}
+                intensity="editorial"
+              />
+            )}
+            <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-10 sm:pb-12 space-y-6 sm:space-y-8">
               {/* 1. Celebration Header */}
               <header className="text-center space-y-3 sm:space-y-4">
                 {renderOrnamentMotif && (
@@ -460,7 +470,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           className={
             isStudioPreview
               ? 'relative z-40 w-full min-h-[640px]'
-              : 'fixed inset-0 z-40 md:bg-black/60 md:backdrop-blur-xs md:flex md:items-center md:justify-center md:p-6'
+              : 'fixed inset-0 z-40 md:bg-black/65 md:backdrop-blur-sm md:flex md:items-center md:justify-center md:p-6'
           }
           onClick={() => {
             if (!isStudioPreview) onCloseSection();
@@ -469,8 +479,8 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           <div
             className={
               isStudioPreview
-                ? `w-full min-h-[640px] flex flex-col ${animationEntranceClass}`
-                : `w-full h-full md:h-auto md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl ${animationEntranceClass}`
+                ? `w-full min-h-[640px] flex flex-col ${effectiveAnimationsEnabled ? 'shagun-anim-liquid-silk' : ''}`
+                : `w-full h-full md:h-auto md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl ${effectiveAnimationsEnabled ? 'shagun-anim-liquid-silk' : ''}`
             }
             style={{
               backgroundColor: canvasBg,

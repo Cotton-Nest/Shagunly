@@ -186,6 +186,11 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
     : null;
   const showRoyalCurtainOverlay =
     activeAnimEnabled && card.animationConfig?.effectId === 'royal-curtain';
+  const showLiquidAuraLayer =
+    activeAnimEnabled &&
+    (card.animationConfig?.effectId === 'liquid-aura' ||
+      card.animationConfig?.effectId === 'liquid-silk' ||
+      card.animationConfig?.effectId === 'liquid-gold-shimmer');
 
   // Interactive Video Preview Timer (advances scenes automatically while playing)
   useEffect(() => {
@@ -719,19 +724,41 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
         </div>
       )}
 
-      {/* Main Wedding Card Surface — Content-Aware Spacing (Zero Excessive Blank Space) */}
+      {/* Main Wedding Card Surface — Content-Aware Spacing & Architectural Filigree */}
       <div
         key={`${animReplayKey}-${safeActivePageIdx}-${activeAnimSpec?.id || 'static'}`}
-        className={`relative w-full overflow-hidden rounded-2xl shadow-lg transition-all p-3 sm:p-4 flex flex-col ${scaleClass} ${
+        className={`relative w-full overflow-hidden rounded-2xl shadow-[0_22px_50px_-16px_rgba(24,14,18,0.28)] transition-all p-3 sm:p-4 flex flex-col ${scaleClass} ${
           activeAnimSpec ? activeAnimSpec.cssClass : ''
         }`}
         style={{
           backgroundColor: currentDeckPage?.backgroundColorOverride || bg,
+          backgroundImage: `radial-gradient(circle at 18% 12%, ${gold}1C 0%, transparent 48%), radial-gradient(circle at 86% 88%, ${gold}18 0%, transparent 50%)`,
           color: primaryText,
           aspectRatio: compactThumbnailMode ? undefined : formatSpec.aspectRatioCss,
           maxWidth: card.formatId === 'landscape' ? 760 : 480,
         }}
       >
+        {/* Subtle Morphing Liquid Silk Aura Layer when Liquid Animation Active */}
+        {showLiquidAuraLayer && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+          >
+            <div
+              className="shagun-liquid-blob-a absolute -top-14 -right-14 w-56 h-56 blur-2xl opacity-35"
+              style={{
+                background: `radial-gradient(circle, ${gold}55 0%, transparent 72%)`,
+              }}
+            />
+            <div
+              className="shagun-liquid-blob-b absolute -bottom-16 -left-12 w-52 h-52 blur-2xl opacity-30"
+              style={{
+                background: `radial-gradient(circle, ${gold}44 0%, transparent 72%)`,
+              }}
+            />
+          </div>
+        )}
+
         {/* Optional Royal Curtain Twin Doors Reveal */}
         {showRoyalCurtainOverlay && (
           <>
@@ -755,9 +782,54 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
         )}
 
         <div
-          className={`w-full flex-1 px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-evenly gap-3 ${alignClass}`}
+          className={`relative z-10 w-full flex-1 px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-evenly gap-3 ${alignClass}`}
           style={getInnerFrameStyle()}
         >
+          {/* Architectural Gold Corner Filigree Flourishes */}
+          {!compactThumbnailMode && (
+            <>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 left-2 w-7 h-7 opacity-70"
+                viewBox="0 0 32 32"
+                fill="none"
+              >
+                <path d="M2 16V4a2 2 0 0 1 2-2h12" stroke={gold} strokeWidth="1.5" />
+                <path d="M2 10c4 0 8-4 8-8" stroke={gold} strokeWidth="1.1" />
+                <circle cx="5.5" cy="5.5" r="1.4" fill={gold} />
+              </svg>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 right-2 w-7 h-7 opacity-70 -scale-x-100"
+                viewBox="0 0 32 32"
+                fill="none"
+              >
+                <path d="M2 16V4a2 2 0 0 1 2-2h12" stroke={gold} strokeWidth="1.5" />
+                <path d="M2 10c4 0 8-4 8-8" stroke={gold} strokeWidth="1.1" />
+                <circle cx="5.5" cy="5.5" r="1.4" fill={gold} />
+              </svg>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2 left-2 w-7 h-7 opacity-70 -scale-y-100"
+                viewBox="0 0 32 32"
+                fill="none"
+              >
+                <path d="M2 16V4a2 2 0 0 1 2-2h12" stroke={gold} strokeWidth="1.5" />
+                <path d="M2 10c4 0 8-4 8-8" stroke={gold} strokeWidth="1.1" />
+                <circle cx="5.5" cy="5.5" r="1.4" fill={gold} />
+              </svg>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2 right-2 w-7 h-7 opacity-70 scale-[-1]"
+                viewBox="0 0 32 32"
+                fill="none"
+              >
+                <path d="M2 16V4a2 2 0 0 1 2-2h12" stroke={gold} strokeWidth="1.5" />
+                <path d="M2 10c4 0 8-4 8-8" stroke={gold} strokeWidth="1.1" />
+                <circle cx="5.5" cy="5.5" r="1.4" fill={gold} />
+              </svg>
+            </>
+          )}
           {/* ===============================================================
               SECTION A — TRADITIONAL OPENING
           =============================================================== */}

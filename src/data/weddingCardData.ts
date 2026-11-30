@@ -107,6 +107,9 @@ export type TemplateTierCategory = 'standard' | 'premium' | 'exclusive';
 
 export type InvitationAnimationEffectId =
   | 'soft-fade'
+  | 'liquid-silk'
+  | 'liquid-gold-shimmer'
+  | 'liquid-aura'
   | 'envelope-opening'
   | 'floral-reveal'
   | 'royal-curtain'
@@ -299,7 +302,7 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     minTierOrder: 0,
     templateVersion: 1,
     recommendedCategories: ['wedding', 'housewarming', 'anniversary', 'religious_celebration'],
-    defaultAnimationEffect: 'soft-fade',
+    defaultAnimationEffect: 'liquid-silk',
     isEnabled: true,
     orderIndex: 2,
     popularityCount: 289,
@@ -1140,7 +1143,7 @@ export const WEDDING_CARD_TEMPLATES: WeddingCardTemplateSpec[] = [
     minTierOrder: 6,
     templateVersion: 1,
     recommendedCategories: ['wedding', 'anniversary', 'business_inauguration'],
-    defaultAnimationEffect: 'golden-particles',
+    defaultAnimationEffect: 'liquid-aura',
     isEnabled: true,
     orderIndex: 33,
     popularityCount: 189,

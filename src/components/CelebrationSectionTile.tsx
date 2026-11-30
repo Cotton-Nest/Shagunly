@@ -103,7 +103,7 @@ export const CelebrationSectionTile = React.forwardRef<
         : accentColor;
     const iconForeground = isDarkTheme ? accentColor : primaryReadable;
     const iconBackdrop = isDarkTheme
-      ? 'rgba(255, 255, 255, 0.08)'
+      ? 'rgba(255, 255, 255, 0.09)'
       : `${primaryColor}12`;
 
     return (
@@ -112,9 +112,9 @@ export const CelebrationSectionTile = React.forwardRef<
         type="button"
         data-section-tile={sectionId}
         onClick={onClick}
-        className={`group w-full h-full min-h-[136px] md:min-h-[168px] p-4 sm:p-6 rounded-2xl border flex flex-col items-center justify-center text-center gap-2.5 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
+        className={`group relative overflow-hidden w-full h-full min-h-[144px] md:min-h-[176px] p-4 sm:p-6 rounded-2xl border flex flex-col items-center justify-center text-center gap-2.5 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
           animationsEnabled
-            ? 'transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99]'
+            ? 'shagun-liquid-sheen-target transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_30px_-14px_rgba(32,20,16,0.22)] active:scale-[0.99]'
             : ''
         } ${className}`}
         style={{
@@ -123,17 +123,39 @@ export const CelebrationSectionTile = React.forwardRef<
           outlineColor: primaryReadable,
         }}
       >
-        <div
-          className="w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-          style={{
-            backgroundColor: iconBackdrop,
-            color: iconForeground,
-          }}
-        >
-          {renderWebsiteSectionTileIcon(iconId, 'w-8 h-8 md:w-10 md:h-10')}
+        {/* Subtle Liquid Radial Glow on Tile Hover */}
+        {animationsEnabled && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full blur-2xl opacity-0 group-hover:opacity-25 transition-opacity duration-500"
+            style={{
+              background: `radial-gradient(circle, ${accentColor}, ${primaryColor})`,
+            }}
+          />
+        )}
+
+        {/* Icon Carrier with Gentle Liquid Ring Aura */}
+        <div className="relative flex items-center justify-center">
+          {highlight && animationsEnabled && (
+            <span
+              aria-hidden="true"
+              className="shagun-liquid-ripple-ring pointer-events-none absolute inset-0 rounded-2xl border"
+              style={{ borderColor: `${accentColor}70` }}
+            />
+          )}
+          <div
+            className="relative z-10 w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105"
+            style={{
+              backgroundColor: iconBackdrop,
+              color: iconForeground,
+              boxShadow: `inset 0 0 0 1px ${accentColor}30`,
+            }}
+          >
+            {renderWebsiteSectionTileIcon(iconId, 'w-8 h-8 md:w-9 md:h-9')}
+          </div>
         </div>
 
-        <div className="space-y-1 max-w-full">
+        <div className="relative z-10 space-y-1 max-w-full">
           <div
             className={`${headingFontClass} text-base sm:text-xl font-bold leading-snug tracking-tight`}
           >
@@ -147,12 +169,12 @@ export const CelebrationSectionTile = React.forwardRef<
         </div>
 
         <div
-          className="inline-flex items-center gap-1 text-[11px] font-semibold opacity-80 group-hover:opacity-100 mt-0.5"
+          className="relative z-10 inline-flex items-center gap-1 text-[11px] font-semibold opacity-80 group-hover:opacity-100 mt-0.5"
           style={{ color: iconForeground }}
         >
           <span>{openLabel}</span>
           <ArrowRight
-            className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+            className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1"
             aria-hidden="true"
           />
         </div>

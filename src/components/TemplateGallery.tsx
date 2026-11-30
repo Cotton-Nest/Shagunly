@@ -178,16 +178,16 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {TEMPLATE_CATEGORY_GROUPS.map((grp) => (
             <button
               key={grp.id}
               type="button"
               onClick={() => setGroupFilter(grp.id)}
               title={grp.description}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-300 cursor-pointer ${
                 groupFilter === grp.id
-                  ? 'bg-[#782F40] text-white'
+                  ? 'bg-[#782F40] text-white shadow-[0_6px_16px_-6px_rgba(120,47,64,0.4)]'
                   : 'bg-[#FAF7F2] text-[#262626] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3]'
               }`}
             >
@@ -200,9 +200,9 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
           <button
             type="button"
             onClick={() => setGroupFilter('recommended')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-300 cursor-pointer inline-flex items-center gap-1.5 ${
               groupFilter === 'recommended'
-                ? 'bg-[#9C6A2C] text-white'
+                ? 'bg-[#9C6A2C] text-white shadow-[0_6px_16px_-6px_rgba(156,106,44,0.4)]'
                 : 'bg-[#FAF7F2] text-[#782F40] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3]'
             }`}
           >
@@ -228,14 +228,14 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
           return (
             <div
               key={tpl.id}
-              className={`group rounded-2xl border p-4 flex flex-col justify-between gap-4 transition-all duration-300 ${
+              className={`group rounded-2xl border p-4 flex flex-col justify-between gap-4 transition-all duration-500 hover:-translate-y-1 ${
                 isSelected
-                  ? 'border-[#782F40] ring-2 ring-[#782F40]/20 bg-[#FAF7F2]/70'
-                  : 'border-[#E4D5C3] bg-white hover:border-[#9C6A2C]'
+                  ? 'border-[#782F40] ring-2 ring-[#782F40]/20 bg-[#FAF7F2]/80 shadow-[0_12px_30px_-14px_rgba(120,47,64,0.25)]'
+                  : 'border-[#E4D5C3] bg-white hover:border-[#B89A5E] hover:shadow-[0_14px_32px_-16px_rgba(38,38,38,0.16)]'
               }`}
             >
               <div className="space-y-3.5">
-                {/* Hover-to-Zoom Visual Invitation Card Preview Container */}
+                {/* Hover-to-Zoom Visual Invitation Card Preview Container with Liquid Foil Sheen */}
                 <div
                   onClick={() => handlePreviewClick(tpl)}
                   role="button"
@@ -246,21 +246,22 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                       handlePreviewClick(tpl);
                     }
                   }}
-                  className="relative rounded-xl overflow-hidden border border-[#E4D5C3] cursor-pointer select-none"
+                  className="shagun-liquid-sheen-target shagun-liquid-sheen-auto relative rounded-xl overflow-hidden border border-[#E4D5C3] cursor-pointer select-none"
                   style={{
                     backgroundColor: tpl.backgroundColor,
                   }}
                 >
                   {/* Zoomable Card Miniature Canvas */}
                   <div
-                    className="p-5 transition-transform duration-500 ease-out group-hover:scale-105 text-center space-y-2.5"
+                    className="p-5 transition-transform duration-700 ease-out group-hover:scale-[1.035] text-center space-y-2.5"
                     style={{
                       backgroundColor: tpl.backgroundColor,
+                      backgroundImage: `radial-gradient(circle at 20% 15%, ${tpl.accentGoldColor}24 0%, transparent 55%)`,
                       color: tpl.primaryTextColor,
                     }}
                   >
                     <div
-                      className={`p-4 space-y-2 transition-all ${
+                      className={`relative p-4 space-y-2 transition-all ${
                         tpl.borderStyle === 'mughlai-arch'
                           ? 'rounded-t-3xl rounded-b-lg border-2'
                           : tpl.borderStyle === 'double-hairline'
@@ -272,9 +273,26 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                       style={{
                         borderColor: tpl.accentGoldColor,
                         outlineColor: tpl.accentGoldColor,
-                        backgroundColor: `${tpl.secondaryBgColor}90`,
+                        backgroundColor: `${tpl.secondaryBgColor}92`,
                       }}
                     >
+                      {/* Corner Filigree Micro-Flourish */}
+                      <svg
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1.5 left-1.5 w-4 h-4 opacity-70"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                      >
+                        <path d="M2 12V3a1 1 0 0 1 1-1h9" stroke={tpl.accentGoldColor} strokeWidth="1.5" />
+                      </svg>
+                      <svg
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1.5 right-1.5 w-4 h-4 opacity-70 -scale-x-100"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                      >
+                        <path d="M2 12V3a1 1 0 0 1 1-1h9" stroke={tpl.accentGoldColor} strokeWidth="1.5" />
+                      </svg>
                       <div
                         className="text-[10px] font-semibold tracking-widest uppercase"
                         style={{ color: tpl.accentGoldColor }}
@@ -353,28 +371,31 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                   ) : null}
                 </div>
 
-                {/* Template Metadata & Color Swatches */}
+                {/* Template Metadata & Color Swatches (Zero-Pill Editorial Hierarchy) */}
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-serif-luxury text-lg font-bold text-[#262626]">
+                    <h3 className="font-serif-luxury text-lg font-bold text-[#262626] group-hover:text-[#782F40] transition-colors">
                       {tpl.name}
                     </h3>
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 inline-flex items-center gap-1 border ${
+                      className={`text-[11px] font-semibold shrink-0 inline-flex items-center gap-1 ${
                         isExclusive
-                          ? 'text-amber-900 bg-amber-50 border-amber-300'
+                          ? 'text-amber-800'
                           : access.unlocked
-                            ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
-                            : 'text-[#782F40] bg-[#FAF7F2] border-[#E4D5C3]'
+                            ? 'text-emerald-800'
+                            : 'text-[#782F40]'
                       }`}
                     >
-                      {isExclusive && <Crown className="w-2.5 h-2.5" />}
-                      {access.unlocked ? access.requiredTierLabel : `Unlocks: ${access.requiredTierLabel}`}
+                      {isExclusive && <Crown className="w-3 h-3" />}
+                      {access.unlocked ? access.requiredTierLabel : access.requiredTierLabel}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between text-[11px] text-[#9C6A2C] font-medium">
-                    <span>{tpl.category}</span>
+                    <span>
+                      {tpl.category}
+                      {tpl.defaultAnimationEffect ? ` · ${tpl.defaultAnimationEffect}` : ''}
+                    </span>
                     <div className="flex items-center gap-1" title="Template Palette">
                       <span
                         className="w-3.5 h-3.5 rounded-full border border-black/15 inline-block"
@@ -455,17 +476,17 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
 
       {/* Interactive Template Preview Modal */}
       {previewModalTemplate && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#FAF7F2] border border-[#E4D5C3] rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="shagun-anim-liquid-silk bg-[#FAF7F2] border border-[#E4D5C3] rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto">
             {/* Modal Header */}
             <div className="px-5 py-4 bg-white border-b border-[#E4D5C3] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <span className="font-serif-luxury text-xl font-bold text-[#262626]">
                     {previewModalTemplate.name}
                   </span>
-                  <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    {previewModalAccess?.requiredTierLabel || previewModalTemplate.tier}
+                  <span className="text-xs font-semibold text-[#9C6A2C]">
+                    · {previewModalAccess?.requiredTierLabel || previewModalTemplate.tier}
                   </span>
                 </div>
                 <p className="text-xs text-[#9C6A2C] font-medium">

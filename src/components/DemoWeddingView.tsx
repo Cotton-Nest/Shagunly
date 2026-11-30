@@ -522,6 +522,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const activeAnimationId = resolvedConfig.animationId || activeTheme.defaultAnimationId || 'soft-reveal';
   const animationEntranceClass = !effectiveAnimationsEnabled
     ? ''
+    : activeAnimationId === 'liquid-silk'
+    ? 'animate-liquid-silk'
+    : activeAnimationId === 'liquid-gold-shimmer'
+    ? 'animate-liquid-gold-shimmer shagun-liquid-sheen-ambient'
+    : activeAnimationId === 'liquid-aura'
+    ? 'animate-liquid-silk'
     : activeAnimationId === 'royal-curtain' ||
       activeAnimationId === 'palace-arch' ||
       activeAnimationId === 'cinematic-palace' ||
