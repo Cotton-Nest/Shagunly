@@ -885,9 +885,37 @@ const DEFAULT_AUDIT_LOGS: AuditLogEntry[] = [
 
 const TenantContext = createContext<TenantContextType | undefined>(undefined);
 
+const SYNTHETIC_DEMO_WEDDING_IDS = new Set([
+  'wedding_aarav_ananya',
+  'wedding_rahul_priya',
+  'wedding_aman_riya',
+  'wedding_kavya_50th',
+]);
+
 function enrichSeededWeddings(rawList: DemoWeddingData[]): DemoWeddingData[] {
-  return rawList.map((w, idx) => ({
+  return rawList.map((w, idx) => {
+    const isSyntheticDemo = SYNTHETIC_DEMO_WEDDING_IDS.has(w.id || '');
+    const seededDemo = isSyntheticDemo
+      ? INITIAL_SEEDED_WEDDINGS.find((s) => s.id === w.id)
+      : undefined;
+    const baseThemeConfig = w.themeConfig || seededDemo?.themeConfig;
+    const migratedThemeConfig: DemoWeddingData['themeConfig'] =
+      isSyntheticDemo && baseThemeConfig && !baseThemeConfig.websiteLayout
+        ? {
+            ...baseThemeConfig,
+            websiteLayout: 'premium-tab-grid',
+            sectionVisibility: {
+              ...baseThemeConfig.sectionVisibility,
+              memories: baseThemeConfig.sectionVisibility?.memories ?? true,
+              digital_invitation:
+                baseThemeConfig.sectionVisibility?.digital_invitation ?? true,
+            },
+          }
+        : baseThemeConfig;
+
+    return {
     ...w,
+    themeConfig: migratedThemeConfig,
     accountStatus: w.accountStatus || 'active',
     createdAtIso: w.createdAtIso || `2026-11-${10 + idx * 5}T10:00:00.000Z`,
     celebrationCategory: w.celebrationCategory || 'Wedding',
@@ -927,7 +955,8 @@ function enrichSeededWeddings(rawList: DemoWeddingData[]): DemoWeddingData[] {
         refundStatus: c.refundStatus || 'none',
       };
     }),
-  }));
+  };
+  });
 }
 
 function loadFromStorage<T>(key: string, fallback: T): T {

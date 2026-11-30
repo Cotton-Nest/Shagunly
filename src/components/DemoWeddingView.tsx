@@ -30,11 +30,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
-  Images,
-  MailCheck,
-  Camera,
-  HeartHandshake,
-  Star,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -42,7 +37,6 @@ import {
   GuestBlessing,
   WeddingThemeSpec,
   WebsiteSectionId,
-  WebsiteTileIconId,
   PRESET_SHAGUN_AMOUNTS,
   calculateShagunBreakdown,
   formatInr,
@@ -64,7 +58,6 @@ import {
   getModularNavigationSections,
   getCategoryAdaptedSectionCopy,
   resolveDirectSectionOpen,
-  sanitizeTileIconId,
   WEBSITE_SECTION_CATALOG,
 } from '../utils/websiteStudioEngine';
 import {
@@ -91,45 +84,14 @@ import {
   type ProviderIndependentPaymentRequest,
   type ProviderWebhookProcessResult,
 } from '../services/providerIndependentGiftingEngine';
+import { renderWebsiteSectionTileIcon } from './CelebrationSectionTile';
+import { PremiumTabGridLayout } from './PremiumTabGridLayout';
 
 const LazyWeddingCardCanvasPreview = React.lazy(() =>
   import('./WeddingCardCanvasPreview').then((m) => ({
     default: m.WeddingCardCanvasPreview,
   }))
 );
-
-function renderSafeWebsiteTileIcon(
-  iconId: WebsiteTileIconId | undefined,
-  className = 'w-6 h-6'
-): React.ReactNode {
-  switch (sanitizeTileIconId(iconId, 'sparkles')) {
-    case 'calendar':
-      return <Calendar className={className} />;
-    case 'map-pin':
-      return <MapPin className={className} />;
-    case 'book-open':
-      return <BookOpen className={className} />;
-    case 'images':
-      return <Images className={className} />;
-    case 'mail-check':
-      return <MailCheck className={className} />;
-    case 'message-heart':
-      return <MessageSquareHeart className={className} />;
-    case 'camera':
-      return <Camera className={className} />;
-    case 'qr-code':
-      return <QrCode className={className} />;
-    case 'heart-handshake':
-      return <HeartHandshake className={className} />;
-    case 'gift':
-      return <Gift className={className} />;
-    case 'star':
-      return <Star className={className} />;
-    case 'sparkles':
-    default:
-      return <Sparkles className={className} />;
-  }
-}
 
 interface DemoWeddingViewProps {
   demoData: DemoWeddingData;
@@ -1324,6 +1286,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const [activeTileSection, setActiveTileSection] = useState<WebsiteSectionId | null>(null);
   const savedScrollYRef = useRef<number>(0);
   const studioExpandedViewRef = useRef<HTMLDivElement | null>(null);
+  const tileButtonRefs = useRef<Partial<Record<WebsiteSectionId, HTMLButtonElement | null>>>({});
+  const lastOpenedSectionRef = useRef<WebsiteSectionId | null>(null);
+
+  const registerTileButtonRef = (
+    sectionId: WebsiteSectionId,
+    node: HTMLButtonElement | null
+  ) => {
+    tileButtonRefs.current[sectionId] = node;
+  };
 
   useEffect(() => {
     if (isStudioPreview && activeTileSection && studioExpandedViewRef.current) {
@@ -1341,16 +1312,24 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     }
   };
 
-  const restoreSavedScrollPosition = () => {
-    if (isStudioPreview || typeof window === 'undefined') return;
+  const restoreSavedScrollPositionAndFocus = () => {
+    const returnSectionId = lastOpenedSectionRef.current;
+    lastOpenedSectionRef.current = null;
+    if (typeof window === 'undefined') return;
     const targetY = savedScrollYRef.current;
     requestAnimationFrame(() => {
-      window.scrollTo({ top: targetY, behavior: 'auto' });
+      if (!isStudioPreview) {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      }
+      if (returnSectionId) {
+        tileButtonRefs.current[returnSectionId]?.focus({ preventScroll: true });
+      }
     });
   };
 
   const handleOpenSectionTile = (sectionId: WebsiteSectionId) => {
     if (!modularTileSections.some((s) => s.id === sectionId)) return;
+    lastOpenedSectionRef.current = sectionId;
     if (!isStudioPreview && typeof window !== 'undefined') {
       savedScrollYRef.current = window.scrollY;
       try {
@@ -1393,7 +1372,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       }
     }
     setActiveTileSection(null);
-    restoreSavedScrollPosition();
+    restoreSavedScrollPositionAndFocus();
   };
 
   // Reset open section panel on tenant/slug/layout switch & inspect direct ?section= query param
@@ -1431,10 +1410,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       }
       const next = resolveDirectSectionOpen(rawSection, modularTileSections);
       if (next) {
+        lastOpenedSectionRef.current = next;
         setActiveTileSection(next);
       } else {
         setActiveTileSection(null);
-        restoreSavedScrollPosition();
+        restoreSavedScrollPositionAndFocus();
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -2223,8 +2203,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         return (
           <section
             key="wishlist"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
-            style={{ borderColor }}
+            className={`${
+              effectiveWebsiteLayout === 'premium-tab-grid'
+                ? 'max-w-4xl mx-auto px-4 sm:px-6'
+                : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-b'
+            } ${sectionPadClass} ${animationEntranceClass}`}
+            style={effectiveWebsiteLayout === 'premium-tab-grid' ? undefined : { borderColor }}
           >
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
               <div>
@@ -3171,215 +3155,172 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       )}
 
       {/* MAIN PUBLIC CELEBRATION CONTENT */}
-      {isModularLayout ? (
-        <main className="relative">
+      {effectiveWebsiteLayout === 'premium-tab-grid' ? (
+        <PremiumTabGridLayout
+          demoData={demoData}
+          activeTheme={activeTheme}
+          resolvedConfig={resolvedConfig}
+          celebrationCategoryTag={activeProfile.shortTag}
+          hideVenue={privacy.hideVenue}
+          heroImageUrl={heroImageUrl}
+          coupleImageUrl={coupleImageUrl}
+          headingFontClass={headingFontClass}
+          primaryColor={primaryColor}
+          accentColor={accentColor}
+          secondaryAccentColor={secondaryAccentColor}
+          canvasBg={canvasBg}
+          textColor={textColor}
+          borderColor={borderColor}
+          buttonRadiusClass={buttonRadiusClass}
+          cardVariantStyle={cardVariantStyle}
+          animationEntranceClass={animationEntranceClass}
+          effectiveAnimationsEnabled={effectiveAnimationsEnabled}
+          guestLang={guestLang}
+          phase5Countdown={phase5Countdown}
+          fallbackCountdownDays={countdown.days}
+          fallbackCountdownHours={countdown.hours}
+          showCountdownBlock={orderedEnabledSections.some((s) => s.id === 'countdown')}
+          showFooterBlock={orderedEnabledSections.some((s) => s.id === 'footer')}
+          modularTileSections={modularTileSections}
+          activeTileSection={activeTileSection}
+          isStudioPreview={isStudioPreview}
+          studioViewport={studioViewport}
+          studioExpandedViewRef={studioExpandedViewRef}
+          onRegisterTileRef={registerTileButtonRef}
+          onOpenSection={handleOpenSectionTile}
+          onCloseSection={() => handleCloseSectionTile(false)}
+          renderWishlistSection={() => renderSectionBlock('wishlist')}
+          renderFooterSection={() => renderSectionBlock('footer')}
+          renderExpandedSectionBody={(sectionId) => renderSectionBlock(sectionId)}
+          renderOrnamentMotif={() => (
+            <ThemeOrnamentMotif
+              styleType={activeTheme.ornamentStyle}
+              primaryColor={primaryColor}
+              accentColor={accentColor}
+              secondaryAccentColor={secondaryAccentColor}
+              festiveMoodTag={activeTheme.festiveMoodTag}
+            />
+          )}
+        />
+      ) : effectiveWebsiteLayout === 'elegant-tile-list' ? (
+        <main className="relative" data-website-layout="elegant-tile-list">
           {!(isStudioPreview && activeTileSection) && (
             <>
-              {/* 1. Always-visible Main Landing Sections (Cover Welcome, Honoree Spotlight, Countdown) */}
               {orderedEnabledSections.some((s) => s.id === 'welcome') && renderSectionBlock('welcome')}
               {orderedEnabledSections.some((s) => s.id === 'honoree') && renderSectionBlock('honoree')}
               {orderedEnabledSections.some((s) => s.id === 'countdown') && renderSectionBlock('countdown')}
 
-          {/* 2. Large Interactive Section Navigation Tiles */}
-          {modularTileSections.length > 0 && (
-            <section
-              aria-label="Interactive Celebration Sections"
-              className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
-              style={{ borderColor }}
-            >
-              <div className="mb-6">
-                <div
-                  className="text-xs font-bold uppercase tracking-wider"
-                  style={{ color: primaryColor }}
-                >
-                  {activeProfile.shortTag} · {demoData.weddingDate}
-                </div>
-                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
-                  {tLabel(guestLang, 'tile_explore_sections')}
-                </h2>
-                <p className="text-xs sm:text-sm opacity-75 mt-1 max-w-2xl">
-                  {tLabel(guestLang, 'tile_explore_sections_sub')}
-                </p>
-              </div>
+              <div id="sec-wishlist">{renderSectionBlock('wishlist')}</div>
 
-              {effectiveWebsiteLayout === 'elegant-tile-list' ? (
-                <div
-                  className={`grid gap-3.5 ${
-                    isStudioPreview && studioViewport === 'mobile'
-                      ? 'grid-cols-1'
-                      : 'grid-cols-1 md:grid-cols-2'
-                  }`}
+              {modularTileSections.length > 0 && (
+                <section
+                  aria-label="Interactive Celebration Sections"
+                  className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+                  style={{ borderColor }}
                 >
-                  {modularTileSections.map((sec) => {
-                    const adapted = getCategoryAdaptedSectionCopy(
-                      sec.id,
-                      demoData.celebrationCategory,
-                      guestLang
-                    );
-                    const catalogMeta = WEBSITE_SECTION_CATALOG.find(
-                      (c) => c.id === sec.id
-                    );
-                    const displayTitle =
-                      sec.customHeading &&
-                      sec.customHeading !== catalogMeta?.defaultHeading
-                        ? sec.customHeading
-                        : adapted.title;
-                    const displaySubtitle =
-                      sec.customSubtitle &&
-                      sec.customSubtitle !== catalogMeta?.defaultSubtitle
-                        ? sec.customSubtitle
-                        : adapted.subtitle;
-                    const isDirectShagun = sec.id === 'direct_shagun';
+                  <div className="mb-6">
+                    <div
+                      className="text-xs font-bold uppercase tracking-wider"
+                      style={{ color: primaryColor }}
+                    >
+                      {activeProfile.shortTag} · {demoData.weddingDate}
+                    </div>
+                    <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold mt-1`}>
+                      {tLabel(guestLang, 'tile_explore_sections')}
+                    </h2>
+                    <p className="text-xs sm:text-sm opacity-75 mt-1 max-w-2xl">
+                      {tLabel(guestLang, 'tile_explore_sections_sub')}
+                    </p>
+                  </div>
 
-                    return (
-                      <button
-                        key={sec.id}
-                        type="button"
-                        onClick={() => handleOpenSectionTile(sec.id)}
-                        className={`group w-full min-h-[84px] p-4 sm:p-5 rounded-2xl border text-left flex items-center justify-between gap-4 cursor-pointer ${
-                          effectiveAnimationsEnabled
-                            ? 'transition-transform duration-200 hover:-translate-y-0.5'
-                            : ''
-                        }`}
-                        style={{
-                          ...cardVariantStyle,
-                          borderColor: isDirectShagun ? accentColor : borderColor,
-                        }}
-                      >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div
-                            className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                            style={{
-                              backgroundColor: isDirectShagun
-                                ? primaryColor
-                                : activeTheme.isDarkTheme
-                                ? 'rgba(255,255,255,0.1)'
-                                : `${primaryColor}14`,
-                              color: isDirectShagun ? '#FFFFFF' : primaryColor,
-                            }}
-                          >
-                            {renderSafeWebsiteTileIcon(
-                              sec.safeIconId || adapted.defaultIconId,
-                              'w-5 h-5'
-                            )}
-                          </div>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className={`${headingFontClass} text-xl font-bold leading-snug truncate`}>
-                              {displayTitle}
-                            </div>
-                            <p className="text-xs opacity-75 line-clamp-2">{displaySubtitle}</p>
-                          </div>
-                        </div>
-                        <div
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0"
-                          style={{ color: primaryColor }}
+                  <div
+                    className={`grid gap-3.5 ${
+                      isStudioPreview && studioViewport === 'mobile'
+                        ? 'grid-cols-1'
+                        : 'grid-cols-1 md:grid-cols-2'
+                    }`}
+                  >
+                    {modularTileSections.map((sec) => {
+                      const adapted = getCategoryAdaptedSectionCopy(
+                        sec.id,
+                        demoData.celebrationCategory,
+                        guestLang
+                      );
+                      const catalogMeta = WEBSITE_SECTION_CATALOG.find(
+                        (c) => c.id === sec.id
+                      );
+                      const displayTitle =
+                        sec.customHeading &&
+                        sec.customHeading !== catalogMeta?.defaultHeading
+                          ? sec.customHeading
+                          : adapted.title;
+                      const displaySubtitle =
+                        sec.customSubtitle &&
+                        sec.customSubtitle !== catalogMeta?.defaultSubtitle
+                          ? sec.customSubtitle
+                          : adapted.subtitle;
+                      const isDirectShagun = sec.id === 'direct_shagun';
+
+                      return (
+                        <button
+                          key={sec.id}
+                          ref={(node) => registerTileButtonRef(sec.id, node)}
+                          type="button"
+                          onClick={() => handleOpenSectionTile(sec.id)}
+                          className={`group w-full min-h-[84px] p-4 sm:p-5 rounded-2xl border text-left flex items-center justify-between gap-4 cursor-pointer ${
+                            effectiveAnimationsEnabled
+                              ? 'transition-transform duration-200 hover:-translate-y-0.5'
+                              : ''
+                          }`}
+                          style={{
+                            ...cardVariantStyle,
+                            borderColor: isDirectShagun ? accentColor : borderColor,
+                          }}
                         >
-                          <span className="hidden sm:inline">
-                            {tLabel(guestLang, 'tile_open_indicator')}
-                          </span>
-                          <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div
-                  className={`grid gap-3.5 sm:gap-4 ${
-                    isStudioPreview && studioViewport === 'mobile'
-                      ? 'grid-cols-2'
-                      : isStudioPreview && studioViewport === 'tablet'
-                      ? 'grid-cols-3'
-                      : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4'
-                  }`}
-                >
-                  {modularTileSections.map((sec) => {
-                    const adapted = getCategoryAdaptedSectionCopy(
-                      sec.id,
-                      demoData.celebrationCategory,
-                      guestLang
-                    );
-                    const catalogMeta = WEBSITE_SECTION_CATALOG.find(
-                      (c) => c.id === sec.id
-                    );
-                    const displayTitle =
-                      sec.customHeading &&
-                      sec.customHeading !== catalogMeta?.defaultHeading
-                        ? sec.customHeading
-                        : adapted.title;
-                    const displaySubtitle =
-                      sec.customSubtitle &&
-                      sec.customSubtitle !== catalogMeta?.defaultSubtitle
-                        ? sec.customSubtitle
-                        : adapted.subtitle;
-                    const isDirectShagun = sec.id === 'direct_shagun';
-
-                    return (
-                      <button
-                        key={sec.id}
-                        type="button"
-                        onClick={() => handleOpenSectionTile(sec.id)}
-                        className={`group min-h-[144px] sm:min-h-[164px] p-4 sm:p-5 rounded-2xl border text-left flex flex-col justify-between gap-3 cursor-pointer ${
-                          effectiveAnimationsEnabled
-                            ? 'transition-transform duration-200 hover:-translate-y-0.5'
-                            : ''
-                        }`}
-                        style={{
-                          ...cardVariantStyle,
-                          borderColor: isDirectShagun ? accentColor : borderColor,
-                        }}
-                      >
-                        <div className="space-y-3">
-                          <div
-                            className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
-                            style={{
-                              backgroundColor: isDirectShagun
-                                ? primaryColor
-                                : activeTheme.isDarkTheme
-                                ? 'rgba(255,255,255,0.1)'
-                                : `${primaryColor}14`,
-                              color: isDirectShagun ? '#FFFFFF' : primaryColor,
-                            }}
-                          >
-                            {renderSafeWebsiteTileIcon(
-                              sec.safeIconId || adapted.defaultIconId,
-                              'w-5 h-5'
-                            )}
-                          </div>
-                          <div className="space-y-1">
-                            <div className={`${headingFontClass} text-lg sm:text-xl font-bold leading-snug`}>
-                              {displayTitle}
+                          <div className="flex items-center gap-4 min-w-0">
+                            <div
+                              className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+                              style={{
+                                backgroundColor: isDirectShagun
+                                  ? primaryColor
+                                  : activeTheme.isDarkTheme
+                                  ? 'rgba(255,255,255,0.1)'
+                                  : `${primaryColor}14`,
+                                color: isDirectShagun ? '#FFFFFF' : primaryColor,
+                              }}
+                            >
+                              {renderWebsiteSectionTileIcon(
+                                sec.safeIconId || adapted.defaultIconId,
+                                'w-5 h-5'
+                              )}
                             </div>
-                            <p className="text-[11px] sm:text-xs opacity-75 line-clamp-2 leading-relaxed">
-                              {displaySubtitle}
-                            </p>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className={`${headingFontClass} text-xl font-bold leading-snug truncate`}>
+                                {displayTitle}
+                              </div>
+                              <p className="text-xs opacity-75 line-clamp-2">{displaySubtitle}</p>
+                            </div>
                           </div>
-                        </div>
-
-                        <div
-                          className="pt-2 border-t flex items-center justify-between text-[11px] font-semibold"
-                          style={{ borderColor, color: primaryColor }}
-                        >
-                          <span>{tLabel(guestLang, 'tile_open_indicator')}</span>
-                          <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <div
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0"
+                            style={{ color: primaryColor }}
+                          >
+                            <span className="hidden sm:inline">
+                              {tLabel(guestLang, 'tile_open_indicator')}
+                            </span>
+                            <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
               )}
-            </section>
-          )}
 
-          {/* 3. Gift Wishlist ALWAYS directly visible on Main Landing Page (never hidden behind an extra tab) */}
-          <div id="sec-wishlist">{renderSectionBlock('wishlist')}</div>
-
-          {/* 4. Signature Footer */}
-          {orderedEnabledSections.some((s) => s.id === 'footer') && renderSectionBlock('footer')}
+              {orderedEnabledSections.some((s) => s.id === 'footer') && renderSectionBlock('footer')}
             </>
           )}
 
-          {/* 5. Dedicated Expanded Single-Section View (Mobile Full-Screen / Desktop Panel) */}
           {activeTileSection && (
             <div
               ref={isStudioPreview ? studioExpandedViewRef : undefined}
@@ -3408,7 +3349,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* Sticky Back & Close Bar */}
                 <div
                   className="sticky top-0 z-10 px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md"
                   style={{
@@ -3447,7 +3387,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </button>
                 </div>
 
-                {/* Single Section Content Body */}
                 <div className="flex-1 overflow-y-auto">
                   {renderSectionBlock(activeTileSection)}
                 </div>
@@ -3457,7 +3396,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </main>
       ) : (
         /* CLASSIC CONTINUOUS 15-SECTION CELEBRATION RENDERER (Legacy & Opt-In Default) */
-        <main>
+        <main data-website-layout="classic-scroll">
           {orderedEnabledSections.map((sec) => renderSectionBlock(sec.id))}
         </main>
       )}

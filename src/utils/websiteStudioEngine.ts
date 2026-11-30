@@ -78,12 +78,47 @@ export const MODULAR_INTERACTIVE_SECTION_IDS: ReadonlyArray<WebsiteSectionId> = 
   'story',
   'gallery',
   'rsvp',
-  'guestbook',
-  'memories',
   'digital_invitation',
   'direct_shagun',
+  'guestbook',
+  'memories',
   'thank_you',
 ];
+
+export const PREMIUM_BLOCK_A_TILE_IDS: ReadonlyArray<WebsiteSectionId> = [
+  'schedule',
+  'venue',
+];
+
+export const PREMIUM_BLOCK_C_TILE_IDS: ReadonlyArray<WebsiteSectionId> = [
+  'story',
+  'gallery',
+  'rsvp',
+  'digital_invitation',
+  'direct_shagun',
+  'guestbook',
+  'memories',
+  'thank_you',
+];
+
+export function getPremiumTabGridTileGroups(
+  eligibleSections: WebsiteSectionSetting[]
+): {
+  blockATiles: WebsiteSectionSetting[];
+  blockCTiles: WebsiteSectionSetting[];
+} {
+  const byId = new Map<WebsiteSectionId, WebsiteSectionSetting>();
+  for (const s of eligibleSections) {
+    byId.set(s.id, s);
+  }
+  const blockATiles = PREMIUM_BLOCK_A_TILE_IDS.map((id) => byId.get(id)).filter(
+    (item): item is WebsiteSectionSetting => Boolean(item)
+  );
+  const blockCTiles = PREMIUM_BLOCK_C_TILE_IDS.map((id) => byId.get(id)).filter(
+    (item): item is WebsiteSectionSetting => Boolean(item)
+  );
+  return { blockATiles, blockCTiles };
+}
 
 export const SAFE_WEBSITE_TILE_ICONS: ReadonlyArray<{
   id: WebsiteTileIconId;
@@ -355,24 +390,24 @@ export function getCategoryAdaptedSectionCopy(
   switch (sectionId) {
     case 'schedule':
       return {
-        title: isHi ? 'समारोह कार्यक्रम' : 'Itinerary & Schedule',
+        title: isHi ? 'समारोह कार्यक्रम' : 'Itinerary',
         subtitle: isHi
           ? 'शुभ मुहूर्त, समय और समारोह विवरण देखें'
-          : 'Ceremony timings, dress notes & gatherings',
+          : 'Ceremony timings & gatherings',
         defaultIconId: 'calendar',
       };
     case 'venue':
       return {
-        title: isHi ? 'स्थान एवं दिशाएं' : 'Venue & Directions',
+        title: isHi ? 'स्थान एवं दिशाएं' : 'Location',
         subtitle: isHi
           ? 'समारोह स्थल, पता और मैप निर्देश'
-          : 'Location details, arrival & maps directions',
+          : 'Venue details & directions',
         defaultIconId: 'map-pin',
       };
     case 'story': {
       const s = STORY_COPY_BY_CATEGORY[catSlug] || STORY_COPY_BY_CATEGORY.custom_celebration;
       return {
-        title: isHi ? s.hiTitle : s.enTitle,
+        title: isHi ? s.hiTitle : 'Our Moments',
         subtitle: isHi ? s.hiSubtitle : s.enSubtitle,
         defaultIconId: 'book-open',
       };
@@ -382,7 +417,7 @@ export function getCategoryAdaptedSectionCopy(
         title: isHi ? 'फोटो गैलरी' : 'Photo Gallery',
         subtitle: isHi
           ? 'समारोह की चुनिंदा यादगार तस्वीरें'
-          : 'Curated celebration portraits & highlights',
+          : 'Curated portraits & highlights',
         defaultIconId: 'images',
       };
     case 'rsvp':
@@ -390,15 +425,15 @@ export function getCategoryAdaptedSectionCopy(
         title: isHi ? 'आरएसवीपी (उपस्थिति)' : 'RSVP',
         subtitle: isHi
           ? 'अपनी उपस्थिति और आमंत्रित कार्यक्रम देखें'
-          : 'Confirm attendance via personal /rsvp invite',
+          : 'Confirm via your personal invite',
         defaultIconId: 'mail-check',
       };
     case 'guestbook':
       return {
-        title: isHi ? 'शुभकामना पुस्तिका' : 'Guestbook & Blessings',
+        title: isHi ? 'शुभकामना पुस्तिका' : 'Guestbook',
         subtitle: isHi
           ? 'स्नेहिल आशीर्वाद और शुभकामना संदेश पढ़े व लिखें'
-          : 'Read & share warm blessings for the family',
+          : 'Read & share warm blessings',
         defaultIconId: 'message-heart',
       };
     case 'memories':
@@ -406,7 +441,7 @@ export function getCategoryAdaptedSectionCopy(
         title: isHi ? 'मेमोरीज़ बुक' : 'Memories Book',
         subtitle: isHi
           ? 'तस्वीरें, स्मृतियां और पारिवारिक संदेश'
-          : 'Keepsake album & guest photo memories',
+          : 'Keepsake album & guest photos',
         defaultIconId: 'camera',
       };
     case 'digital_invitation':
@@ -414,23 +449,23 @@ export function getCategoryAdaptedSectionCopy(
         title: isHi ? 'डिजिटल निमंत्रण' : 'Digital Invitation',
         subtitle: isHi
           ? 'आधिकारिक डिजिटल निमंत्रण कार्ड देखें'
-          : 'View the official published e-invitation card',
+          : 'View the official e-invitation card',
         defaultIconId: 'sparkles',
       };
     case 'direct_shagun':
       return {
-        title: isHi ? 'डायरेक्ट शगुन' : 'Direct Shagun',
+        title: isHi ? 'डायरेक्ट शगुन' : 'Send Shagun',
         subtitle: isHi
           ? '0% कमीशन · सीधा परिवार को सुरक्षित शगुन'
-          : '0% commission · Secure QR Lock direct gifting',
+          : '0% commission · Direct UPI gifting',
         defaultIconId: 'qr-code',
       };
     case 'thank_you':
       return {
-        title: isHi ? 'आभार संदेश' : 'Thank-You Message',
+        title: isHi ? 'आभार संदेश' : 'Thank You',
         subtitle: isHi
           ? 'मेजबान परिवार की ओर से हार्दिक धन्यवाद'
-          : 'Heartfelt gratitude note from the hosts',
+          : 'Heartfelt note from the hosts',
         defaultIconId: 'heart-handshake',
       };
     default:
