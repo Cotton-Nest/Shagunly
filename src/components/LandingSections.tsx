@@ -772,7 +772,7 @@ export const TransparentServiceFeeSection: React.FC<{
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>Configurable Website Credits &amp; Add-Ons:</strong> Add extra Website Publication Credits (+1 for ₹399), guest packs (+25 from ₹99), or We Design For You concierge setup (from ₹499).
+                  <strong>Configurable Website Credits &amp; Add-Ons:</strong> Add extra Website Publication Credits (+1 for ₹399), guest packs (+25 from ₹99), or validity extensions anytime.
                 </span>
               </div>
             </div>

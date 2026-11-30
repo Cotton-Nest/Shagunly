@@ -1412,12 +1412,14 @@ export const DEFAULT_UPGRADE_POLICY: MembershipUpgradePolicyConfig = {
   updatedAtIso: '2026-11-28T00:00:00.000Z',
 };
 
+/** @deprecated Historical read-only archival package type retained for existing records only. */
 export type DesignAssistancePackageId =
   | 'basic_design'
   | 'premium_design'
   | 'exclusive_design'
   | string;
 
+/** @deprecated Historical read-only archival package spec retained for existing records only. */
 export interface DesignAssistancePackageSpec {
   id: DesignAssistancePackageId;
   name: string;
@@ -1433,74 +1435,8 @@ export interface DesignAssistancePackageSpec {
   updatedAtIso: string;
 }
 
-export const DEFAULT_DESIGN_ASSISTANCE_PACKAGES: DesignAssistancePackageSpec[] = [
-  {
-    id: 'basic_design',
-    name: 'Basic Design Assistance',
-    feePaise: 49900,
-    feeInr: 499,
-    revisionLimit: 0,
-    summary:
-      'Human-assisted setup of your celebration website details, theme configuration, starter photos, ceremony schedule, and wishlist wording.',
-    includes: [
-      'Website details, honoree & story text formatting',
-      'Configuration of 1 eligible website theme from your plan',
-      'Upload & placement of host-provided photos',
-      'Starter ceremony schedule & wishlist item formatting',
-      'Preview handoff for final host review',
-    ],
-    excludesSoftwareEntitlementsNotice:
-      'Service covers design setup only within your current membership software entitlements. Upgrading a locked theme, animated invitation, Memories Book, or branding removal requires the corresponding membership or software add-on.',
-    isEnabled: true,
-    version: 1,
-    orderIndex: 1,
-    updatedAtIso: '2026-11-29T00:00:00.000Z',
-  },
-  {
-    id: 'premium_design',
-    name: 'Premium Design Assistance',
-    feePaise: 99900,
-    feeInr: 999,
-    revisionLimit: 1,
-    summary:
-      'Coordinated website & digital invitation aesthetic setup with curated photo gallery sequencing, story polish, and 1 revision round.',
-    includes: [
-      'Everything in Basic Design Assistance',
-      'Coordinated colour & typography pairing (within plan entitlements)',
-      'Digital invitation card alignment with website aesthetic',
-      'Curated photo gallery & milestone sequencing',
-      'Includes 1 dedicated host revision round',
-    ],
-    excludesSoftwareEntitlementsNotice:
-      'Service covers bespoke setup & layout assistance only. It does not unlock locked membership software features or themes automatically.',
-    isEnabled: true,
-    version: 1,
-    orderIndex: 2,
-    updatedAtIso: '2026-11-29T00:00:00.000Z',
-  },
-  {
-    id: 'exclusive_design',
-    name: 'Exclusive Design Assistance',
-    feePaise: 199900,
-    feeInr: 1999,
-    revisionLimit: 2,
-    summary:
-      'Priority concierge styling across multi-ceremony schedules, custom narrative refinement, coordinated invitation suite, and 2 revision rounds.',
-    includes: [
-      'Everything in Premium Design Assistance',
-      'Multi-ceremony schedule & card text curation',
-      'Priority design desk turnaround & detailed styling polish',
-      'Full pre-publish visual walkthrough & QA',
-      'Includes 2 dedicated host revision rounds',
-    ],
-    excludesSoftwareEntitlementsNotice:
-      'Service covers concierge human design delivery only. Locked software entitlements (such as Luxury Themes, Animated Entrance, or Branding Removal) require the applicable plan or feature add-on.',
-    isEnabled: true,
-    version: 1,
-    orderIndex: 3,
-    updatedAtIso: '2026-11-29T00:00:00.000Z',
-  },
-];
+/** @deprecated Retired from self-service platform; retained empty for legacy hydration compatibility. */
+export const DEFAULT_DESIGN_ASSISTANCE_PACKAGES: DesignAssistancePackageSpec[] = [];
 
 export type DesignAssistanceRequestStatus =
   | 'request_submitted'
@@ -2143,9 +2079,6 @@ export interface PackageBuilderCalculationResult {
   eventAddOnsPaise: number;
   validityAddOnsPaise: number;
   premiumAddOnsPaise: number;
-  selectedDesignPackage?: DesignAssistancePackageSpec | null;
-  designWebsitesCount: number;
-  designAssistanceTotalPaise: number;
   subtotalBeforeDiscountPaise: number;
   upgradeCreditPaise: number;
   promoDiscountPaise: number;
@@ -2165,20 +2098,16 @@ export interface PackageBuilderCalculationResult {
 export function calculatePackageBuilderSummary(params: {
   selectedPlanId: MembershipPlanId;
   selectedAddOnQuantities?: Record<string, number>;
-  selectedDesignPackageId?: DesignAssistancePackageId | null;
-  designWebsitesCount?: number;
   promoCodeInput?: string;
   currentMembership?: UserMembershipSnapshot | null;
   plans?: MembershipPlanSpec[];
   addOns?: AddOnPackageSpec[];
-  designPackages?: DesignAssistancePackageSpec[];
   promotions?: PromotionalDiscountSpec[];
   upgradePolicy?: MembershipUpgradePolicyConfig;
   nowMs?: number;
 }): PackageBuilderCalculationResult {
   const plans = params.plans || DEFAULT_MEMBERSHIP_PLANS;
   const addOns = params.addOns || DEFAULT_ADDON_PACKAGES;
-  const designPackages = params.designPackages || DEFAULT_DESIGN_ASSISTANCE_PACKAGES;
   const promotions = params.promotions || DEFAULT_PROMOTIONS;
   const upgradePolicy = params.upgradePolicy || DEFAULT_UPGRADE_POLICY;
   const selectedAddOnQuantities = params.selectedAddOnQuantities || {};
@@ -2260,18 +2189,6 @@ export function calculatePackageBuilderSummary(params: {
     }
   }
 
-  // Optional We Design For You service calculation (separate from membership software entitlements)
-  const selectedDesignPackage =
-    selectedPlan.joiningFeePaise > 0 && params.selectedDesignPackageId
-      ? designPackages.find((d) => d.id === params.selectedDesignPackageId && d.isEnabled) || null
-      : null;
-  const designWebsitesCount = selectedDesignPackage
-    ? Math.max(1, Math.min(20, Math.floor(Number(params.designWebsitesCount) || 1)))
-    : 0;
-  const designAssistanceTotalPaise = selectedDesignPackage
-    ? selectedDesignPackage.feePaise * designWebsitesCount
-    : 0;
-
   const isSamePlanAsCurrent = Boolean(
     currentMembership && currentMembership.planId === selectedPlan.id
   );
@@ -2295,8 +2212,7 @@ export function calculatePackageBuilderSummary(params: {
     guestAddOnsPaise +
     eventAddOnsPaise +
     validityAddOnsPaise +
-    premiumAddOnsPaise +
-    designAssistanceTotalPaise;
+    premiumAddOnsPaise;
 
   const netAfterUpgradeCreditPaise = Math.max(0, subtotalBeforeDiscountPaise - upgradeCreditPaise);
 
@@ -2396,11 +2312,8 @@ export function calculatePackageBuilderSummary(params: {
   const totalEvents = baseEvents + existingAddOnEvents + addedEvents;
   const totalValidityDays = baseValidityDays + existingAddOnValidity + addedValidityDays;
 
-  // Smart Higher-Plan Value Recommendation (Compares software membership + add-ons only, separate from optional design assistance)
-  const softwareNetAfterUpgradeCreditPaise = Math.max(
-    0,
-    netAfterUpgradeCreditPaise - designAssistanceTotalPaise
-  );
+  // Smart Higher-Plan Value Recommendation
+  const softwareNetAfterUpgradeCreditPaise = Math.max(0, netAfterUpgradeCreditPaise);
   let recommendedHigherPlan: PackageBuilderCalculationResult['recommendedHigherPlan'];
   if (lineItems.length > 0 && upgradePolicy.autoRecommendHigherPlanWhenCheaper) {
     const requiredFeatureKeys = lineItems
@@ -2486,9 +2399,6 @@ export function calculatePackageBuilderSummary(params: {
     eventAddOnsPaise,
     validityAddOnsPaise,
     premiumAddOnsPaise,
-    selectedDesignPackage,
-    designWebsitesCount,
-    designAssistanceTotalPaise,
     subtotalBeforeDiscountPaise,
     upgradeCreditPaise,
     promoDiscountPaise,
@@ -3246,133 +3156,8 @@ export function evaluateWebsiteFeatureUpgradeRecommendation(params: {
 }
 
 // ============================================================================
-// Phase 8.5: Design Staff Data Isolation & Separated Revenue Reporting
+// Phase 8.5+: Separated Self-Service Platform Revenue Reporting
 // ============================================================================
-
-export interface DesignStaffSanitizedWebsiteBrief {
-  requestId: string;
-  requestRef: string;
-  weddingId: string;
-  slug: string;
-  coupleNames: string;
-  celebrationCategory: string;
-  celebrationDate: string;
-  city: string;
-  venue: string;
-  welcomeNote: string;
-  storyExcerpt: string;
-  fullStory: string;
-  thankYouNote: string;
-  themeId: string;
-  preferredThemeId: string;
-  preferredThemeName: string;
-  preferredColours: string;
-  designInstructions: string;
-  additionalRequirements: string;
-  approvedPhotoUrls: string[];
-  ceremonies: Array<{
-    title: string;
-    date: string;
-    time: string;
-    venue: string;
-    dressCode?: string;
-    description?: string;
-  }>;
-  wishlistTitles: Array<{
-    title: string;
-    category: string;
-    description: string;
-  }>;
-  status: DesignAssistanceRequestStatus;
-  revisionLimit: number;
-  revisionsUsed: number;
-  previewNotes?: string;
-}
-
-/**
- * Produces a strictly sanitized website brief for Design Staff.
- * NEVER exposes recipientUpiId, recipientAccountHolder, Secure QR Lock config,
- * Email OTP tokens, Digital Bahi-Khata ledger / contributions, managedGuests PII,
- * or payment gateway configuration.
- */
-export function buildSanitizedDesignStaffBrief(params: {
-  request: DesignServiceRequestRecord;
-  website?: {
-    id?: string;
-    slug?: string;
-    coupleNames?: string;
-    celebrationCategory?: string;
-    weddingDate?: string;
-    city?: string;
-    venue?: string;
-    welcomeNote?: string;
-    storyExcerpt?: string;
-    fullStory?: string;
-    thankYouNote?: string;
-    themeId?: string;
-    heroImage?: string;
-    coupleImage?: string;
-    events?: Array<{
-      title: string;
-      date: string;
-      time: string;
-      venue: string;
-      dressCode?: string;
-      description?: string;
-    }>;
-    gallery?: Array<{ url: string }>;
-    wishlist?: Array<{ title: string; category: string; description: string }>;
-  } | null;
-}): DesignStaffSanitizedWebsiteBrief {
-  const { request, website } = params;
-  const fallbackPhotos = [
-    ...(request.approvedPhotoUrls || []),
-    ...(website?.heroImage ? [website.heroImage] : []),
-    ...(website?.coupleImage ? [website.coupleImage] : []),
-    ...((website?.gallery || []).map((g) => g.url).filter(Boolean)),
-  ];
-  const uniqueApprovedPhotos = Array.from(new Set(fallbackPhotos.filter(Boolean))).slice(0, 24);
-
-  return {
-    requestId: request.id,
-    requestRef: request.requestRef,
-    weddingId: request.weddingId,
-    slug: website?.slug || request.celebrationSlug,
-    coupleNames: website?.coupleNames || request.coupleNames,
-    celebrationCategory: website?.celebrationCategory || 'Celebration',
-    celebrationDate: request.celebrationDate || website?.weddingDate || '',
-    city: website?.city || '',
-    venue: website?.venue || '',
-    welcomeNote: website?.welcomeNote || '',
-    storyExcerpt: website?.storyExcerpt || '',
-    fullStory: website?.fullStory || '',
-    thankYouNote: website?.thankYouNote || '',
-    themeId: website?.themeId || request.preferredThemeId,
-    preferredThemeId: request.preferredThemeId,
-    preferredThemeName: request.preferredThemeName,
-    preferredColours: request.preferredColours,
-    designInstructions: request.designInstructions,
-    additionalRequirements: request.additionalRequirements,
-    approvedPhotoUrls: uniqueApprovedPhotos,
-    ceremonies: (website?.events || []).map((ev) => ({
-      title: ev.title,
-      date: ev.date,
-      time: ev.time,
-      venue: ev.venue,
-      dressCode: ev.dressCode,
-      description: ev.description,
-    })),
-    wishlistTitles: (website?.wishlist || []).map((g) => ({
-      title: g.title,
-      category: g.category,
-      description: g.description,
-    })),
-    status: request.status,
-    revisionLimit: request.revisionLimit,
-    revisionsUsed: request.revisionsUsed,
-    previewNotes: request.previewNotes,
-  };
-}
 
 export interface SeparatedPlatformRevenueReport {
   /** 1–6: ShagunShri Revenue Categories (Strictly Separated from Recipient Gifts) */

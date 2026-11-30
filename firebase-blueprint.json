@@ -1120,11 +1120,11 @@
     },
     "/designAssistancePackages/{packageId}": {
       "schema": { "$ref": "#/entities/DesignAssistancePackage" },
-      "description": "Configurable human-delivered We Design For You service packages managed by Super Admin."
+      "description": "Retired historical service catalog archive (admin read-only; no active purchases)."
     },
     "/designServiceRequests/{requestId}": {
       "schema": { "$ref": "#/entities/DesignServiceRequest" },
-      "description": "Sanitized per-website design assistance requests isolated from host financial, UPI, OTP, and guest PII records."
+      "description": "Retired historical design service archive preserved read-only for original owners and Super Admins."
     }
   }
 }

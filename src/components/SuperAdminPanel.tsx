@@ -2071,10 +2071,10 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           <div className="space-y-6">
             <div>
               <h1 className="font-serif text-3xl text-[#1F1A1C]">
-                6-Stream Platform Revenue &amp; Recipient Gift Isolation
+                5-Stream Self-Service SaaS Revenue &amp; Recipient Gift Isolation
               </h1>
               <p className="text-sm text-[#6E6366]">
-                Strictly separates ShagunShri&apos;s 6 software/concierge revenue streams from
+                Strictly separates ShagunShri&apos;s 5 self-service SaaS revenue streams from
                 recipient Direct UPI gift amounts, ShagunShri&apos;s permanent 0% gift commission,
                 and any optional third-party payment provider charges.
               </p>
@@ -2125,21 +2125,19 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
 
               <div className="bg-white border border-[#E5DDD0] rounded-2xl p-5">
                 <div className="text-xs text-[#6E6366]">
-                  4–6. Validity + Features + We Design For You
+                  4–5. Validity Extensions + Premium Features
                 </div>
                 <div className="font-serif text-2xl text-[#1F1A1C] mt-1">
                   ₹
                   {Math.round(
                     (separatedRevenueReport.validityExtensionSalesPaise +
-                      separatedRevenueReport.premiumFeatureAddOnSalesPaise +
-                      separatedRevenueReport.designAssistanceServiceSalesPaise) /
+                      separatedRevenueReport.premiumFeatureAddOnSalesPaise) /
                       100
                   ).toLocaleString('en-IN')}
                 </div>
                 <div className="text-[11px] text-[#6E6366] mt-1">
                   Validity ₹{Math.round(separatedRevenueReport.validityExtensionSalesPaise / 100)} ·
-                  Features ₹{Math.round(separatedRevenueReport.premiumFeatureAddOnSalesPaise / 100)} ·
-                  Design ₹{Math.round(separatedRevenueReport.designAssistanceServiceSalesPaise / 100)}
+                  Features ₹{Math.round(separatedRevenueReport.premiumFeatureAddOnSalesPaise / 100)}
                 </div>
               </div>
             </div>

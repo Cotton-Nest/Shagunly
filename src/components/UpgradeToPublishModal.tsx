@@ -37,7 +37,6 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
     addOnPackages,
     promotions,
     upgradePolicy,
-    designAssistancePackages,
     getUserMembershipForWedding,
     getAccountUsageSummaryForWedding,
     purchaseOrUpgradeMembershipTestMode,
@@ -91,7 +90,6 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
         currentMembership,
         plans: membershipPlans,
         addOns: addOnPackages,
-        designPackages: designAssistancePackages,
         promotions,
         upgradePolicy,
       }),
@@ -102,7 +100,6 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
       currentMembership,
       membershipPlans,
       addOnPackages,
-      designAssistancePackages,
       promotions,
       upgradePolicy,
     ]

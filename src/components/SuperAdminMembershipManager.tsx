@@ -23,9 +23,6 @@ import {
   AddOnPackageSpec,
   AddOnCategoryType,
   PromotionalDiscountSpec,
-  DesignAssistancePackageId,
-  DesignAssistanceRequestStatus,
-  DESIGN_ASSISTANCE_STATUS_LABELS,
   formatPaiseToInrDisplay,
   evaluateMembershipExpiry,
 } from '../data/membershipArchitecture';
@@ -47,8 +44,6 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
     promotions,
     upgradePolicy,
     commissionHistory,
-    designAssistancePackages,
-    designServiceRequests,
     separatedRevenueReport,
     updateMembershipPlan,
     updateAddOnPackage,
@@ -58,23 +53,16 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
     updateUpgradePolicy,
     grantComplimentaryMembership,
     getAccountUsageSummaryForWedding,
-    updateDesignAssistancePackage,
-    assignDesignStaffToRequest,
-    updateDesignServiceRequestStatus,
-    getSanitizedDesignRequestsForStaff,
   } = useTenant();
 
   const [subTab, setSubTab] = useState<
     | 'revenue-overview'
     | 'plans'
     | 'addons'
-    | 'design-services'
     | 'promotions'
     | 'complimentary-orders'
     | 'legacy-v1-archive'
   >('revenue-overview');
-  const [designStaffFilterEmail, setDesignStaffFilterEmail] = useState<string>('priya.designer@shagunly.in');
-  const [designPreviewNotesById, setDesignPreviewNotesById] = useState<Record<string, string>>({});
 
   // Plan editor modal/panel state
   const [editingPlanId, setEditingPlanId] = useState<MembershipPlanId | null>(null);
@@ -321,7 +309,6 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
           },
           { id: 'plans' as const, label: '7 Membership Plans & Versions', icon: Crown },
           { id: 'addons' as const, label: 'Website Credits & Add-Ons', icon: Sliders },
-          { id: 'design-services' as const, label: 'We Design For You & Staff Sandbox', icon: Edit3 },
           {
             id: 'promotions' as const,
             label: 'Promotions, GST & Policy',
@@ -437,12 +424,6 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                 paise: separatedRevenueReport.premiumFeatureAddOnSalesPaise,
                 note: 'Themes, animated invite, white-label, domain',
                 accent: 'text-[#262626]',
-              },
-              {
-                label: '6. We Design For You Fees',
-                paise: separatedRevenueReport.designAssistanceServiceSalesPaise,
-                note: 'Basic ₹499 / Premium ₹999 / Exclusive ₹1,999',
-                accent: 'text-[#782F40]',
               },
               {
                 label: 'Discounts, Credits & Refunds / GST',
@@ -991,256 +972,6 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
               <span>Create Add-On Package</span>
             </button>
           </form>
-        </div>
-      )}
-
-      {/* SUB-TAB 3B: WE DESIGN FOR YOU MANAGEMENT & SANITIZED STAFF SANDBOX */}
-      {subTab === 'design-services' && (
-        <div className="space-y-6 text-xs">
-          {/* Package Pricing & Revisions Editor */}
-          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
-            <div>
-              <h3
-                className="text-xl font-semibold text-[#782F40]"
-                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-              >
-                We Design For You Packages (Per-Website Service Pricing)
-              </h3>
-              <p className="text-[#262626]/70 mt-0.5">
-                Configure per-website concierge pricing and revision limits. Human-delivered
-                service packages remain strictly decoupled from software entitlements.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {designAssistancePackages.map((pkg) => (
-                <div
-                  key={pkg.id}
-                  className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-[#782F40]">{pkg.name}</span>
-                    <span className="font-mono text-[11px]">v{pkg.version}</span>
-                  </div>
-                  <div
-                    className="text-2xl font-bold text-[#262626] tabular-nums"
-                    style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-                  >
-                    {formatPaiseToInrDisplay(pkg.feePaise)}{' '}
-                    <span className="text-xs font-normal text-[#262626]/70">
-                      · {pkg.revisionLimit} rev
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#262626]/75">{pkg.summary}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateDesignAssistancePackage(
-                          pkg.id as DesignAssistancePackageId,
-                          { feePaise: pkg.feePaise + 10000 },
-                          adminEmail
-                        )
-                      }
-                      className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3] font-semibold cursor-pointer"
-                    >
-                      +₹100
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateDesignAssistancePackage(
-                          pkg.id as DesignAssistancePackageId,
-                          { feePaise: Math.max(9900, pkg.feePaise - 10000) },
-                          adminEmail
-                        )
-                      }
-                      className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3] font-semibold cursor-pointer"
-                    >
-                      -₹100
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateDesignAssistancePackage(
-                          pkg.id as DesignAssistancePackageId,
-                          { isEnabled: !pkg.isEnabled },
-                          adminEmail
-                        )
-                      }
-                      className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                        pkg.isEnabled
-                          ? 'bg-emerald-100 text-emerald-900'
-                          : 'bg-rose-100 text-rose-900'
-                      }`}
-                    >
-                      {pkg.isEnabled ? 'Enabled' : 'Disabled'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Requests Queue & Staff Assignment */}
-          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
-            <h3
-              className="text-xl font-semibold text-[#782F40]"
-              style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-            >
-              Design Assistance Requests Queue ({designServiceRequests.length})
-            </h3>
-            {designServiceRequests.length === 0 ? (
-              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-[#262626]/75">
-                No host design requests submitted yet. Hosts can request Basic (₹499), Premium
-                (₹999), or Exclusive (₹1,999) inside their Host Dashboard or Package Builder.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {designServiceRequests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-bold text-[#782F40]">{req.coupleNames}</span> ·{' '}
-                        {req.packageName} ({formatPaiseToInrDisplay(req.unitFeePaise)}) ·{' '}
-                        <span className="font-semibold">
-                          {DESIGN_ASSISTANCE_STATUS_LABELS[req.status]}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={req.status}
-                          onChange={(e) => {
-                            const res = updateDesignServiceRequestStatus({
-                              requestId: req.id,
-                              status: e.target.value as DesignAssistanceRequestStatus,
-                              actorRole: 'super_admin',
-                              actorEmail: adminEmail,
-                              previewNotes: designPreviewNotesById[req.id] || req.previewNotes,
-                            });
-                            setFeedbackBanner(
-                              res.success
-                                ? `Updated design request ${req.id} to ${e.target.value}.`
-                                : res.error || 'Update failed.'
-                            );
-                          }}
-                          className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3]"
-                        >
-                          {(Object.entries(DESIGN_ASSISTANCE_STATUS_LABELS) as Array<[DesignAssistanceRequestStatus, string]>).map(([k, label]) => (
-                            <option key={k} value={k}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            assignDesignStaffToRequest({
-                              requestId: req.id,
-                              staffEmail: designStaffFilterEmail,
-                              staffName: 'Priya Mehta (Lead Designer)',
-                              adminEmail,
-                            });
-                            setFeedbackBanner(
-                              `Assigned ${designStaffFilterEmail} to ${req.coupleNames} (sanitised brief only).`
-                            );
-                          }}
-                          className="px-3 py-1 rounded bg-[#782F40] text-white font-semibold cursor-pointer"
-                        >
-                          Assign Design Staff
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={designPreviewNotesById[req.id] ?? req.previewNotes ?? ''}
-                        onChange={(e) =>
-                          setDesignPreviewNotesById((prev) => ({
-                            ...prev,
-                            [req.id]: e.target.value,
-                          }))
-                        }
-                        placeholder="Staff preview notes visible to host..."
-                        className="flex-1 px-3 py-1.5 rounded bg-white border border-[#E4D5C3]"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Isolated Design Staff Sanitized Sandbox */}
-          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3
-                  className="text-xl font-semibold text-[#782F40]"
-                  style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-                >
-                  Design Staff Isolated Sandbox View
-                </h3>
-                <p className="text-[#262626]/70 mt-0.5">
-                  Renders strictly <code>getSanitizedDesignRequestsForStaff()</code> output —
-                  verifying UPI IDs, Email OTPs, Bahi-Khata ledgers, and guest PII are never exposed
-                  to design personnel.
-                </p>
-              </div>
-              <input
-                type="email"
-                value={designStaffFilterEmail}
-                onChange={(e) => setDesignStaffFilterEmail(e.target.value)}
-                className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] font-mono"
-              />
-            </div>
-
-            {(() => {
-              const sanitizedBriefs = getSanitizedDesignRequestsForStaff(designStaffFilterEmail);
-              if (sanitizedBriefs.length === 0) {
-                return (
-                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] text-[#262626]/70">
-                    No design requests assigned to <code>{designStaffFilterEmail}</code>.
-                  </div>
-                );
-              }
-              return (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {sanitizedBriefs.map((brief) => {
-                    const hasSensitiveKeys =
-                      'recipientUpiId' in brief ||
-                      'activeUpiId' in brief ||
-                      'otp' in brief ||
-                      'contributions' in brief ||
-                      'managedGuests' in brief;
-                    return (
-                      <div
-                        key={brief.requestId}
-                        className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-[#782F40]">{brief.coupleNames}</span>
-                          <span className="font-mono text-[10px]">
-                            {DESIGN_ASSISTANCE_STATUS_LABELS[brief.status]}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#262626]/75">
-                          Slug: /{brief.slug} · Theme: {brief.preferredThemeName} · Colours:{' '}
-                          {brief.preferredColours}
-                        </div>
-                        <p className="text-[11px] text-[#262626]/85">{brief.designInstructions}</p>
-                        <div className="pt-2 border-t border-[#E4D5C3] text-[10px] font-semibold text-emerald-900">
-                          Isolation Check: UPI/OTP Hidden ({String(!hasSensitiveKeys)}) · Bahi-Khata Ledger Excluded · Guest PII Excluded
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-          </div>
         </div>
       )}
 

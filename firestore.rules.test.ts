@@ -539,7 +539,7 @@ describe('ShagunShri Hardened Firestore Security Rules', () => {
     );
   });
 
-  it('Phase 8.5: enforces Shubh 0 website credits, private drafts, Design Staff isolation, and revision limits', async () => {
+  it('Phase 8.5+: enforces Shubh 0 website credits, private drafts, retired design service lock, and historical read-only preservation', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       await setDoc(doc(db, 'weddings', 'wedDraftA'), {
@@ -556,8 +556,8 @@ describe('ShagunShri Hardened Firestore Security Rules', () => {
         name: 'Premium Design Assistance',
         feePaise: 99900,
         revisionLimit: 1,
-        summary: 'Coordinated setup with 1 revision round.',
-        isEnabled: true,
+        summary: 'Historical archived service tier.',
+        isEnabled: false,
         version: 1,
         orderIndex: 2,
         updatedAtIso: '2026-11-29T00:00:00.000Z',
@@ -575,7 +575,7 @@ describe('ShagunShri Hardened Firestore Security Rules', () => {
         unitFeePaise: 99900,
         revisionLimit: 1,
         revisionsUsed: 0,
-        status: 'design_in_progress',
+        status: 'completed',
         assignedDesignStaffEmail: 'designer1@shagunshri.in',
         assignedDesignStaffName: 'Kavya Studio',
         createdAtIso: '2026-11-29T00:00:00.000Z',
@@ -613,6 +613,8 @@ describe('ShagunShri Hardened Firestore Security Rules', () => {
 
     // Unauthenticated visitors cannot read draft weddings or create draft public pages
     await assertFails(getDoc(doc(anonDb, 'weddings', 'wedDraftA')));
+    await assertFails(getDoc(doc(anonDb, 'designAssistancePackages', 'premium_design')));
+    await assertFails(getDoc(doc(anonDb, 'designServiceRequests', 'desreq_assigned')));
     await assertFails(
       setDoc(doc(hostADb, 'publicWeddingPages', 'rohan-meera-draft'), {
         slug: 'rohan-meera-draft',
@@ -678,47 +680,51 @@ describe('ShagunShri Hardened Firestore Security Rules', () => {
       })
     );
 
-    // Assigned Design Staff can read & update preview progress ONLY on assigned sanitized brief
-    await assertSucceeds(getDoc(doc(staffDb, 'designServiceRequests', 'desreq_assigned')));
-    await assertSucceeds(
+    // Design Staff permissions are completely removed (cannot read or update even historically assigned records)
+    await assertFails(getDoc(doc(staffDb, 'designServiceRequests', 'desreq_assigned')));
+    await assertFails(getDoc(doc(staffDb, 'designServiceRequests', 'desreq_unassigned')));
+    await assertFails(
       updateDoc(doc(staffDb, 'designServiceRequests', 'desreq_assigned'), {
         status: 'preview_ready',
-        previewNotes: 'Theme & gallery preview staged for host review.',
-        updatedAtIso: '2026-11-29T01:00:00.000Z',
+        updatedAtIso: '2026-11-30T01:00:00.000Z',
       })
     );
-
-    // Assigned Design Staff CANNOT read unassigned requests, private wedding docs, guests, ledger, OTPs, or frozen QR
-    await assertFails(getDoc(doc(staffDb, 'designServiceRequests', 'desreq_unassigned')));
     await assertFails(getDoc(doc(staffDb, 'weddings', 'wedA')));
     await assertFails(getDoc(doc(staffDb, 'managedGuests', 'gst_locked_a')));
     await assertFails(getDoc(doc(staffDb, 'contributions', 'contrib_1')));
     await assertFails(getDoc(doc(staffDb, 'secureQrConfigs', 'wedFrozen')));
     await assertFails(getDoc(doc(staffDb, 'otpChallenges', 'chal_1')));
 
-    // Design Staff cannot alter revision count or fees
+    // Historical records remain safely readable by the original host, while new creates/updates/deletes are blocked
+    await assertSucceeds(getDoc(doc(hostADb, 'designServiceRequests', 'desreq_assigned')));
+    await assertFails(getDoc(doc(hostADb, 'designServiceRequests', 'desreq_unassigned')));
     await assertFails(
-      updateDoc(doc(staffDb, 'designServiceRequests', 'desreq_assigned'), {
+      setDoc(doc(hostADb, 'designServiceRequests', 'desreq_new'), {
+        id: 'desreq_new',
+        requestRef: 'DSG-2026-NEW',
+        weddingId: 'wedA',
+        celebrationSlug: 'aarav-ananya',
+        ownerUserId: 'hostA',
+        coupleNames: 'Aarav & Ananya',
+        packageId: 'premium_design',
+        packageName: 'Premium Design Assistance',
+        packageVersion: 1,
+        unitFeePaise: 99900,
+        revisionLimit: 1,
         revisionsUsed: 0,
-        unitFeePaise: 0,
+        status: 'request_submitted',
+        createdAtIso: '2026-11-30T02:00:00.000Z',
+        updatedAtIso: '2026-11-30T02:00:00.000Z',
       })
     );
-
-    // Host can request 1 revision within limit (revisionLimit == 1), but exceeding limit fails
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(hostADb, 'designServiceRequests', 'desreq_assigned'), {
         status: 'revision_requested',
         revisionsUsed: 1,
-        updatedAtIso: '2026-11-29T02:00:00.000Z',
-      })
-    );
-    await assertFails(
-      updateDoc(doc(hostADb, 'designServiceRequests', 'desreq_assigned'), {
-        status: 'revision_requested',
-        revisionsUsed: 2,
-        updatedAtIso: '2026-11-29T03:00:00.000Z',
+        updatedAtIso: '2026-11-30T02:00:00.000Z',
       })
     );
   });
 });
+
 

@@ -26,7 +26,6 @@ import {
 import { useTenant } from '../context/TenantContext';
 import {
   MembershipPlanId,
-  DesignAssistancePackageId,
   CELEBRATION_CATEGORIES,
   FEATURE_ENTITLEMENTS_CATALOG,
   calculatePackageBuilderSummary,
@@ -57,8 +56,8 @@ const PRICING_FAQS: Array<{ q: string; a: string }> = [
     a: 'Yes. ShagunShri charges 0% commission on Direct UPI gifts across every membership tier and website. Third-party payment provider charges or government taxes, if an optional third-party payment gateway is chosen in a future phase, apply separately.',
   },
   {
-    q: 'What does "We Design For You" cover, and does it unlock locked plan features?',
-    a: 'We Design For You (Basic ₹499, Premium ₹999, Exclusive ₹1,999 per website) is an optional human-delivered setup concierge where our design specialists arrange your theme, palette, and text layout using a sanitised brief. It never unlocks locked software features, extra guest limits, or higher-tier themes automatically.',
+    q: 'How easy is it to build and customise my celebration website myself?',
+    a: 'ShagunShri is built as an effortless self-service platform. Our 6-step Website Creation Wizard auto-populates celebration-specific copy, starter ceremonies, and wishlist goals across all 13 categories, with 23 visual themes, suggested colour palettes, predefined font pairings, and instant mobile/desktop previews — plus you can Reset to Theme Defaults anytime.',
   },
   {
     q: 'Does Custom Domain Integration (₹999) include domain purchase?',
@@ -76,7 +75,6 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
     activeAccountUsageSummary,
     membershipPlans,
     addOnPackages,
-    designAssistancePackages,
     promotions,
     upgradePolicy,
     purchaseOrUpgradeMembershipTestMode,
@@ -88,10 +86,6 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
   const [selectedAddOnQuantities, setSelectedAddOnQuantities] = useState<Record<string, number>>(
     {}
   );
-  const [selectedDesignPackageId, setSelectedDesignPackageId] = useState<
-    DesignAssistancePackageId | undefined
-  >(undefined);
-  const [designWebsitesCount, setDesignWebsitesCount] = useState<number>(1);
   const [promoCodeInput, setPromoCodeInput] = useState<string>('');
   const [activeAddOnTab, setActiveAddOnTab] = useState<
     'event_pack' | 'guest_pack' | 'validity_pack' | 'premium_feature'
@@ -112,18 +106,13 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
     .filter((p) => p.isEnabled)
     .sort((a, b) => a.tierOrder - b.tierOrder);
 
-  const enabledDesignPackages = designAssistancePackages.filter((p) => p.isEnabled);
-
   const summary = calculatePackageBuilderSummary({
     selectedPlanId,
     selectedAddOnQuantities,
-    selectedDesignPackageId,
-    designWebsitesCount,
     promoCodeInput,
     currentMembership: activeMembership,
     plans: enabledPlans,
     addOns: addOnPackages,
-    designPackages: enabledDesignPackages,
     promotions,
     upgradePolicy,
   });
@@ -165,24 +154,11 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
     }
   };
 
-  const handleSelectDesignPackage = (
-    pkgId: DesignAssistancePackageId | undefined,
-    scrollToBuilder = false
-  ) => {
-    setSelectedDesignPackageId(pkgId);
-    setActivationStatus(null);
-    if (scrollToBuilder && builderRef.current) {
-      builderRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
   const handleActivateSandboxPurchase = () => {
     const result = purchaseOrUpgradeMembershipTestMode({
       weddingId: activeWedding.id,
       planId: selectedPlanId,
       selectedAddOnQuantities,
-      selectedDesignPackageId,
-      designWebsitesCount,
       promoCode: promoCodeInput,
     });
 
@@ -192,15 +168,10 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
         title: `${result.membership.planName} Package Activated (Sandbox Mode)`,
         message: `${activeWedding.coupleNames} now has ${result.membership.totalEventAllowance} Website Publication Credits, ${result.membership.totalGuestAllowance.toLocaleString(
           'en-IN'
-        )} guests, and ${result.membership.totalValidityDays} days validity.${
-          result.designRequests && result.designRequests.length > 0
-            ? ` We Design For You (${result.designRequests[0].packageName}) request queued cleanly.`
-            : ''
-        } Order Ref: ${result.order.orderRef}`,
+        )} guests, and ${result.membership.totalValidityDays} days validity. Order Ref: ${result.order.orderRef}`,
         orderRef: result.order.orderRef,
       });
       setSelectedAddOnQuantities({});
-      setSelectedDesignPackageId(undefined);
     } else {
       setActivationStatus({
         type: 'error',
@@ -265,7 +236,7 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
             <span className="text-[#B89A5E]">·</span>
             <span className="inline-flex items-center gap-1.5">
               <Palette className="w-4 h-4 text-[#782F40]" />
-              Optional We Design For You Concierge
+              6-Step Self-Service Website Studio
             </span>
           </div>
 
@@ -873,85 +844,7 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
         </div>
       </section>
 
-      {/* SECTION 7: WE DESIGN FOR YOU (HUMAN-DELIVERED CONCIERGE ASSISTANCE) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14">
-        <div className="space-y-2 mb-6">
-          <span className="text-xs font-semibold uppercase tracking-widest text-[#9C6A2C]">
-            Section 7 · We Design For You (Per-Website Concierge Service)
-          </span>
-          <h2
-            className="text-3xl font-semibold text-[#782F40]"
-            style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-          >
-            Prefer Our Specialists to Design Your Celebration Website?
-          </h2>
-          <p className="text-xs sm:text-sm text-[#262626]/75 max-w-3xl">
-            Human-delivered design setup priced strictly per website. Design Assistance covers layout,
-            colour harmony, typography pairing, and approved gallery arrangement using sanitised briefs
-            only — and <strong>never</strong> unlocks locked software plan features automatically.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {enabledDesignPackages.map((pkg) => {
-            const isSelected = selectedDesignPackageId === pkg.id;
-            return (
-              <div
-                key={pkg.id}
-                className={`p-6 rounded-2xl bg-white flex flex-col justify-between gap-4 ${
-                  isSelected ? 'border-2 border-[#782F40]' : 'border border-[#E4D5C3]'
-                }`}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                    <h3
-                      className="text-2xl font-semibold text-[#262626]"
-                      style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
-                    >
-                      {pkg.name}
-                    </h3>
-                    <span className="text-2xl font-bold text-[#782F40]">
-                      {formatPaiseToInrDisplay(pkg.feePaise)}
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold text-[#782F40]">
-                    Per Website ·{' '}
-                    {pkg.revisionLimit === 0
-                      ? '0 Revisions'
-                      : `${pkg.revisionLimit} Revision${pkg.revisionLimit > 1 ? 's' : ''} Included`}
-                  </div>
-                  <p className="text-xs text-[#262626]/75 leading-relaxed">{pkg.summary}</p>
-                  <ul className="space-y-1.5 text-xs text-[#262626]/85 pt-1">
-                    {pkg.includes.map((inc: string) => (
-                      <li key={inc} className="flex items-start gap-2">
-                        <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
-                        <span>{inc}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleSelectDesignPackage(isSelected ? undefined : pkg.id, true)
-                  }
-                  className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-[#782F40] text-white'
-                      : 'bg-[#FAF7F2] border border-[#782F40]/40 text-[#782F40] hover:bg-[#782F40] hover:text-white'
-                  }`}
-                >
-                  {isSelected
-                    ? `Selected (${pkg.name})`
-                    : `Add ${pkg.name} to Package`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 8: CONFIGURE YOUR PACKAGE (INTERACTIVE BUILDER) */}
+      {/* SECTION 7: CONFIGURE YOUR PACKAGE (INTERACTIVE BUILDER) */}
       <section
         ref={builderRef}
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 scroll-mt-20"
@@ -961,17 +854,17 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
             <div>
               <div className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-[#E4D5C3] font-semibold">
                 <Sliders className="w-3.5 h-3.5" />
-                <span>Section 8 · Configure Your Package</span>
+                <span>Section 7 · Configure Your Package</span>
               </div>
               <h2
                 className="text-2xl sm:text-3xl font-semibold mt-1"
                 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
               >
-                Live Membership, Website Credits &amp; Design Package Builder
+                Live Membership &amp; Website Credits Builder
               </h2>
               <p className="text-xs sm:text-sm text-[#FAF7F2]/80 mt-1">
                 Combine any membership tier with extra website publication credits, guest packs,
-                validity extensions, premium features, and We Design For You concierge assistance.
+                validity extensions, and premium self-service features.
               </p>
             </div>
             <div className="text-right shrink-0">
@@ -982,14 +875,12 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                 type="button"
                 onClick={() => {
                   setSelectedPlanId('saubhagya');
-                  setSelectedAddOnQuantities({ addon_events_1: 1 });
-                  setSelectedDesignPackageId('design_basic');
-                  setDesignWebsitesCount(1);
+                  setSelectedAddOnQuantities({ addon_event_1: 1 });
                   setActivationStatus(null);
                 }}
                 className="mt-1 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer tabular-nums"
               >
-                Preset: Saubhagya + 1 Website + Basic Design (₹1,797)
+                Preset: Saubhagya + 1 Website Credit
               </button>
             </div>
           </div>
@@ -1208,73 +1099,6 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                     })}
                 </div>
               </div>
-
-              {/* STEP 3: WE DESIGN FOR YOU */}
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-[#782F40]">
-                    3. Optional We Design For You (Per-Website Service)
-                  </h3>
-                  {selectedDesignPackageId && (
-                    <div className="flex items-center gap-2 text-xs tabular-nums">
-                      <span className="text-[#262626]/70">Websites covered:</span>
-                      <button
-                        type="button"
-                        onClick={() => setDesignWebsitesCount((c) => Math.max(1, c - 1))}
-                        className="w-6 h-6 rounded border border-[#E4D5C3] flex items-center justify-center cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <span className="font-bold w-4 text-center">{designWebsitesCount}</span>
-                      <button
-                        type="button"
-                        onClick={() => setDesignWebsitesCount((c) => Math.min(10, c + 1))}
-                        className="w-6 h-6 rounded border border-[#E4D5C3] flex items-center justify-center cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDesignPackageId(undefined)}
-                    className={`p-3 rounded-xl border text-left cursor-pointer ${
-                      !selectedDesignPackageId
-                        ? 'border-[#782F40] bg-[#782F40]/5'
-                        : 'border-[#E4D5C3] bg-[#FAF7F2]'
-                    }`}
-                  >
-                    <div className="font-semibold">Self-Design (DIY)</div>
-                    <div className="text-[#782F40] font-bold mt-0.5 tabular-nums">₹0</div>
-                  </button>
-                  {enabledDesignPackages.map((pkg) => {
-                    const active = selectedDesignPackageId === pkg.id;
-                    return (
-                      <button
-                        key={pkg.id}
-                        type="button"
-                        onClick={() => setSelectedDesignPackageId(pkg.id)}
-                        className={`p-3 rounded-xl border text-left cursor-pointer ${
-                          active
-                            ? 'border-[#782F40] bg-[#782F40]/5'
-                            : 'border-[#E4D5C3] bg-[#FAF7F2]'
-                        }`}
-                      >
-                        <div className="font-semibold">{pkg.name}</div>
-                        <div className="text-[#782F40] font-bold mt-0.5 tabular-nums">
-                          {formatPaiseToInrDisplay(pkg.feePaise)} / site
-                        </div>
-                        <div className="text-[10px] text-[#262626]/65 mt-0.5">
-                          {pkg.revisionLimit} revision{pkg.revisionLimit === 1 ? '' : 's'}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
 
             {/* LIVE PACKAGE SUMMARY */}
@@ -1334,17 +1158,6 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                       </span>
                     </div>
                   ))}
-
-                  {summary.selectedDesignPackage && summary.designAssistanceTotalPaise > 0 && (
-                    <div className="flex items-center justify-between text-[#782F40] font-medium">
-                      <span>
-                        {summary.selectedDesignPackage.name} × {summary.designWebsitesCount} site(s)
-                      </span>
-                      <span className="font-semibold">
-                        {formatPaiseToInrDisplay(summary.designAssistanceTotalPaise)}
-                      </span>
-                    </div>
-                  )}
 
                   {summary.upgradeCreditPaise > 0 && (
                     <div className="flex items-center justify-between text-emerald-800 font-medium pt-1 border-t border-[#E4D5C3]/60">
@@ -1458,17 +1271,17 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
         </div>
       </section>
 
-      {/* SECTION 9: FREQUENTLY ASKED QUESTIONS (FAQS) */}
+      {/* SECTION 8: FREQUENTLY ASKED QUESTIONS (FAQS) */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-16">
         <div className="text-center mb-8">
           <span className="text-xs font-semibold uppercase tracking-widest text-[#9C6A2C]">
-            Section 9 · Frequently Asked Questions
+            Section 8 · Frequently Asked Questions
           </span>
           <h2
             className="text-3xl font-semibold text-[#782F40] mt-1"
             style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
           >
-            Membership, Credits &amp; Design Assistance FAQ
+            Membership, Credits &amp; Self-Service Studio FAQ
           </h2>
         </div>
 
