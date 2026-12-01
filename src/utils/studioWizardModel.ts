@@ -13,6 +13,7 @@ import {
   WebsiteSectionSetting,
   WebsiteSectionId,
   WebsiteMusicTrackId,
+  WebsiteIdentityConfig,
 } from '../data/shagunlyData';
 import {
   CelebrationCategorySlug,
@@ -34,6 +35,11 @@ import {
   WEBSITE_SECTION_CATALOG,
   sanitizeStudioCopy,
 } from './websiteStudioEngine';
+import {
+  MONOGRAM_STYLES,
+  computeCelebrationInitials,
+  normalizeWebsiteIdentityConfig,
+} from './celebrationBrandingEngine';
 import { generateSlugFromPartnerNames } from './slugEngine';
 
 export interface ColorPalettePreset {
@@ -160,6 +166,7 @@ export interface WizardStudioDraft {
   disableGuestbook: boolean;
   guestbookModerationEnabled: boolean;
   hideShagunShriBranding: boolean;
+  websiteIdentity: WebsiteIdentityConfig;
 
   // Step 4: Itinerary & Venue
   venue: string;
@@ -307,6 +314,11 @@ export function buildInitialWizardDraft(
     disableGuestbook: false,
     guestbookModerationEnabled: false,
     hideShagunShriBranding: false,
+    websiteIdentity: normalizeWebsiteIdentityConfig({
+      headerMode: 'monogram',
+      monogramStyle: 'royal-crest',
+      showShareButton: true,
+    }),
 
     venue: venueName,
     venueDirectionsNote:
@@ -449,6 +461,7 @@ export function convertWizardDraftToPreviewWeddingData(
       venueDirectionsNote: draft.venueDirectionsNote,
       venueMapQuery: draft.venueMapQuery,
       hideShagunShriBranding: draft.hideShagunShriBranding,
+      websiteIdentity: normalizeWebsiteIdentityConfig(draft.websiteIdentity),
       sectionVisibility: {
         story: secVisMap.get('story') ?? true,
         milestones: true,
@@ -527,6 +540,27 @@ export function evaluateStudioReadiness(params: {
     activeTheme.minTierOrder > entitlements.tierOrder;
   const hasCredit = usageSummary.celebrationsRemaining > 0;
 
+  const normalizedIdentity = normalizeWebsiteIdentityConfig(draft.websiteIdentity);
+  const selectedMonogramMeta = MONOGRAM_STYLES.find(
+    (m) => m.id === normalizedIdentity.monogramStyle
+  );
+  const customLogoNeedsUpgrade =
+    normalizedIdentity.headerMode === 'custom_logo' &&
+    !entitlements.canUseCustomHeaderLogo;
+  const coutureMonogramNeedsUpgrade =
+    normalizedIdentity.headerMode === 'monogram' &&
+    Boolean(selectedMonogramMeta?.isCouture) &&
+    !entitlements.canUseCoutureMonogramStyles;
+  const footerRemovalNeedsUpgrade =
+    Boolean(draft.hideShagunShriBranding) && !entitlements.canRemoveBranding;
+  const identityNeedsUpgrade =
+    customLogoNeedsUpgrade || coutureMonogramNeedsUpgrade || footerRemovalNeedsUpgrade;
+  const computedInitials = computeCelebrationInitials(
+    draft.partnerOne,
+    draft.partnerTwo,
+    normalizedIdentity.customInitials
+  );
+
   const items: StudioReadinessItem[] = [
     {
       id: 'details',
@@ -562,6 +596,19 @@ export function evaluateStudioReadiness(params: {
         ? 'Cover photograph and welcome note configured.'
         : 'Add a cover photo in Step 1 or Step 3 for best first impression.',
       status: hasCover ? 'ready' : 'attention',
+      jumpStep: 3,
+    },
+    {
+      id: 'website_identity',
+      label: 'Personalised Website Identity & Header',
+      detail: identityNeedsUpgrade
+        ? customLogoNeedsUpgrade
+          ? 'Custom Header Logo unlocks on Maharaja+ or via ₹299 Remove Branding Add-On.'
+          : footerRemovalNeedsUpgrade
+          ? 'White-Label Footer Branding Removal unlocks on Rajsi+ or via ₹299 Add-On.'
+          : 'Couture Monogram frames unlock from Saubhagya (₹899) onwards.'
+        : `Zero ShagunShri header branding · Mode: ${normalizedIdentity.headerMode} (${computedInitials}).`,
+      status: identityNeedsUpgrade ? 'upgrade_required' : 'ready',
       jumpStep: 3,
     },
     {
@@ -609,7 +656,7 @@ export function evaluateStudioReadiness(params: {
   const readyCount = items.filter((i) => i.status === 'ready').length;
   const hasPublishBlockers = !hasDetails || !hasHonoree;
   const requiresUpgradeForPublish =
-    !hasCredit || themeRequiresHigherTier || !wishlistWithinPlan;
+    !hasCredit || themeRequiresHigherTier || !wishlistWithinPlan || identityNeedsUpgrade;
 
   return {
     items,

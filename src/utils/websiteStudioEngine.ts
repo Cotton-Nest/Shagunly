@@ -31,6 +31,7 @@ import {
   type WebsiteFontPairingId,
 } from '../data/websiteThemes';
 import { SHAGUNLY_IMAGES } from '../data/shagunlyData';
+import { normalizeWebsiteIdentityConfig } from './celebrationBrandingEngine';
 
 export interface SectionRegistryMeta {
   id: WebsiteSectionId;
@@ -715,6 +716,7 @@ export function buildResolvedWebsiteStudioConfig(
     venueMapQuery:
       sanitizeStudioCopy(existing?.venueMapQuery, 160) || `${wedding.venue}, ${wedding.city}`,
     hideShagunShriBranding: existing?.hideShagunShriBranding ?? false,
+    websiteIdentity: normalizeWebsiteIdentityConfig(existing?.websiteIdentity),
     customDomainDisplay: sanitizeStudioCopy(existing?.customDomainDisplay, 120),
     passwordDemo: {
       enabled: existing?.passwordDemo?.enabled ?? false,
@@ -864,6 +866,8 @@ export function serializeCompactWebsiteConfigSummary(
     bp: config.backgroundConfig?.presetId || 'clean-ivory',
     mu: config.musicConfig?.enabled ? config.musicConfig.trackId : '',
     rb: Boolean(config.hideShagunShriBranding),
+    hm: config.websiteIdentity?.headerMode || 'monogram',
+    ms: config.websiteIdentity?.monogramStyle || 'royal-crest',
     sec: (config.sections || [])
       .filter((s) => s.enabled)
       .map((s) => s.id)

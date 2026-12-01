@@ -21,8 +21,12 @@ import {
 } from './data/seoRoutes';
 import { useTenant } from './context/TenantContext';
 import { normalizeCoupleSlug } from './utils/slugEngine';
-import { CelebrationCategorySlug } from './data/membershipArchitecture';
+import {
+  CelebrationCategorySlug,
+  evaluateWebsiteStudioEntitlements,
+} from './data/membershipArchitecture';
 import { getCelebrationProfile } from './data/celebrationProfiles';
+import { buildResolvedWebsiteStudioConfig } from './utils/websiteStudioEngine';
 
 // Lazy-loaded interactive route views for code splitting & fast initial load
 const DemoWeddingView = lazy(() =>
@@ -165,6 +169,9 @@ export function App() {
     activeWedding,
     announcements,
     platformSettings,
+    managedThemes,
+    membershipPlans,
+    getUserMembershipForWedding,
     getWeddingBySlug,
     setActiveWeddingBySlug,
     updateThemeConfig,
@@ -189,22 +196,50 @@ export function App() {
       : 'w');
 
   useEffect(() => {
-    if (activeTab === 'wedding-page' || activeTab === 'demo') {
-      const catTitle = matchedWedding
-        ? getCelebrationProfile(matchedWedding.celebrationCategory).title
-        : undefined;
+    if ((activeTab === 'wedding-page' || activeTab === 'demo') && matchedWedding) {
+      const catTitle = getCelebrationProfile(matchedWedding.celebrationCategory).title;
+      const { theme, config } = buildResolvedWebsiteStudioConfig(
+        matchedWedding,
+        managedThemes
+      );
+      const mem = getUserMembershipForWedding(matchedWedding.id || 'wedding_aarav_ananya');
+      const ent = evaluateWebsiteStudioEntitlements(mem, membershipPlans);
       applyDocumentSeoMetadata(activeTab, {
-        coupleNames: matchedWedding?.coupleNames,
+        coupleNames: matchedWedding.coupleNames,
+        partnerOne: matchedWedding.partnerOne,
+        partnerTwo: matchedWedding.partnerTwo,
         slug: activeSlug,
         celebrationCategory: catTitle,
+        celebrationTitle: config.celebrationTitle,
+        weddingDate: matchedWedding.weddingDate,
+        city: matchedWedding.city,
+        venue: matchedWedding.venue,
         routePrefix: activeRoutePrefix,
-        welcomeNote: matchedWedding?.welcomeNote,
-        visibility: matchedWedding?.privacy?.visibility,
+        welcomeNote: matchedWedding.welcomeNote,
+        heroImage: matchedWedding.heroImage,
+        visibility: matchedWedding.privacy?.visibility,
+        publicationStatus: matchedWedding.publicationStatus,
+        hideVenue: matchedWedding.privacy?.hideVenue,
+        themePrimaryColor: config.primaryColor || theme.primaryColor,
+        themeAccentColor: config.accentColor || theme.accentColor,
+        themeSurfaceBg: theme.surfaceBg,
+        isDarkTheme: theme.isDarkTheme,
+        websiteIdentity: config.websiteIdentity,
+        canUseCustomHeaderLogo: ent.canUseCustomHeaderLogo,
+        canUseCoutureMonogramStyles: ent.canUseCoutureMonogramStyles,
       });
     } else {
       applyDocumentSeoMetadata(activeTab);
     }
-  }, [activeTab, activeSlug, activeRoutePrefix, matchedWedding]);
+  }, [
+    activeTab,
+    activeSlug,
+    activeRoutePrefix,
+    matchedWedding,
+    managedThemes,
+    membershipPlans,
+    getUserMembershipForWedding,
+  ]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -293,6 +328,8 @@ export function App() {
 
   const activeAnnouncements = announcements.filter((a) => a.isEnabled);
   const isStudioRoute = activeTab === 'create';
+  const isPublicCelebrationRoute =
+    activeTab === 'wedding-page' || activeTab === 'demo';
 
   return (
     <div
@@ -323,38 +360,41 @@ export function App() {
         </div>
       )}
 
-      {/* Active Platform Announcements Banner (Configured from /super-admin) */}
-      {activeAnnouncements.map((ann) => (
-        <div
-          key={ann.id}
-          className={`px-4 py-2 text-xs text-center flex items-center justify-center gap-2 ${
-            ann.bannerColor === 'maroon'
-              ? 'bg-[#782F40] text-[#FAF7F2]'
-              : ann.bannerColor === 'gold'
-                ? 'bg-[#B89A5E] text-[#1A1417]'
-                : ann.bannerColor === 'emerald'
-                  ? 'bg-emerald-900 text-emerald-50'
-                  : 'bg-[#262626] text-white'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            <strong>{ann.title}:</strong> {ann.description}
-          </span>
-        </div>
-      ))}
+      {/* Active Platform Announcements Banner (Hidden on standalone public celebration websites) */}
+      {!isPublicCelebrationRoute &&
+        activeAnnouncements.map((ann) => (
+          <div
+            key={ann.id}
+            className={`px-4 py-2 text-xs text-center flex items-center justify-center gap-2 ${
+              ann.bannerColor === 'maroon'
+                ? 'bg-[#782F40] text-[#FAF7F2]'
+                : ann.bannerColor === 'gold'
+                  ? 'bg-[#B89A5E] text-[#1A1417]'
+                  : ann.bannerColor === 'emerald'
+                    ? 'bg-emerald-900 text-emerald-50'
+                    : 'bg-[#262626] text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              <strong>{ann.title}:</strong> {ann.description}
+            </span>
+          </div>
+        ))}
 
-      {activeTab !== 'super-admin' && activeTab !== 'create' && (
-        <Navbar
-          activeTab={activeTab}
-          onNavigate={(t) => {
-            if (t === 'create') {
-              setSelectedOnboardingCategory(undefined);
-            }
-            navigateToTab(t);
-          }}
-        />
-      )}
+      {activeTab !== 'super-admin' &&
+        activeTab !== 'create' &&
+        !isPublicCelebrationRoute && (
+          <Navbar
+            activeTab={activeTab}
+            onNavigate={(t) => {
+              if (t === 'create') {
+                setSelectedOnboardingCategory(undefined);
+              }
+              navigateToTab(t);
+            }}
+          />
+        )}
 
       <main className={`flex-1 ${isStudioRoute ? 'min-h-0 flex flex-col' : ''}`}>
         <ErrorBoundary>
@@ -447,6 +487,7 @@ export function App() {
                   demoData={matchedWedding}
                   onSelectTheme={handleSelectThemeOnHome}
                   onOpenCreateStudio={() => handleOpenOnboardingForCategory(undefined)}
+                  onOpenPlatformHome={() => navigateToTab('home')}
                   onOpenDashboard={() => {
                     setActiveWeddingBySlug(matchedWedding.slug);
                     navigateToTab('dashboard');
@@ -571,9 +612,11 @@ export function App() {
         </ErrorBoundary>
       </main>
 
-      {activeTab !== 'super-admin' && activeTab !== 'create' && (
-        <Footer onNavigate={(t) => navigateToTab(t)} />
-      )}
+      {activeTab !== 'super-admin' &&
+        activeTab !== 'create' &&
+        !isPublicCelebrationRoute && (
+          <Footer onNavigate={(t) => navigateToTab(t)} />
+        )}
       <OfflineIndicator />
     </div>
   );

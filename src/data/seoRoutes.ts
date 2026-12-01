@@ -1,4 +1,10 @@
 import { BRAND_CONFIG } from '../config/brandConfig';
+import type {
+  PublicationStatusType,
+  WebsiteIdentityConfig,
+  WebsiteVisibilityType,
+} from './shagunlyData';
+import { resolveCelebrationBrowserMetadata } from '../utils/celebrationBrandingEngine';
 
 export type AppRouteTab =
   | 'home'
@@ -170,15 +176,57 @@ function setMetaTagContent(
   el.setAttribute('content', content);
 }
 
+function removeMetaTag(selector: string): void {
+  if (typeof document === 'undefined') return;
+  const el = document.head.querySelector<HTMLMetaElement>(selector);
+  if (el) el.remove();
+}
+
+function setDocumentFaviconHref(href: string): void {
+  if (typeof document === 'undefined') return;
+  let iconEl = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!iconEl) {
+    iconEl = document.createElement('link');
+    iconEl.setAttribute('rel', 'icon');
+    document.head.appendChild(iconEl);
+  }
+  if (href.startsWith('data:image/svg+xml')) {
+    iconEl.setAttribute('type', 'image/svg+xml');
+  } else if (href.endsWith('.svg')) {
+    iconEl.setAttribute('type', 'image/svg+xml');
+  } else {
+    iconEl.removeAttribute('type');
+  }
+  if (iconEl.getAttribute('href') !== href) {
+    iconEl.setAttribute('href', href);
+  }
+}
+
 export function applyDocumentSeoMetadata(
   tab: AppRouteTab,
   customOptions?: {
     coupleNames?: string;
+    partnerOne?: string;
+    partnerTwo?: string;
     slug?: string;
     celebrationCategory?: string;
+    celebrationTitle?: string;
+    weddingDate?: string;
+    city?: string;
+    venue?: string;
     routePrefix?: 'w' | 'c';
     welcomeNote?: string;
-    visibility?: 'public' | 'unlisted' | 'private';
+    heroImage?: string;
+    visibility?: WebsiteVisibilityType;
+    publicationStatus?: PublicationStatusType;
+    hideVenue?: boolean;
+    themePrimaryColor?: string;
+    themeAccentColor?: string;
+    themeSurfaceBg?: string;
+    isDarkTheme?: boolean;
+    websiteIdentity?: Partial<WebsiteIdentityConfig>;
+    canUseCustomHeaderLogo?: boolean;
+    canUseCoutureMonogramStyles?: boolean;
     explicitPublicIndexing?: boolean;
   }
 ): void {
@@ -186,24 +234,54 @@ export function applyDocumentSeoMetadata(
   const baseMeta = getRouteSeoMetadata(tab);
 
   const isWeddingPage = tab === 'wedding-page' || tab === 'demo';
-  const occasionLabel = customOptions?.celebrationCategory
-    ? `${customOptions.celebrationCategory} Celebration`
-    : 'Celebration';
-  const title =
-    isWeddingPage && customOptions?.coupleNames
-      ? `${customOptions.coupleNames} — ${occasionLabel} & Gift Wishlist | ${BRAND_CONFIG.brandName}`
-      : baseMeta.title;
-  const description =
-    isWeddingPage && customOptions?.welcomeNote
-      ? customOptions.welcomeNote
-      : baseMeta.description;
   const prefix = customOptions?.routePrefix || 'w';
   const path =
     isWeddingPage && customOptions?.slug ? `/${prefix}/${customOptions.slug}` : baseMeta.path;
 
+  const celebrationMeta =
+    isWeddingPage && customOptions
+      ? resolveCelebrationBrowserMetadata({
+          coupleNames: customOptions.coupleNames,
+          partnerOne: customOptions.partnerOne,
+          partnerTwo: customOptions.partnerTwo,
+          celebrationCategory: customOptions.celebrationCategory,
+          celebrationTitle: customOptions.celebrationTitle,
+          weddingDate: customOptions.weddingDate,
+          city: customOptions.city,
+          venue: customOptions.venue,
+          welcomeNote: customOptions.welcomeNote,
+          heroImage: customOptions.heroImage,
+          slug: customOptions.slug,
+          routePrefix: prefix,
+          visibility: customOptions.visibility,
+          publicationStatus: customOptions.publicationStatus,
+          hideVenue: customOptions.hideVenue,
+          themePrimaryColor: customOptions.themePrimaryColor,
+          themeAccentColor: customOptions.themeAccentColor,
+          themeSurfaceBg: customOptions.themeSurfaceBg,
+          isDarkTheme: customOptions.isDarkTheme,
+          websiteIdentity: customOptions.websiteIdentity,
+          canUseCustomHeaderLogo: customOptions.canUseCustomHeaderLogo,
+          canUseCoutureMonogramStyles: customOptions.canUseCoutureMonogramStyles,
+        })
+      : null;
+
+  const title = celebrationMeta ? celebrationMeta.title : baseMeta.title;
+  const description = celebrationMeta ? celebrationMeta.description : baseMeta.description;
+  const siteName = celebrationMeta ? celebrationMeta.siteName : BRAND_CONFIG.brandName;
+
   if (document.title !== title) {
     document.title = title;
   }
+
+  // Dynamic Favicon & Theme Color (restored to ShagunShri defaults outside celebration sites)
+  setDocumentFaviconHref(celebrationMeta ? celebrationMeta.faviconHref : '/favicon.svg');
+  setMetaTagContent(
+    'meta[name="theme-color"]',
+    'name',
+    'theme-color',
+    celebrationMeta ? celebrationMeta.themeColor : '#782F40'
+  );
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const dynamicCanonical = origin ? `${origin}${path}` : path;
@@ -225,7 +303,8 @@ export function applyDocumentSeoMetadata(
     tab === 'super-admin' ||
     tab === 'dashboard' ||
     tab === 'guest-rsvp' ||
-    (isWeddingPage && !customOptions?.explicitPublicIndexing);
+    (isWeddingPage &&
+      (Boolean(celebrationMeta?.shouldNoIndex) || !customOptions?.explicitPublicIndexing));
 
   const robotsPolicy = shouldNoIndex
     ? 'noindex, nofollow, noarchive, nosnippet'
@@ -236,7 +315,22 @@ export function applyDocumentSeoMetadata(
   setMetaTagContent('meta[name="description"]', 'name', 'description', description);
   setMetaTagContent('meta[property="og:title"]', 'property', 'og:title', title);
   setMetaTagContent('meta[property="og:description"]', 'property', 'og:description', description);
+  setMetaTagContent('meta[property="og:site_name"]', 'property', 'og:site_name', siteName);
   setMetaTagContent('meta[property="og:url"]', 'property', 'og:url', dynamicCanonical);
   setMetaTagContent('meta[name="twitter:title"]', 'name', 'twitter:title', title);
   setMetaTagContent('meta[name="twitter:description"]', 'name', 'twitter:description', description);
+
+  if (celebrationMeta?.ogImage) {
+    const resolvedOgImage =
+      celebrationMeta.ogImage.startsWith('/') && origin
+        ? `${origin}${celebrationMeta.ogImage}`
+        : celebrationMeta.ogImage;
+    setMetaTagContent('meta[property="og:image"]', 'property', 'og:image', resolvedOgImage);
+    setMetaTagContent('meta[name="twitter:image"]', 'name', 'twitter:image', resolvedOgImage);
+    setMetaTagContent('meta[name="twitter:card"]', 'name', 'twitter:card', 'summary_large_image');
+  } else if (isWeddingPage) {
+    removeMetaTag('meta[property="og:image"]');
+    removeMetaTag('meta[name="twitter:image"]');
+    setMetaTagContent('meta[name="twitter:card"]', 'name', 'twitter:card', 'summary');
+  }
 }

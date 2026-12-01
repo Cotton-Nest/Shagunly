@@ -46,6 +46,9 @@ import type {
   WebsiteTileIconId,
   WeddingThemeSpec,
   WebsiteVisibilityType,
+  HeaderIdentityMode,
+  MonogramStyleId,
+  WebsiteIdentityConfig,
 } from '../data/shagunlyData';
 import {
   ALL_WEBSITE_THEMES,
@@ -70,6 +73,7 @@ import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { useTenant } from '../context/TenantContext';
 import { DemoWeddingView } from './DemoWeddingView';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
+import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import {
   WEBSITE_SECTION_CATALOG,
   WEBSITE_LAYOUT_OPTIONS,
@@ -84,6 +88,14 @@ import {
   getRelativeContrastRatio,
   isChildOrientedCategory,
 } from '../utils/websiteStudioEngine';
+import {
+  HEADER_IDENTITY_MODES,
+  MONOGRAM_STYLES,
+  computeCelebrationInitials,
+  normalizeWebsiteIdentityConfig,
+  resolveCelebrationBrowserMetadata,
+  resolveEffectiveMonogramStyle,
+} from '../utils/celebrationBrandingEngine';
 import {
   CURATED_STUDIO_GALLERY_ASSETS,
   uploadStudioImage,
@@ -104,6 +116,7 @@ import type { DashboardSectionId } from './CoupleDashboard';
 export type StudioToolTabId =
   | 'themes'
   | 'general'
+  | 'identity'
   | 'colours'
   | 'fonts'
   | 'cover'
@@ -123,6 +136,7 @@ const STUDIO_TOOL_ITEMS: Array<{
 }> = [
   { id: 'themes', label: 'Themes (23)', shortLabel: 'Themes', icon: Palette },
   { id: 'general', label: 'General & Occasion', shortLabel: 'General', icon: Sliders },
+  { id: 'identity', label: 'Website Identity', shortLabel: 'Identity', icon: Crown },
   { id: 'colours', label: 'Colours & Contrast', shortLabel: 'Colours', icon: Palette },
   { id: 'fonts', label: 'Fonts & Typography', shortLabel: 'Fonts', icon: TypeIcon },
   { id: 'cover', label: 'Cover & Media', shortLabel: 'Cover', icon: ImageIcon },
@@ -264,11 +278,12 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
   const [publishUpgradeReason, setPublishUpgradeReason] = useState<string | undefined>(undefined);
 
   // Upload feedback state
-  const [uploadingSlot, setUploadingSlot] = useState<'hero' | 'couple' | 'background' | 'memory' | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<'hero' | 'couple' | 'background' | 'memory' | 'logo' | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const heroInputRef = useRef<HTMLInputElement>(null);
   const coupleInputRef = useRef<HTMLInputElement>(null);
   const bgInputRef = useRef<HTMLInputElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   // Music test-playback inside studio
   const [isTestingMusic, setIsTestingMusic] = useState(false);
@@ -501,6 +516,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       themeConfig: {
         ...snapshot.themeConfig,
         websiteLayout: resolveEffectiveWebsiteLayout(snapshot.themeConfig),
+        websiteIdentity: normalizeWebsiteIdentityConfig(snapshot.themeConfig.websiteIdentity),
         sections: (snapshot.themeConfig.sections || []).map((s) => ({
           ...s,
           safeIconId: sanitizeTileIconId(s.safeIconId, s.safeIconId || 'sparkles'),
@@ -586,7 +602,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
   // Studio image upload handler (Cloudinary signed with fallback)
   const handleFileUpload = async (
     file: File | undefined,
-    slot: 'hero' | 'couple' | 'background' | 'memory'
+    slot: 'hero' | 'couple' | 'background' | 'memory' | 'logo'
   ) => {
     if (!file) return;
     setUploadingSlot(slot);
@@ -596,6 +612,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       couple: 'portrait',
       background: 'background',
       memory: 'memories',
+      logo: 'portrait',
     } as const;
     try {
       const result = await uploadStudioImage({
@@ -614,6 +631,18 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         commitSnapshotUpdate((prev) => ({ ...prev, heroImage: result.url }));
       } else if (slot === 'couple') {
         commitSnapshotUpdate((prev) => ({ ...prev, coupleImage: result.url }));
+      } else if (slot === 'logo') {
+        commitSnapshotUpdate((prev) => ({
+          ...prev,
+          themeConfig: {
+            ...prev.themeConfig,
+            websiteIdentity: {
+              ...normalizeWebsiteIdentityConfig(prev.themeConfig.websiteIdentity),
+              headerMode: 'custom_logo',
+              customLogoUrl: result.url,
+            },
+          },
+        }));
       } else if (slot === 'background') {
         commitSnapshotUpdate((prev) => ({
           ...prev,
@@ -735,6 +764,92 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     snapshot.themeConfig.textColor || '#1C1412',
     snapshot.themeConfig.canvasBg || '#FAF7F2'
   );
+
+  // Personalised Website Identity & Live Browser/WhatsApp Preview metadata
+  const currentIdentity: WebsiteIdentityConfig = useMemo(
+    () => normalizeWebsiteIdentityConfig(snapshot.themeConfig.websiteIdentity),
+    [snapshot.themeConfig.websiteIdentity]
+  );
+
+  const activeThemeSpecForIdentity = useMemo(
+    () =>
+      enabledThemes.find((t) => t.id === snapshot.themeId) ||
+      enabledThemes[0] ||
+      ALL_WEBSITE_THEMES[0],
+    [enabledThemes, snapshot.themeId]
+  );
+
+  const computedInitials = useMemo(
+    () =>
+      computeCelebrationInitials(
+        snapshot.partnerOne,
+        isDualHonoree ? snapshot.partnerTwo : '',
+        currentIdentity.customInitials,
+        studioPreviewWedding.coupleNames
+      ),
+    [
+      snapshot.partnerOne,
+      snapshot.partnerTwo,
+      isDualHonoree,
+      currentIdentity.customInitials,
+      studioPreviewWedding.coupleNames,
+    ]
+  );
+
+  const liveBrowserPreviewMeta = useMemo(
+    () =>
+      resolveCelebrationBrowserMetadata({
+        coupleNames: studioPreviewWedding.coupleNames,
+        partnerOne: snapshot.partnerOne,
+        partnerTwo: isDualHonoree ? snapshot.partnerTwo : '',
+        celebrationCategory: snapshot.celebrationCategory,
+        celebrationTitle: snapshot.themeConfig.celebrationTitle,
+        weddingDate: snapshot.weddingDate,
+        city: snapshot.city,
+        venue: snapshot.venue,
+        welcomeNote: snapshot.welcomeNote,
+        heroImage: snapshot.heroImage,
+        slug: slugCheck.normalizedSlug || activeWedding.slug,
+        routePrefix: activeCategoryProfile.slug === 'wedding' ? 'w' : 'c',
+        visibility: snapshot.privacy.visibility,
+        publicationStatus: activeWedding.publicationStatus,
+        hideVenue: snapshot.privacy.hideVenue,
+        themePrimaryColor:
+          snapshot.themeConfig.primaryColor || activeThemeSpecForIdentity.primaryColor,
+        themeAccentColor:
+          snapshot.themeConfig.accentColor || activeThemeSpecForIdentity.accentColor,
+        themeSurfaceBg: activeThemeSpecForIdentity.surfaceBg,
+        isDarkTheme: activeThemeSpecForIdentity.isDarkTheme,
+        websiteIdentity: currentIdentity,
+        canUseCustomHeaderLogo: entitlements.canUseCustomHeaderLogo,
+        canUseCoutureMonogramStyles: entitlements.canUseCoutureMonogramStyles,
+      }),
+    [
+      studioPreviewWedding.coupleNames,
+      snapshot,
+      isDualHonoree,
+      slugCheck.normalizedSlug,
+      activeWedding.slug,
+      activeWedding.publicationStatus,
+      activeCategoryProfile.slug,
+      activeThemeSpecForIdentity,
+      currentIdentity,
+      entitlements.canUseCustomHeaderLogo,
+      entitlements.canUseCoutureMonogramStyles,
+    ]
+  );
+
+  const updateIdentityConfig = (
+    updater: (prev: WebsiteIdentityConfig) => WebsiteIdentityConfig
+  ) => {
+    commitSnapshotUpdate((prev) => ({
+      ...prev,
+      themeConfig: {
+        ...prev.themeConfig,
+        websiteIdentity: updater(normalizeWebsiteIdentityConfig(prev.themeConfig.websiteIdentity)),
+      },
+    }));
+  };
 
   return (
     <div className="space-y-4">
@@ -1613,6 +1728,381 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+            )}
+
+            {/* 2B. WEBSITE IDENTITY, MONOGRAM & BROWSER PREVIEW */}
+            {activeTool === 'identity' && (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                    Website Identity &amp; Monogram
+                  </h3>
+                  <p className="text-xs text-[#262626]/70 mt-0.5">
+                    Your published site uses your own celebration identity in the header, browser tab, and share card — free of ShagunShri header branding on every plan.
+                  </p>
+                </div>
+
+                {/* Header Identity Mode Picker */}
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-[#782F40]">Header Identity Display</div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {HEADER_IDENTITY_MODES.map((opt) => {
+                      const isSelected = currentIdentity.headerMode === opt.id;
+                      const isLocked = Boolean(
+                        opt.requiresLogoEntitlement && !entitlements.canUseCustomHeaderLogo
+                      );
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            if (isLocked) {
+                              openSmartUpgradeModal(
+                                'Custom Celebration Logo',
+                                4,
+                                'addon_remove_branding'
+                              );
+                              return;
+                            }
+                            updateIdentityConfig((prev) => ({
+                              ...prev,
+                              headerMode: opt.id as HeaderIdentityMode,
+                            }));
+                          }}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
+                            isSelected
+                              ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
+                              : 'border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#782F40]/50'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#262626] flex items-center gap-1.5">
+                              <span>{opt.label}</span>
+                              {isLocked && <Lock className="w-3 h-3 text-[#782F40]" />}
+                            </div>
+                            <p className="text-[11px] text-[#262626]/70 mt-0.5 leading-snug">
+                              {opt.description}
+                            </p>
+                          </div>
+                          {isSelected && (
+                            <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-0.5" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Editable Honoree Initials */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <label className="font-bold text-[#262626]" htmlFor="studio-identity-initials">
+                      Monogram / Header Initials
+                    </label>
+                    <span className="text-[11px] text-[#782F40] font-semibold">
+                      Preview: {computedInitials}
+                    </span>
+                  </div>
+                  <input
+                    id="studio-identity-initials"
+                    type="text"
+                    maxLength={14}
+                    value={currentIdentity.customInitials || ''}
+                    onChange={(e) =>
+                      updateIdentityConfig((prev) => ({
+                        ...prev,
+                        customInitials: e.target.value,
+                      }))
+                    }
+                    placeholder={`Auto: ${computeCelebrationInitials(
+                      snapshot.partnerOne,
+                      isDualHonoree ? snapshot.partnerTwo : '',
+                      '',
+                      studioPreviewWedding.coupleNames
+                    )}`}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold"
+                  />
+                </div>
+
+                {/* 5 Personalised Monogram Styles */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#782F40]">Personalised Monogram Style</span>
+                    <span className="text-[11px] text-[#262626]/65">
+                      {entitlements.canUseCoutureMonogramStyles
+                        ? 'All 5 Styles Unlocked'
+                        : '2 Free · 3 Couture (Saubhagya+)'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {MONOGRAM_STYLES.map((styleMeta) => {
+                      const isSelected = currentIdentity.monogramStyle === styleMeta.id;
+                      const isLocked =
+                        styleMeta.isCouture && !entitlements.canUseCoutureMonogramStyles;
+                      return (
+                        <button
+                          key={styleMeta.id}
+                          type="button"
+                          onClick={() => {
+                            if (isLocked) {
+                              openSmartUpgradeModal('Couture Monogram Frames', 2);
+                              return;
+                            }
+                            updateIdentityConfig((prev) => ({
+                              ...prev,
+                              headerMode: 'monogram',
+                              monogramStyle: styleMeta.id as MonogramStyleId,
+                            }));
+                          }}
+                          className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 cursor-pointer transition-all ${
+                            isSelected
+                              ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
+                              : 'border-[#E4D5C3] bg-white hover:border-[#782F40]/45'
+                          }`}
+                        >
+                          <div className="shrink-0">
+                            <CelebrationMonogramBadge
+                              mode="monogram"
+                              initials={computedInitials}
+                              celebrationDisplayName={studioPreviewWedding.coupleNames}
+                              monogramStyle={styleMeta.id}
+                              primaryColor={
+                                snapshot.themeConfig.primaryColor ||
+                                activeThemeSpecForIdentity.primaryColor
+                              }
+                              accentColor={
+                                snapshot.themeConfig.accentColor ||
+                                activeThemeSpecForIdentity.accentColor
+                              }
+                              surfaceBg={activeThemeSpecForIdentity.surfaceBg}
+                              isDarkTheme={Boolean(activeThemeSpecForIdentity.isDarkTheme)}
+                              size="sm"
+                              showSecondaryTitleWithMonogram={false}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-[#262626] flex items-center gap-1">
+                              <span className="truncate">{styleMeta.label}</span>
+                              {isLocked && <Lock className="w-3 h-3 text-[#782F40] shrink-0" />}
+                            </div>
+                            <div className="text-[10px] text-[#262626]/65 line-clamp-2">
+                              {styleMeta.description}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom Celebration Logo Upload & HTTPS URL */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#782F40]">Custom Celebration Logo</span>
+                    {!entitlements.canUseCustomHeaderLogo && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openSmartUpgradeModal('Custom Celebration Logo', 4, 'addon_remove_branding')
+                        }
+                        className="text-[11px] font-semibold text-[#782F40] inline-flex items-center gap-1 underline cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>Maharaja+ / ₹299</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e.target.files?.[0], 'logo')}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingSlot === 'logo'}
+                      onClick={() => {
+                        if (!entitlements.canUseCustomHeaderLogo) {
+                          openSmartUpgradeModal(
+                            'Custom Celebration Logo',
+                            4,
+                            'addon_remove_branding'
+                          );
+                          return;
+                        }
+                        logoInputRef.current?.click();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#782F40]"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#782F40]" />
+                      <span>{uploadingSlot === 'logo' ? 'Uploading...' : 'Upload Logo'}</span>
+                    </button>
+                    <input
+                      type="url"
+                      value={currentIdentity.customLogoUrl || ''}
+                      onChange={(e) => {
+                        if (!entitlements.canUseCustomHeaderLogo) {
+                          openSmartUpgradeModal(
+                            'Custom Celebration Logo',
+                            4,
+                            'addon_remove_branding'
+                          );
+                          return;
+                        }
+                        updateIdentityConfig((prev) => ({
+                          ...prev,
+                          headerMode: 'custom_logo',
+                          customLogoUrl: e.target.value,
+                        }));
+                      }}
+                      placeholder="https://... custom crest PNG/WebP"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Header Share Button Toggle */}
+                <label className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between text-xs cursor-pointer">
+                  <span className="font-semibold">Show Share Button in Celebration Header</span>
+                  <input
+                    type="checkbox"
+                    checked={currentIdentity.showShareButton !== false}
+                    onChange={(e) =>
+                      updateIdentityConfig((prev) => ({
+                        ...prev,
+                        showShareButton: e.target.checked,
+                      }))
+                    }
+                  />
+                </label>
+
+                {/* Live Browser Tab, SVG Favicon & WhatsApp Share Preview */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
+                  <div className="text-xs font-bold text-[#782F40]">
+                    Browser Tab, Favicon &amp; WhatsApp Preview
+                  </div>
+
+                  {/* Mock Browser Tab Strip */}
+                  <div className="rounded-lg border border-[#E4D5C3] bg-white px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+                    <img
+                      src={liveBrowserPreviewMeta.faviconHref}
+                      alt="Dynamic Favicon Preview"
+                      className="w-4 h-4 rounded-xs shrink-0"
+                    />
+                    <span className="text-xs font-semibold text-[#262626] truncate flex-1">
+                      {liveBrowserPreviewMeta.title}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#262626]/55 shrink-0">
+                      /{activeCategoryProfile.slug === 'wedding' ? 'w' : 'c'}/
+                      {slugCheck.normalizedSlug || activeWedding.slug}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Custom Browser Tab Title (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={110}
+                        value={currentIdentity.browserTitle || ''}
+                        onChange={(e) =>
+                          updateIdentityConfig((prev) => ({
+                            ...prev,
+                            browserTitle: e.target.value,
+                          }))
+                        }
+                        placeholder={liveBrowserPreviewMeta.title}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Custom Share Preview Description (Optional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        maxLength={220}
+                        value={currentIdentity.browserDescription || ''}
+                        onChange={(e) =>
+                          updateIdentityConfig((prev) => ({
+                            ...prev,
+                            browserDescription: e.target.value,
+                          }))
+                        }
+                        placeholder={liveBrowserPreviewMeta.description}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {/* WhatsApp Link Preview Card */}
+                  <div className="rounded-xl border border-emerald-200 bg-white overflow-hidden">
+                    <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between text-[10px] font-bold text-emerald-900 uppercase tracking-wider">
+                      <span>WhatsApp / Social Share Card</span>
+                      {liveBrowserPreviewMeta.privacyRedacted && (
+                        <span className="text-amber-800">Private Mode Redacted</span>
+                      )}
+                    </div>
+                    {liveBrowserPreviewMeta.whatsappPreview.imageUrl && (
+                      <img
+                        src={liveBrowserPreviewMeta.whatsappPreview.imageUrl}
+                        alt="WhatsApp Share Preview"
+                        className="w-full h-24 object-cover"
+                      />
+                    )}
+                    <div className="p-2.5 space-y-0.5 text-xs">
+                      <div className="text-[10px] font-mono text-[#262626]/55">
+                        {liveBrowserPreviewMeta.whatsappPreview.domainLine}
+                      </div>
+                      <div className="font-bold text-[#262626] truncate">
+                        {liveBrowserPreviewMeta.whatsappPreview.title}
+                      </div>
+                      <p className="text-[11px] text-[#262626]/75 line-clamp-2">
+                        {liveBrowserPreviewMeta.whatsappPreview.description}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer White-Label Branding Toggle */}
+                <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#782F40]">
+                    <span>Footer Branding Removal (Powered by ShagunShri)</span>
+                    {!entitlements.canRemoveBranding && <Lock className="w-3.5 h-3.5" />}
+                  </div>
+                  <p className="text-[11px] text-[#262626]/70 leading-snug">
+                    Header branding removal is already free on every plan. Optional footer branding removal unlocks with Rajsi / Shahi or the ₹299 Remove Branding Add-On.
+                  </p>
+                  <label className="flex items-center justify-between text-xs font-semibold pt-1 cursor-pointer">
+                    <span>Hide ShagunShri Footer Attribution</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(snapshot.themeConfig.hideShagunShriBranding)}
+                      onChange={(e) => {
+                        if (!entitlements.canRemoveBranding) {
+                          openSmartUpgradeModal(
+                            'Remove ShagunShri Footer Branding',
+                            5,
+                            'addon_remove_branding'
+                          );
+                          return;
+                        }
+                        commitSnapshotUpdate((prev) => ({
+                          ...prev,
+                          themeConfig: {
+                            ...prev.themeConfig,
+                            hideShagunShriBranding: e.target.checked,
+                          },
+                        }));
+                      }}
+                    />
+                  </label>
                 </div>
               </div>
             )}
@@ -3189,12 +3679,15 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                   ))}
                 </div>
 
-                {/* Remove Branding (Rajsi+ / ₹299 Add-on) */}
+                {/* Remove Footer Branding (Rajsi+ / ₹299 Add-on) */}
                 <div className="p-3.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
                   <div className="flex items-center justify-between text-xs font-bold text-[#782F40]">
                     <span>Remove ShagunShri Footer Branding</span>
                     {!entitlements.canRemoveBranding && <Lock className="w-3.5 h-3.5" />}
                   </div>
+                  <p className="text-[11px] text-[#262626]/70">
+                    Header branding is already 100% free across all 7 plans. This toggle removes optional “Powered by ShagunShri” footer attribution.
+                  </p>
                   <label className="flex items-center justify-between text-xs cursor-pointer">
                     <span>Enable White-Label Footer</span>
                     <input

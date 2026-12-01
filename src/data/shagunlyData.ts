@@ -431,6 +431,30 @@ export interface PostCelebrationModeConfig {
   showcaseGuestbookHighlights?: boolean;
 }
 
+export type HeaderIdentityMode =
+  | 'none'
+  | 'initials'
+  | 'celebration_name'
+  | 'monogram'
+  | 'custom_logo';
+
+export type MonogramStyleId =
+  | 'minimal-circle'
+  | 'royal-crest'
+  | 'heritage-seal'
+  | 'floral-wreath'
+  | 'geometric-diamond';
+
+export interface WebsiteIdentityConfig {
+  headerMode: HeaderIdentityMode;
+  customInitials?: string;
+  monogramStyle?: MonogramStyleId;
+  customLogoUrl?: string;
+  showShareButton?: boolean;
+  browserTitle?: string;
+  browserDescription?: string;
+}
+
 export interface TenantThemeConfig {
   themeId: WeddingThemeId;
   websiteLayout?: WebsiteLayoutStyleId;
@@ -460,6 +484,7 @@ export interface TenantThemeConfig {
   venueDirectionsNote?: string;
   venueMapQuery?: string;
   hideShagunShriBranding?: boolean;
+  websiteIdentity?: WebsiteIdentityConfig;
   customDomainDisplay?: string;
   passwordDemo?: WebsitePasswordDemoConfig;
   childPrivacySafeDefaults?: boolean;

@@ -9,10 +9,8 @@ import {
   Info,
   Clock,
   Lock,
-  EyeOff,
   Maximize2,
   MessageSquareHeart,
-  LayoutDashboard,
   ShieldAlert,
   ExternalLink,
   QrCode,
@@ -30,6 +28,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
+  Share2,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -40,7 +41,6 @@ import {
   PRESET_SHAGUN_AMOUNTS,
   calculateShagunBreakdown,
   formatInr,
-  resolveWeddingTheme,
   ContributionRecord,
   INITIAL_SEEDED_WEDDINGS,
   SHAGUNLY_IMAGES,
@@ -90,6 +90,14 @@ import {
 } from '../services/providerIndependentGiftingEngine';
 import { renderWebsiteSectionTileIcon } from './CelebrationSectionTile';
 import { PremiumTabGridLayout } from './PremiumTabGridLayout';
+import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
+import {
+  computeCelebrationInitials,
+  normalizeWebsiteIdentityConfig,
+  resolveCelebrationBrowserMetadata,
+  resolveEffectiveHeaderIdentityMode,
+  resolveEffectiveMonogramStyle,
+} from '../utils/celebrationBrandingEngine';
 
 const LazyWeddingCardCanvasPreview = React.lazy(() =>
   import('./WeddingCardCanvasPreview').then((m) => ({
@@ -114,6 +122,7 @@ interface DemoWeddingViewProps {
   onSelectTheme?: (themeId: string) => void;
   onOpenCreateStudio: () => void;
   onOpenDashboard?: () => void;
+  onOpenPlatformHome?: () => void;
   onSwitchCoupleSlug?: (slug: string) => void;
   onOpenWebInvitationCard?: (cardSlug: string) => void;
   isStudioPreview?: boolean;
@@ -325,9 +334,9 @@ function computeWeddingCountdown(
 
 export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   demoData,
-  onSelectTheme,
   onOpenCreateStudio,
   onOpenDashboard,
+  onOpenPlatformHome,
   onSwitchCoupleSlug,
   onOpenWebInvitationCard,
   isStudioPreview = false,
@@ -338,7 +347,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   studioScrollContainerRef,
 }) => {
   const {
-    weddings,
     weddingCards,
     managedThemes,
     membershipPlans,
@@ -348,7 +356,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     addGuestbookEntry,
     submitGuestbookWish,
     submitGuestMemoryContribution,
-    updateThemeConfig,
     setPublicationStatus,
     publishWeddingChanges,
     submitContentReport,
@@ -488,9 +495,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const [passcodeError, setPasscodeError] = useState<string | null>(null);
   const [passcodeUnlocked, setPasscodeUnlocked] = useState<boolean>(false);
 
-  // Visitor motion preference & consent-based background audio controls
-  const [visitorReduceAnimations, setVisitorReduceAnimations] = useState<boolean>(false);
+  // Consent-based background audio & Share modal controls
   const [curtainDismissed, setCurtainDismissed] = useState<boolean>(false);
+  const [shareModalOpen, setShareModalOpen] = useState<boolean>(false);
+  const [shareLinkCopied, setShareLinkCopied] = useState<boolean>(false);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
   const [isMusicMuted, setIsMusicMuted] = useState<boolean>(
     () => getVisitorMusicPreference() === 'muted'
@@ -539,7 +547,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const effectiveAnimationsEnabled =
     Boolean(resolvedConfig.animationsEnabled) &&
     !resolvedConfig.reduceMotionOverride &&
-    !visitorReduceAnimations &&
     (entitlements.canUseStandardAnimations || isStudioPreview);
 
   const activeAnimationId = resolvedConfig.animationId || activeTheme.defaultAnimationId || 'soft-reveal';
@@ -754,6 +761,108 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     });
   }, [demoData.memories, memoriesSortOrder]);
 
+  const identityConfig = useMemo(
+    () => normalizeWebsiteIdentityConfig(resolvedConfig.websiteIdentity),
+    [resolvedConfig.websiteIdentity]
+  );
+
+  const celebrationInitials = useMemo(
+    () =>
+      computeCelebrationInitials(
+        demoData.partnerOne,
+        demoData.partnerTwo,
+        identityConfig.customInitials,
+        demoData.coupleNames
+      ),
+    [
+      demoData.partnerOne,
+      demoData.partnerTwo,
+      identityConfig.customInitials,
+      demoData.coupleNames,
+    ]
+  );
+
+  const effectiveHeaderMode = useMemo(
+    () =>
+      resolveEffectiveHeaderIdentityMode({
+        identity: identityConfig,
+        canUseCustomHeaderLogo: entitlements.canUseCustomHeaderLogo,
+      }),
+    [identityConfig, entitlements.canUseCustomHeaderLogo]
+  );
+
+  const effectiveMonogramStyle = useMemo(
+    () =>
+      resolveEffectiveMonogramStyle({
+        style: identityConfig.monogramStyle,
+        canUseCoutureMonogramStyles: entitlements.canUseCoutureMonogramStyles,
+      }),
+    [identityConfig.monogramStyle, entitlements.canUseCoutureMonogramStyles]
+  );
+
+  const celebrationShareMeta = useMemo(
+    () =>
+      resolveCelebrationBrowserMetadata({
+        coupleNames: demoData.coupleNames,
+        partnerOne: demoData.partnerOne,
+        partnerTwo: demoData.partnerTwo,
+        celebrationCategory: demoData.celebrationCategory,
+        celebrationTitle: resolvedConfig.celebrationTitle,
+        weddingDate: demoData.weddingDate,
+        city: demoData.city,
+        venue: demoData.venue,
+        welcomeNote: demoData.welcomeNote,
+        heroImage: demoData.heroImage,
+        slug: demoData.slug,
+        routePrefix,
+        visibility: privacy.visibility,
+        publicationStatus: demoData.publicationStatus,
+        hideVenue: privacy.hideVenue,
+        themePrimaryColor: primaryColor,
+        themeAccentColor: accentColor,
+        themeSurfaceBg: activeTheme.surfaceBg,
+        isDarkTheme: activeTheme.isDarkTheme,
+        websiteIdentity: identityConfig,
+        canUseCustomHeaderLogo: entitlements.canUseCustomHeaderLogo,
+        canUseCoutureMonogramStyles: entitlements.canUseCoutureMonogramStyles,
+      }),
+    [
+      demoData.coupleNames,
+      demoData.partnerOne,
+      demoData.partnerTwo,
+      demoData.celebrationCategory,
+      resolvedConfig.celebrationTitle,
+      demoData.weddingDate,
+      demoData.city,
+      demoData.venue,
+      demoData.welcomeNote,
+      demoData.heroImage,
+      demoData.slug,
+      routePrefix,
+      privacy.visibility,
+      demoData.publicationStatus,
+      privacy.hideVenue,
+      primaryColor,
+      accentColor,
+      activeTheme.surfaceBg,
+      activeTheme.isDarkTheme,
+      identityConfig,
+      entitlements.canUseCustomHeaderLogo,
+      entitlements.canUseCoutureMonogramStyles,
+    ]
+  );
+
+  const shareDisplayUrl =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}/${routePrefix}/${demoData.slug}`
+      : dynamicWeddingUrl;
+
+  const whatsappShareText = celebrationShareMeta.privacyRedacted
+    ? `${celebrationShareMeta.title}: ${shareDisplayUrl}`
+    : `${celebrationShareMeta.title}\n${celebrationShareMeta.description}\n${shareDisplayUrl}`;
+
+  const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(whatsappShareText)}`;
+
   const heroImageUrl = demoData.heroImage
     ? buildOptimizedStudioImageUrl(
         demoData.heroImage,
@@ -766,33 +875,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     resolvedConfig.coupleImageTransform,
     1000
   );
-
-  const handleThemeSwitch = (themeId: string) => {
-    if (demoData.id) {
-      const spec = resolveWeddingTheme(themeId, managedThemes);
-      updateThemeConfig(
-        demoData.id,
-        {
-          themeId: spec.id,
-          primaryColor: spec.primaryColor,
-          accentColor: spec.accentColor,
-          secondaryAccentColor: spec.secondaryAccentColor || spec.accentColor,
-          canvasBg: spec.canvasBg,
-          textColor: spec.textColor,
-          borderColor: spec.borderColor,
-          coverLayout: spec.defaultCoverLayout,
-          fontPairing: spec.defaultFontPairing,
-          animationId: spec.defaultAnimationId,
-          backgroundConfig: {
-            styleType: 'pattern',
-            presetId: spec.defaultBackgroundPreset || 'clean-ivory',
-          },
-        },
-        spec.id
-      );
-    }
-    if (onSelectTheme) onSelectTheme(themeId);
-  };
 
   const openContributionSimulator = async (
     goal: WishlistGoal | null,
@@ -1463,6 +1545,19 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     scrollElementInStudioOrPage(el, effectiveAnimationsEnabled ? 'smooth' : 'auto');
   };
 
+  const scrollToHeroTop = () => {
+    if (isStudioPreview && studioScrollContainerRef?.current) {
+      studioScrollContainerRef.current.scrollTo({
+        top: 0,
+        behavior: effectiveAnimationsEnabled ? 'smooth' : 'auto',
+      });
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: effectiveAnimationsEnabled ? 'smooth' : 'auto' });
+    }
+  };
+
   useEffect(() => {
     if (!isStudioPreview || !studioCommand) return;
     if (studioCommand.seq === lastProcessedStudioSeqRef.current) return;
@@ -1656,7 +1751,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         !guestbookModalOpen &&
         !memoryModalOpen &&
         !selectedGoal &&
-        !reportModalOpen
+        !reportModalOpen &&
+        !shareModalOpen
       ) {
         handleCloseSectionTile(false);
       }
@@ -1670,6 +1766,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     memoryModalOpen,
     selectedGoal,
     reportModalOpen,
+    shareModalOpen,
   ]);
 
   const isCompactPreview = isStudioPreview && studioViewport === 'mobile';
@@ -3045,43 +3142,65 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         return (
           <footer
             key="footer"
-            className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-t text-center text-xs opacity-75 space-y-2"
+            data-celebration-footer="true"
+            className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t text-center space-y-3"
             style={{ borderColor }}
           >
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <span>Celebration Link: {dynamicWeddingUrl}</span>
-              {!showWhiteLabelFooter ? (
+            <div className="space-y-1">
+              <p className="font-serif-luxury italic text-sm opacity-75">
+                {guestLang === 'hi' ? 'सस्नेह,' : 'With love,'}
+              </p>
+              <p
+                className={`${headingFontClass} text-lg sm:text-xl font-bold`}
+                style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
+              >
+                {demoData.coupleNames}
+              </p>
+            </div>
+
+            <div
+              className="w-16 h-px mx-auto opacity-45"
+              style={{ backgroundColor: accentColor }}
+            />
+
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] opacity-75">
+              <span className="font-mono">/{routePrefix}/{demoData.slug}</span>
+
+              {!showWhiteLabelFooter && (
                 <>
-                  <span>·</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!isStudioPreview) onOpenCreateStudio();
-                    }}
-                    className="underline hover:opacity-100 cursor-pointer font-semibold"
-                    style={{ color: primaryColor }}
-                  >
-                    Crafted with ShagunShri (Shagun se sapno tak...)
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span>·</span>
-                  <span className="font-semibold">
-                    {demoData.coupleNames} · Private Celebration Edition
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isStudioPreview) {
+                          if (onOpenPlatformHome) {
+                            onOpenPlatformHome();
+                          } else {
+                            onOpenCreateStudio();
+                          }
+                        }
+                      }}
+                      className="underline underline-offset-2 hover:opacity-100 cursor-pointer font-semibold"
+                      style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
+                    >
+                      Powered by ShagunShri
+                    </button>
+                    <span className="italic opacity-80">Shagun se sapno tak...</span>
                   </span>
                 </>
               )}
+
               {!isStudioPreview && (
                 <>
-                  <span>·</span>
+                  <span aria-hidden="true">·</span>
                   <button
                     type="button"
                     onClick={() => {
                       setReportSubmittedMsg(null);
                       setReportModalOpen(true);
                     }}
-                    className="underline hover:opacity-100 cursor-pointer"
+                    className="underline underline-offset-2 hover:opacity-100 cursor-pointer"
                   >
                     Report Inappropriate Content
                   </button>
@@ -3124,84 +3243,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       )}
 
-      {/* Multi-Tenant Demonstration Control Bar (Hidden inside Website Studio Preview) */}
-      {!isStudioPreview && (
-        <div className="bg-[#262626] text-[#FAF7F2] border-b border-[#B89A5E]/40 py-2.5 px-4 sm:px-6 lg:px-8">
-          <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Sparkles className="w-4 h-4 text-[#B89A5E] shrink-0" />
-              <span>
-                <strong>{activeProfile.shortTag}:</strong>{' '}
-                <code className="text-[#E4D5C3] font-mono">/{routePrefix}/{demoData.slug}</code>
-              </span>
-              {privacy.visibility === 'unlisted' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[11px]">
-                  <EyeOff className="w-3 h-3" /> Unlisted
-                </span>
-              )}
-              <div className="flex flex-wrap items-center gap-1 ml-1">
-                {weddings.map((w) => {
-                  const p = getCelebrationProfile(w.celebrationCategory);
-                  const wPrefix = p.slug === 'wedding' ? 'w' : 'c';
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => onSwitchCoupleSlug && onSwitchCoupleSlug(w.slug)}
-                      className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
-                        w.slug === demoData.slug
-                          ? 'bg-[#782F40] text-white font-semibold border border-[#B89A5E]/50'
-                          : 'bg-white/10 text-[#FAF7F2]/80 hover:bg-white/20'
-                      }`}
-                    >
-                      {w.coupleNames} (/{wPrefix}/{w.slug})
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Preview celebration website theme"
-                value={activeTheme.id}
-                onChange={(e) => handleThemeSwitch(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs text-white cursor-pointer"
-              >
-                {managedThemes
-                  .filter((t) => t.isEnabled !== false)
-                  .slice(0, entitlements.unlockedThemesLimit)
-                  .map((theme) => (
-                    <option key={theme.id} value={theme.id} className="text-[#1C1412]">
-                      {theme.name} ({theme.tierCategory || 'Theme'})
-                    </option>
-                  ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={() => setVisitorReduceAnimations((v) => !v)}
-                className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-white/90 cursor-pointer"
-              >
-                {visitorReduceAnimations ? 'Animations Paused' : 'Reduce Animations'}
-              </button>
-
-              {onOpenDashboard && (
-                <button
-                  type="button"
-                  onClick={onOpenDashboard}
-                  className="px-3 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold border border-[#B89A5E]/40 transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                  <span>Customise &amp; Manage</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Phase 8.5: Free Preview — Private Draft Owner Banner */}
+      {/* Owner-only Unpublished Preview Notice (Shown strictly to authorized owner viewing an unpublished draft) */}
       {!isStudioPreview && isAuthorizedOwnerOrAdmin && demoData.publicationStatus === 'draft' && (
         <div className="bg-[#FAF7F2] border-b border-[#B89A5E]/50 px-4 sm:px-6 lg:px-8 py-3">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
@@ -3256,121 +3298,184 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         }}
       />
 
-      {/* RESPONSIVE QUICK HEADER NAVIGATION + LANGUAGE SWITCHER */}
+      {/* PERSONALISED CELEBRATION HEADER + LANGUAGE SWITCHER + SHARE ACTION */}
       <nav
-        aria-label="Celebration website quick navigation"
-        className="sticky top-0 z-30 border-b px-4 sm:px-6 lg:px-8 py-2 backdrop-blur-md"
+        aria-label="Celebration navigation"
+        data-celebration-header="true"
+        className="sticky top-0 z-30 border-b px-4 sm:px-6 lg:px-8 py-2.5 backdrop-blur-md"
         style={{
           backgroundColor: `${activeTheme.surfaceBg}EB`,
           borderColor,
         }}
       >
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-          {isModularLayout ? (
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
-              <span className={`${headingFontClass} text-sm sm:text-base font-bold truncate`} style={{ color: primaryColor }}>
-                {demoData.coupleNames}
-              </span>
-              <span className="opacity-40 hidden sm:inline">·</span>
+          {/* Left: Personalised Celebration Identity + Subtle Quick Navigation */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {effectiveHeaderMode !== 'none' && (
               <button
                 type="button"
-                onClick={scrollToWishlistSection}
-                className="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
-                style={{ borderColor, color: primaryColor, backgroundColor: canvasBg }}
+                onClick={scrollToHeroTop}
+                title={`Back to top — ${demoData.coupleNames}`}
+                className="inline-flex items-center text-left min-w-0 cursor-pointer hover:opacity-90 transition-opacity focus:outline-none"
               >
-                <Gift className="w-3.5 h-3.5" />
-                <span>{tLabel(guestLang, 'nav_wishlist')}</span>
+                <CelebrationMonogramBadge
+                  mode={effectiveHeaderMode}
+                  initials={celebrationInitials}
+                  celebrationDisplayName={demoData.coupleNames}
+                  monogramStyle={effectiveMonogramStyle}
+                  customLogoUrl={identityConfig.customLogoUrl}
+                  canUseCustomLogo={entitlements.canUseCustomHeaderLogo}
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                  surfaceBg={activeTheme.surfaceBg}
+                  textColor={textColor}
+                  isDarkTheme={Boolean(activeTheme.isDarkTheme)}
+                  headingFontClass={headingFontClass}
+                  size="sm"
+                  showSecondaryTitleWithMonogram={
+                    effectiveHeaderMode === 'monogram' || effectiveHeaderMode === 'custom_logo'
+                  }
+                />
               </button>
-              {!isPostCelebrationGiftingClosed &&
-                modularTileSections.some((s) => s.id === 'direct_shagun') && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenSectionTile('direct_shagun')}
-                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 text-white"
-                    style={{ backgroundColor: primaryColor }}
-                  >
-                    <QrCode className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                    <span>{tLabel(guestLang, 'nav_gifting')}</span>
-                  </button>
+            )}
+
+            {isModularLayout ? (
+              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+                {effectiveHeaderMode !== 'none' && (
+                  <span className="opacity-35 hidden sm:inline" aria-hidden="true">
+                    ·
+                  </span>
                 )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
-              <a
-                href="#sec-schedule"
-                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-                style={{ color: primaryColor }}
-              >
-                {tLabel(guestLang, 'nav_schedule')}
-              </a>
-              <a
-                href="#sec-venue"
-                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-              >
-                {tLabel(guestLang, 'nav_venue')}
-              </a>
-              <a
-                href="#sec-rsvp"
-                className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-              >
-                {tLabel(guestLang, 'nav_rsvp')}
-              </a>
-              {!privacy.disableGuestbook && (
-                <a
-                  href="#sec-guestbook"
-                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                <button
+                  type="button"
+                  onClick={scrollToWishlistSection}
+                  className={`px-2.5 py-1.5 border text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                  style={{ borderColor, color: primaryColor, backgroundColor: canvasBg }}
                 >
-                  {tLabel(guestLang, 'nav_guestbook')}
-                </a>
-              )}
-              {(entitlements.canUseMemoriesBook || isStudioPreview) && (
+                  <Gift className="w-3.5 h-3.5" />
+                  <span>{tLabel(guestLang, 'nav_wishlist')}</span>
+                </button>
+                {!isPostCelebrationGiftingClosed &&
+                  modularTileSections.some((s) => s.id === 'direct_shagun') && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSectionTile('direct_shagun')}
+                      className={`px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 text-white ${buttonRadiusClass}`}
+                      style={{ backgroundColor: primaryColor }}
+                    >
+                      <QrCode className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                      <span>{tLabel(guestLang, 'nav_gifting')}</span>
+                    </button>
+                  )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+                {effectiveHeaderMode !== 'none' && (
+                  <span className="opacity-35 hidden sm:inline mr-1" aria-hidden="true">
+                    ·
+                  </span>
+                )}
                 <a
-                  href="#sec-memories"
-                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-                >
-                  {tLabel(guestLang, 'nav_memories')}
-                </a>
-              )}
-              {!isPostCelebrationGiftingClosed && (
-                <a
-                  href="#sec-direct_shagun"
+                  href="#sec-schedule"
                   className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
                   style={{ color: primaryColor }}
                 >
-                  {tLabel(guestLang, 'nav_gifting')}
+                  {tLabel(guestLang, 'nav_schedule')}
                 </a>
-              )}
-            </div>
-          )}
-
-          {platformSettings.multilingualSupportEnabled !== false &&
-            resolvedConfig.allowGuestLanguageSwitch !== false && (
-              <div
-                className="inline-flex items-center rounded-lg border p-0.5 text-[11px] shrink-0"
-                style={{ borderColor, backgroundColor: canvasBg }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setGuestLang('en')}
-                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
-                    guestLang === 'en' ? 'text-white' : 'opacity-75'
-                  }`}
-                  style={guestLang === 'en' ? { backgroundColor: primaryColor } : undefined}
+                <a
+                  href="#sec-venue"
+                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
                 >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGuestLang('hi')}
-                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
-                    guestLang === 'hi' ? 'text-white' : 'opacity-75'
-                  }`}
-                  style={guestLang === 'hi' ? { backgroundColor: primaryColor } : undefined}
+                  {tLabel(guestLang, 'nav_venue')}
+                </a>
+                <a
+                  href="#sec-rsvp"
+                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
                 >
-                  हिंदी
-                </button>
+                  {tLabel(guestLang, 'nav_rsvp')}
+                </a>
+                {!privacy.disableGuestbook && (
+                  <a
+                    href="#sec-guestbook"
+                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap hidden md:inline"
+                  >
+                    {tLabel(guestLang, 'nav_guestbook')}
+                  </a>
+                )}
+                {(entitlements.canUseMemoriesBook || isStudioPreview) && (
+                  <a
+                    href="#sec-memories"
+                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap hidden md:inline"
+                  >
+                    {tLabel(guestLang, 'nav_memories')}
+                  </a>
+                )}
+                {!isPostCelebrationGiftingClosed && (
+                  <a
+                    href="#sec-direct_shagun"
+                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                    style={{ color: primaryColor }}
+                  >
+                    {tLabel(guestLang, 'nav_gifting')}
+                  </a>
+                )}
               </div>
             )}
+          </div>
+
+          {/* Right: Language Switcher + Share Website Button */}
+          <div className="flex items-center gap-2 shrink-0">
+            {platformSettings.multilingualSupportEnabled !== false &&
+              resolvedConfig.allowGuestLanguageSwitch !== false && (
+                <div
+                  className="inline-flex items-center rounded-lg border p-0.5 text-[11px]"
+                  style={{ borderColor, backgroundColor: canvasBg }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setGuestLang('en')}
+                    className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                      guestLang === 'en' ? 'text-white' : 'opacity-75'
+                    }`}
+                    style={guestLang === 'en' ? { backgroundColor: primaryColor } : undefined}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGuestLang('hi')}
+                    className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                      guestLang === 'hi' ? 'text-white' : 'opacity-75'
+                    }`}
+                    style={guestLang === 'hi' ? { backgroundColor: primaryColor } : undefined}
+                  >
+                    हिंदी
+                  </button>
+                </div>
+              )}
+
+            {identityConfig.showShareButton !== false && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShareLinkCopied(false);
+                  setShareModalOpen(true);
+                }}
+                aria-label="Share celebration website"
+                className={`px-2.5 sm:px-3 py-1.5 border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity ${buttonRadiusClass}`}
+                style={{
+                  borderColor: accentColor,
+                  backgroundColor: canvasBg,
+                  color: activeTheme.isDarkTheme ? accentColor : primaryColor,
+                }}
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {guestLang === 'hi' ? 'साझा करें' : 'Share'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </nav>
 
@@ -4614,6 +4719,128 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Share Celebration Website Modal */}
+      {shareModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share Celebration Website"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShareModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4"
+            style={{
+              backgroundColor: activeTheme.surfaceBg,
+              borderColor: accentColor,
+              color: textColor,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <CelebrationMonogramBadge
+                  mode={effectiveHeaderMode === 'none' ? 'monogram' : effectiveHeaderMode}
+                  initials={celebrationInitials}
+                  celebrationDisplayName={demoData.coupleNames}
+                  monogramStyle={effectiveMonogramStyle}
+                  customLogoUrl={identityConfig.customLogoUrl}
+                  canUseCustomLogo={entitlements.canUseCustomHeaderLogo}
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                  surfaceBg={activeTheme.surfaceBg}
+                  textColor={textColor}
+                  isDarkTheme={Boolean(activeTheme.isDarkTheme)}
+                  headingFontClass={headingFontClass}
+                  size="sm"
+                  showSecondaryTitleWithMonogram={false}
+                />
+                <div className="min-w-0">
+                  <h3 className={`${headingFontClass} text-xl font-bold truncate`}>
+                    {celebrationShareMeta.privacyRedacted
+                      ? 'Share Private Invitation Link'
+                      : `Share ${demoData.coupleNames}`}
+                  </h3>
+                  <p className="text-xs opacity-75">
+                    {celebrationShareMeta.privacyRedacted
+                      ? 'Guest privacy active — shared preview omits personal names & venue.'
+                      : 'Invite family & friends directly to this celebration website.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                aria-label="Close share dialog"
+                className="p-1.5 rounded-lg border cursor-pointer hover:opacity-80 shrink-0"
+                style={{ borderColor }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className="p-3.5 rounded-xl border space-y-1.5 text-xs"
+              style={{ borderColor, backgroundColor: canvasBg }}
+            >
+              <div className="text-[10px] font-bold uppercase tracking-wider opacity-60">
+                Link Preview Card
+              </div>
+              <div className="font-bold text-sm" style={{ color: primaryColor }}>
+                {celebrationShareMeta.whatsappPreview.title}
+              </div>
+              <p className="text-[11px] opacity-80 leading-relaxed">
+                {celebrationShareMeta.whatsappPreview.description}
+              </p>
+              <div className="font-mono text-[11px] opacity-65 truncate">
+                {shareDisplayUrl}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(shareDisplayUrl);
+                  }
+                  setShareLinkCopied(true);
+                }}
+                className={`flex-1 py-2.5 px-4 border text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer ${buttonRadiusClass}`}
+                style={{
+                  borderColor,
+                  backgroundColor: canvasBg,
+                  color: textColor,
+                }}
+              >
+                {shareLinkCopied ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-600" />
+                    <span>Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>Copy Celebration Link</span>
+                  </>
+                )}
+              </button>
+
+              <a
+                href={whatsappShareHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`flex-1 py-2.5 px-4 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 ${buttonRadiusClass}`}
+                style={{ backgroundColor: '#15803D' }}
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Share on WhatsApp</span>
+              </a>
+            </div>
           </div>
         </div>
       )}

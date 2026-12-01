@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Smartphone,
   Tablet,
@@ -10,7 +10,13 @@ import {
   ArrowLeft,
   Scan,
 } from 'lucide-react';
-import type { DemoWeddingData, WebsiteSectionId } from '../../data/shagunlyData';
+import {
+  resolveWeddingTheme,
+  type DemoWeddingData,
+  type WebsiteSectionId,
+} from '../../data/shagunlyData';
+import { getCelebrationProfile } from '../../data/celebrationProfiles';
+import { resolveCelebrationBrowserMetadata } from '../../utils/celebrationBrandingEngine';
 import { DemoWeddingView, type DemoWeddingStudioCommand } from '../DemoWeddingView';
 
 export type StudioPreviewDevice = 'mobile' | 'tablet' | 'desktop';
@@ -57,6 +63,35 @@ export const StudioLivePreviewPane: React.FC<StudioLivePreviewPaneProps> = ({
   const [manualScale, setManualScale] = useState<number>(1);
 
   const targetWidth = DEVICE_DIMENSIONS[device].width;
+
+  const previewBrowserMeta = useMemo(() => {
+    const resolvedTheme = resolveWeddingTheme(previewData.themeId);
+    const prof = getCelebrationProfile(previewData.celebrationCategory);
+    return resolveCelebrationBrowserMetadata({
+      coupleNames: previewData.coupleNames,
+      partnerOne: previewData.partnerOne,
+      partnerTwo: previewData.partnerTwo,
+      celebrationCategory: previewData.celebrationCategory,
+      celebrationTitle: previewData.themeConfig?.celebrationTitle,
+      weddingDate: previewData.weddingDate,
+      city: previewData.city,
+      venue: previewData.venue,
+      welcomeNote: previewData.welcomeNote,
+      heroImage: previewData.heroImage,
+      slug: previewData.slug,
+      routePrefix: prof.slug === 'wedding' ? 'w' : 'c',
+      visibility: previewData.privacy?.visibility,
+      publicationStatus: previewData.publicationStatus,
+      hideVenue: previewData.privacy?.hideVenue,
+      themePrimaryColor: previewData.themeConfig?.primaryColor || resolvedTheme.primaryColor,
+      themeAccentColor: previewData.themeConfig?.accentColor || resolvedTheme.accentColor,
+      themeSurfaceBg: resolvedTheme.surfaceBg,
+      isDarkTheme: resolvedTheme.isDarkTheme,
+      websiteIdentity: previewData.themeConfig?.websiteIdentity,
+      canUseCustomHeaderLogo: true,
+      canUseCoutureMonogramStyles: true,
+    });
+  }, [previewData]);
 
   // Reset to Fit to Screen smoothly when switching viewport devices
   useEffect(() => {
@@ -260,11 +295,21 @@ export const StudioLivePreviewPane: React.FC<StudioLivePreviewPaneProps> = ({
               transformOrigin: 'top left',
             }}
           >
-            {/* Subtle Browser Address Header */}
-            <div className="px-3.5 py-1.5 bg-[#FAF7F2] border-b border-[#E4D5C3] flex items-center justify-between text-[11px] text-[#262626]/70">
-              <span className="font-mono font-semibold text-[#782F40] truncate">
-                {urlSlugDisplay}
-              </span>
+            {/* Subtle Browser Tab & Address Header */}
+            <div className="px-3.5 py-1.5 bg-[#FAF7F2] border-b border-[#E4D5C3] flex items-center justify-between gap-2 text-[11px] text-[#262626]/70">
+              <div className="flex items-center gap-2 min-w-0">
+                <img
+                  src={previewBrowserMeta.faviconHref}
+                  alt="Celebration favicon preview"
+                  className="w-3.5 h-3.5 rounded-xs shrink-0"
+                />
+                <span className="font-semibold text-[#262626] truncate">
+                  {previewBrowserMeta.title}
+                </span>
+                <span className="font-mono text-[#782F40] truncate hidden sm:inline">
+                  · {urlSlugDisplay}
+                </span>
+              </div>
               <span className="shrink-0 ml-2">
                 {DEVICE_DIMENSIONS[device].label}
               </span>

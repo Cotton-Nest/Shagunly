@@ -2949,6 +2949,8 @@ export interface WebsiteStudioEntitlementSnapshot {
   canUseCustomLayouts: boolean;
   canUseMemoriesBook: boolean;
   canRemoveBranding: boolean;
+  canUseCustomHeaderLogo: boolean;
+  canUseCoutureMonogramStyles: boolean;
   canUsePasswordDemo: boolean;
   canUseExclusiveShahiThemes: boolean;
   canPreviewCustomDomainSetup: boolean;
@@ -3034,6 +3036,12 @@ export function evaluateWebsiteStudioEntitlements(
     canUseCustomLayouts: tierOrder >= 5 || granted.has('custom_website_layouts'),
     canUseMemoriesBook: tierOrder >= 4 || granted.has('celebration_memories_book'),
     canRemoveBranding: tierOrder >= 5 || granted.has('remove_shagunshri_branding'),
+    canUseCustomHeaderLogo:
+      tierOrder >= 4 ||
+      tierOrder >= 5 ||
+      granted.has('custom_website_backgrounds') ||
+      granted.has('remove_shagunshri_branding'),
+    canUseCoutureMonogramStyles: tierOrder >= 2 || granted.has('custom_fonts'),
     canUsePasswordDemo:
       tierOrder >= 5 || granted.has('password_protected_celebration_websites'),
     canUseExclusiveShahiThemes: hasExclusiveUnlock,
