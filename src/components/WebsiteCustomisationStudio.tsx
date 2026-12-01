@@ -36,6 +36,7 @@ import {
   Calendar,
   BookOpen,
   LayoutGrid,
+  Wand2,
 } from 'lucide-react';
 import {
   MapPin,
@@ -90,11 +91,14 @@ import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import { HeroDesignPicker } from './HeroDesignPicker';
 import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
+import { CreativeStudioWorkspace } from './studio/CreativeStudioWorkspace';
 import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
 import {
+  HERO_PHOTO_FRAMES,
   resolveHeroDesignSpec,
   resolveHeroPhotoFrameSpec,
   resolveHeroDividerSpec,
+  type HeroPhotoFrameId,
 } from '../data/heroDesigns';
 import {
   WEBSITE_SECTION_CATALOG,
@@ -110,7 +114,21 @@ import {
   evaluateSectionTileState,
   getRelativeContrastRatio,
   isChildOrientedCategory,
+  normalizeWishlistAppearanceConfig,
 } from '../utils/websiteStudioEngine';
+import {
+  DEFAULT_HERO_TRANSFORM,
+  DEFAULT_COUPLE_TRANSFORM,
+  type WizardStudioDraft,
+} from '../utils/studioWizardModel';
+import {
+  DEFAULT_CREATIVE_STUDIO_CONFIG,
+  getSavedPreferredStudioMode,
+  savePreferredStudioMode,
+  hasManualCustomisations,
+  normalizeCreativeStudioConfig,
+  type StudioEditingMode,
+} from '../utils/creativeStudioEngine';
 import {
   HEADER_IDENTITY_MODES,
   MONOGRAM_STYLES,
@@ -353,6 +371,12 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
   const [appearanceSubTab, setAppearanceSubTab] = useState<AppearanceSubTabId>(() =>
     resolveInitialAppearanceSubTab(initialTool)
   );
+  const [studioMode, setStudioMode] = useState<StudioEditingMode>(() =>
+    activeDraft.themeConfig?.creativeStudio?.lastEditedMode === 'creative_studio'
+      ? 'manual'
+      : getSavedPreferredStudioMode('template')
+  );
+  const [pendingTemplateSwitch, setPendingTemplateSwitch] = useState<WeddingThemeSpec | null>(null);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [previewMode, setPreviewMode] = useState<'draft' | 'published'>('draft');
   const [themeFilter, setThemeFilter] = useState<
@@ -565,16 +589,14 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     return entitlements.tierOrder < minTier || indexInOrderedCatalog >= entitlements.unlockedThemesLimit;
   };
 
-  const handleSelectTheme = (theme: WeddingThemeSpec, indexInOrderedCatalog: number) => {
-    if (isThemeLockedForMembership(theme, indexInOrderedCatalog)) {
-      const reqOrder = theme.minTierOrder ?? 2;
-      openSmartUpgradeModal(
-        `"${theme.name}" Website Theme`,
-        reqOrder,
-        theme.requiredAddOnId || (reqOrder >= 6 ? 'addon_exclusive_invite_template' : undefined)
-      );
-      return;
-    }
+  const applyThemeWithCustomisationPolicy = (
+    theme: WeddingThemeSpec,
+    keepCustomisations: boolean
+  ) => {
+    const isLocked = isThemeLockedForMembership(
+      theme,
+      Math.max(0, enabledThemes.findIndex((t) => t.id === theme.id))
+    );
     commitSnapshotUpdate((prev) => ({
       ...prev,
       themeId: theme.id,
@@ -590,19 +612,41 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         borderColor: theme.borderColor || '#E5D3B3',
         coverLayout: theme.defaultCoverLayout,
         fontPairing: theme.defaultFontPairing,
-        animationId:
-          entitlements.canUseStandardAnimations
-            ? theme.defaultAnimationId || 'soft-reveal'
-            : 'none',
+        animationId: theme.defaultAnimationId || 'soft-reveal',
+        animationsEnabled: true,
         backgroundConfig: {
           ...prev.themeConfig.backgroundConfig,
           styleType: 'pattern',
           presetId: theme.defaultBackgroundPreset || 'clean-ivory',
           overlayColor: theme.canvasBg,
         },
+        creativeStudio: keepCustomisations
+          ? normalizeCreativeStudioConfig(prev.themeConfig.creativeStudio)
+          : {
+              ...DEFAULT_CREATIVE_STUDIO_CONFIG,
+              lastEditedMode: studioMode === 'manual' ? 'creative_studio' : 'quick_builder',
+            },
       },
     }));
-    onNotify(`Applied "${theme.name}" theme in draft preview.`);
+    setAnimationTriggerKey((k) => k + 1);
+    onNotify(
+      isLocked
+        ? `Previewing "${theme.name}" in private draft (${theme.tierCategory === 'exclusive' ? 'Shahi Exclusive' : 'Premium'} · upgrade before publishing).`
+        : keepCustomisations
+        ? `Applied "${theme.name}" template while preserving your manual customisations.`
+        : `Reset design cleanly to "${theme.name}" template defaults.`
+    );
+  };
+
+  const handleSelectTheme = (theme: WeddingThemeSpec, _indexInOrderedCatalog: number) => {
+    if (
+      theme.id !== snapshot.themeId &&
+      hasManualCustomisations(snapshot.themeConfig.creativeStudio)
+    ) {
+      setPendingTemplateSwitch(theme);
+      return;
+    }
+    applyThemeWithCustomisationPolicy(theme, true);
   };
 
   const handleResetThemeToDefault = () => {
@@ -625,6 +669,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         buttonStyle: 'rounded',
         cardStyle: 'elevated',
         sectionSpacing: 'balanced',
+        animationsEnabled: true,
         animationId: targetTheme.defaultAnimationId || 'soft-reveal',
         backgroundConfig: {
           styleType: 'pattern',
@@ -633,8 +678,13 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           customImageBrightnessPct: 18,
           overlayColor: targetTheme.canvasBg,
         },
+        creativeStudio: {
+          ...DEFAULT_CREATIVE_STUDIO_CONFIG,
+          lastEditedMode: studioMode === 'manual' ? 'creative_studio' : 'quick_builder',
+        },
       },
     }));
+    setAnimationTriggerKey((k) => k + 1);
     onNotify(`Reset visual styles to "${targetTheme.name}" defaults.`);
   };
 
@@ -679,6 +729,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         ...snapshot.themeConfig,
         websiteLayout: resolveEffectiveWebsiteLayout(snapshot.themeConfig),
         websiteIdentity: normalizeWebsiteIdentityConfig(snapshot.themeConfig.websiteIdentity),
+        wishlistAppearance: normalizeWishlistAppearanceConfig(snapshot.themeConfig.wishlistAppearance),
+        creativeStudio: normalizeCreativeStudioConfig(snapshot.themeConfig.creativeStudio),
         sections: (snapshot.themeConfig.sections || []).map((s) => ({
           ...s,
           safeIconId: sanitizeTileIconId(s.safeIconId, s.safeIconId || 'sparkles'),
@@ -1053,15 +1105,287 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     }));
   };
 
+  const handleSwitchStudioMode = (nextMode: StudioEditingMode) => {
+    savePreferredStudioMode(nextMode);
+    setStudioMode(nextMode);
+    commitSnapshotUpdate((prev) => ({
+      ...prev,
+      themeConfig: {
+        ...prev.themeConfig,
+        creativeStudio: {
+          ...normalizeCreativeStudioConfig(prev.themeConfig.creativeStudio),
+          lastEditedMode: nextMode === 'manual' ? 'creative_studio' : 'quick_builder',
+        },
+      },
+    }));
+  };
+
+  const manualWorkspaceDraft: WizardStudioDraft = useMemo(() => {
+    const tSpec = activeThemeSpecForIdentity;
+    const wishSec = (snapshot.themeConfig.sections || []).find((s) => s.id === 'wishlist');
+    return {
+      celebrationCategory: snapshot.celebrationCategory,
+      celebrationTitle:
+        snapshot.themeConfig.celebrationTitle || activeCategoryProfile.shortTag,
+      email: '',
+      partnerOne: snapshot.partnerOne,
+      partnerTwo: isDualHonoree ? snapshot.partnerTwo : '',
+      weddingDate: snapshot.weddingDate,
+      weddingDateIso: '',
+      celebrationTime: '7:00 PM Onwards',
+      city: snapshot.city,
+      customSlug: snapshot.slug,
+      slugTouchedManually: true,
+      selectedThemeId: snapshot.themeId,
+      primaryColor: snapshot.themeConfig.primaryColor || tSpec.primaryColor,
+      accentColor: snapshot.themeConfig.accentColor || tSpec.accentColor,
+      secondaryAccentColor:
+        snapshot.themeConfig.secondaryAccentColor ||
+        tSpec.secondaryAccentColor ||
+        tSpec.accentColor,
+      canvasBg: snapshot.themeConfig.canvasBg || tSpec.canvasBg,
+      websiteLayout: resolveEffectiveWebsiteLayout(snapshot.themeConfig),
+      fontPairing: snapshot.themeConfig.fontPairing || tSpec.defaultFontPairing,
+      coverLayout: snapshot.themeConfig.coverLayout || tSpec.defaultCoverLayout,
+      buttonStyle: snapshot.themeConfig.buttonStyle || 'rounded',
+      cardStyle: snapshot.themeConfig.cardStyle || 'elevated',
+      sectionSpacing: snapshot.themeConfig.sectionSpacing || 'balanced',
+      animationsEnabled: snapshot.themeConfig.animationsEnabled ?? true,
+      animationId: (snapshot.themeConfig.animationId ||
+        tSpec.defaultAnimationId ||
+        'soft-reveal') as WebsiteAnimationId,
+      backgroundPresetId: (snapshot.themeConfig.backgroundConfig?.presetId ||
+        tSpec.defaultBackgroundPreset ||
+        'clean-ivory') as WebsiteBackgroundPresetId,
+      customBackgroundImageUrl:
+        snapshot.themeConfig.backgroundConfig?.customImageUrl || '',
+      musicEnabled: Boolean(snapshot.themeConfig.musicConfig?.enabled),
+      musicTrackId: snapshot.themeConfig.musicConfig?.trackId || 'shehnai-morning',
+      heroDesignId: snapshot.themeConfig.heroDesignId || 'classic-elegance',
+      heroPhotoFrameId: snapshot.themeConfig.heroPhotoFrameId || 'royal-arch',
+      heroDividerId: snapshot.themeConfig.heroDividerId || 'lotus-crest',
+      heroTagline: snapshot.themeConfig.heroTagline || '',
+      heroAnimatedDivider: Boolean(snapshot.themeConfig.heroAnimatedDivider),
+      heroPhotoPlacement: snapshot.themeConfig.heroPhotoPlacement || 'auto',
+      heroDecorIntensity: snapshot.themeConfig.heroDecorIntensity || 'balanced',
+      heroImage: snapshot.heroImage,
+      coupleImage: snapshot.coupleImage,
+      heroImageTransform:
+        snapshot.themeConfig.heroImageTransform || { ...DEFAULT_HERO_TRANSFORM },
+      coupleImageTransform:
+        snapshot.themeConfig.coupleImageTransform || { ...DEFAULT_COUPLE_TRANSFORM },
+      welcomeNote: snapshot.welcomeNote,
+      storyExcerpt: snapshot.storyExcerpt,
+      fullStory: snapshot.fullStory,
+      thankYouNote: snapshot.thankYouNote,
+      milestones: snapshot.milestones,
+      gallery: snapshot.gallery,
+      sections: snapshot.themeConfig.sections || [],
+      visibility: snapshot.privacy.visibility,
+      hideVenue: snapshot.privacy.hideVenue,
+      hideTargetAmounts: snapshot.privacy.hideTargetAmounts,
+      hideContributionProgress: snapshot.privacy.hideContributionProgress,
+      hideContributorNamesPublicly: snapshot.privacy.hideContributorNamesPublicly,
+      disableGuestbook: snapshot.privacy.disableGuestbook,
+      guestbookModerationEnabled: snapshot.privacy.guestbookModerationEnabled,
+      hideShagunShriBranding: Boolean(snapshot.themeConfig.hideShagunShriBranding),
+      websiteIdentity: currentIdentity,
+      venue: snapshot.venue,
+      venueDirectionsNote: snapshot.themeConfig.venueDirectionsNote || '',
+      venueMapQuery: snapshot.themeConfig.venueMapQuery || '',
+      events: snapshot.events,
+      wishlistEnabled: wishSec ? wishSec.enabled : true,
+      wishlistGoals: activeWedding.wishlist || [],
+      wishlistAppearance: normalizeWishlistAppearanceConfig(
+        snapshot.themeConfig.wishlistAppearance
+      ),
+      creativeStudio: normalizeCreativeStudioConfig(snapshot.themeConfig.creativeStudio),
+    };
+  }, [
+    snapshot,
+    activeWedding,
+    activeCategoryProfile,
+    activeThemeSpecForIdentity,
+    isDualHonoree,
+    currentIdentity,
+  ]);
+
+  const handleUpdateManualDraft = (
+    updater: (prev: WizardStudioDraft) => WizardStudioDraft
+  ) => {
+    const next = updater(manualWorkspaceDraft);
+    commitSnapshotUpdate((prev) => ({
+      ...prev,
+      partnerOne: next.partnerOne,
+      partnerTwo: next.partnerTwo,
+      weddingDate: next.weddingDate,
+      city: next.city,
+      venue: next.venue,
+      slug: next.customSlug,
+      celebrationCategory: next.celebrationCategory,
+      welcomeNote: next.welcomeNote,
+      thankYouNote: next.thankYouNote,
+      storyExcerpt: next.storyExcerpt,
+      fullStory: next.fullStory,
+      heroImage: next.heroImage,
+      coupleImage: next.coupleImage,
+      events: next.events,
+      milestones: next.milestones,
+      gallery: next.gallery,
+      themeId: next.selectedThemeId,
+      privacy: {
+        ...prev.privacy,
+        visibility: next.visibility,
+        hideVenue: next.hideVenue,
+        hideTargetAmounts: next.hideTargetAmounts,
+        hideContributionProgress: next.hideContributionProgress,
+        hideContributorNamesPublicly: next.hideContributorNamesPublicly,
+        disableGuestbook: next.disableGuestbook,
+        guestbookModerationEnabled: next.guestbookModerationEnabled,
+      },
+      themeConfig: {
+        ...prev.themeConfig,
+        themeId: next.selectedThemeId,
+        celebrationTitle: next.celebrationTitle,
+        primaryColor: next.primaryColor,
+        accentColor: next.accentColor,
+        secondaryAccentColor: next.secondaryAccentColor,
+        canvasBg: next.canvasBg,
+        websiteLayout: next.websiteLayout,
+        fontPairing: next.fontPairing,
+        coverLayout: next.coverLayout,
+        buttonStyle: next.buttonStyle,
+        cardStyle: next.cardStyle,
+        sectionSpacing: next.sectionSpacing,
+        animationsEnabled: next.animationsEnabled,
+        animationId: next.animationId,
+        musicConfig: {
+          enabled: next.musicEnabled,
+          trackId: next.musicTrackId,
+          defaultPlaying: Boolean(prev.themeConfig.musicConfig?.defaultPlaying),
+          volumePct: prev.themeConfig.musicConfig?.volumePct ?? 45,
+        },
+        heroDesignId: next.heroDesignId,
+        heroPhotoFrameId: next.heroPhotoFrameId,
+        heroDividerId: next.heroDividerId,
+        heroTagline: next.heroTagline,
+        heroAnimatedDivider: next.heroAnimatedDivider,
+        heroPhotoPlacement: next.heroPhotoPlacement,
+        heroDecorIntensity: next.heroDecorIntensity,
+        heroImageTransform: next.heroImageTransform,
+        coupleImageTransform: next.coupleImageTransform,
+        hideShagunShriBranding: next.hideShagunShriBranding,
+        websiteIdentity: next.websiteIdentity,
+        wishlistAppearance: next.wishlistAppearance,
+        venueDirectionsNote: next.venueDirectionsNote,
+        venueMapQuery: next.venueMapQuery,
+        backgroundConfig: {
+          ...prev.themeConfig.backgroundConfig,
+          styleType: next.customBackgroundImageUrl ? 'custom_image' : 'pattern',
+          presetId: next.backgroundPresetId,
+          customImageUrl: next.customBackgroundImageUrl,
+        },
+        sections: next.sections.map((sec) =>
+          sec.id === 'wishlist' ? { ...sec, enabled: next.wishlistEnabled } : sec
+        ),
+        creativeStudio: normalizeCreativeStudioConfig(next.creativeStudio),
+      },
+    }));
+  };
+
   return (
     <div className="space-y-4">
+      {/* Persistent Top Segmented Editing Mode Switch: Template Mode | Manual Mode */}
+      <div className="bg-white rounded-2xl border border-[#E4D5C3] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="tablist"
+            aria-label="Website Studio Editing Mode"
+            data-testid="studio-mode-switch"
+            className="inline-flex items-center p-1 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studioMode === 'template'}
+              data-testid="studio-mode-template-btn"
+              onClick={() => handleSwitchStudioMode('template')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                studioMode === 'template'
+                  ? 'bg-[#782F40] text-white shadow-xs'
+                  : 'text-[#262626]/75 hover:text-[#782F40]'
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Template Mode</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studioMode === 'manual'}
+              data-testid="studio-mode-manual-btn"
+              onClick={() => handleSwitchStudioMode('manual')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                studioMode === 'manual'
+                  ? 'bg-[#782F40] text-white shadow-xs'
+                  : 'text-[#262626]/75 hover:text-[#782F40]'
+              }`}
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>Manual Mode</span>
+            </button>
+          </div>
+
+          <span className="text-xs text-[#262626]/75">
+            {studioMode === 'template'
+              ? 'Ready-made themes, headers, palettes, cover framing & backdrop controls.'
+              : 'Visual canvas editor — select any element, layer, typography, spacing & responsive overrides.'}
+          </span>
+        </div>
+
+        <div className="text-[11px] font-medium text-[#782F40]">
+          Single shared draft · Switching modes preserves all edits
+        </div>
+      </div>
+
+      {studioMode === 'manual' ? (
+        <CreativeStudioWorkspace
+          draft={manualWorkspaceDraft}
+          previewWeddingData={studioPreviewWedding}
+          activePlanId={activeMembership.planId}
+          currentTierSlug={activeMembership.planId}
+          currentTierDisplayName={entitlements.planName}
+          displayHonorees={studioPreviewWedding.coupleNames}
+          urlPrefix={activeCategoryProfile.slug === 'wedding' ? 'w' : 'c'}
+          normalizedSlug={slugCheck.normalizedSlug || activeWedding.slug}
+          draftSaveStatus={hasUnsavedStudioChanges ? 'unsaved' : 'saved'}
+          isDirty={hasUnsavedStudioChanges || activeWedding.hasUnpublishedDraft}
+          canUndo={undoStack.length > 0}
+          canRedo={redoStack.length > 0}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onUpdateDraft={handleUpdateManualDraft}
+          onApplyThemePreset={(themeId) => {
+            const foundIdx = enabledThemes.findIndex((t) => t.id === themeId);
+            if (foundIdx >= 0) {
+              handleSelectTheme(enabledThemes[foundIdx], foundIdx);
+            }
+          }}
+          onSaveDraft={handleSaveDraft}
+          onSwitchToQuickBuilder={() => handleSwitchStudioMode('template')}
+          onOpenFullScreenPreview={handleOpenStudioFullScreenPreview}
+          onPublishWebsite={handlePublishChanges}
+          onBackToDashboard={() => onNavigateDashboardSection('overview')}
+        />
+      ) : (
+        <>
       {/* Studio Top Bar */}
       <div className="bg-white rounded-2xl border border-[#E4D5C3] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-bold text-[#782F40]">
-                Website Customisation Studio
+                Website Customisation Studio · Template Mode
               </span>
               <span className="text-[#262626]/40">·</span>
               <span className="font-semibold text-[#262626]">
@@ -1601,12 +1925,12 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                           className="px-2.5 py-1.5 rounded-lg bg-[#782F40] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           <Lock className="w-3 h-3" />
-                          <span>Unlock</span>
+                          <span>Preview · Unlock Tier 1+</span>
                         </button>
                       )}
                     </div>
 
-                    <div className={!entitlements.canCustomiseColours ? 'opacity-55 pointer-events-none space-y-3' : 'space-y-3'}>
+                    <div className="space-y-3">
                       {(
                         [
                           { key: 'primaryColor', label: 'Primary Heritage Accent' },
@@ -1749,10 +2073,6 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                             key={fp.id}
                             type="button"
                             onClick={() => {
-                              if (!entitlements.canCustomiseFonts) {
-                                openSmartUpgradeModal('Custom Font Pairings', 2);
-                                return;
-                              }
                               commitSnapshotUpdate((prev) => ({
                                 ...prev,
                                 themeConfig: {
@@ -1769,10 +2089,15 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                           >
                             <div className="flex items-center justify-between text-xs font-bold text-[#782F40]">
                               <span>{fp.label}</span>
-                              {!entitlements.canCustomiseFonts ? (
-                                <Lock className="w-3.5 h-3.5" />
-                              ) : active ? (
-                                <span>Selected ✓</span>
+                              {active ? (
+                                <span>
+                                  {!entitlements.canCustomiseFonts ? 'Previewing ✓' : 'Selected ✓'}
+                                </span>
+                              ) : !entitlements.canCustomiseFonts ? (
+                                <span className="inline-flex items-center gap-1 text-[10px]">
+                                  <Lock className="w-3 h-3" />
+                                  Preview
+                                </span>
                               ) : null}
                             </div>
                             <p className="text-[11px] text-[#262626]/75">{fp.sample}</p>
@@ -1797,10 +2122,6 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                             key={s.id}
                             type="button"
                             onClick={() => {
-                              if (!entitlements.canCustomiseFonts) {
-                                openSmartUpgradeModal('Typography Scale', 2);
-                                return;
-                              }
                               commitSnapshotUpdate((prev) => ({
                                 ...prev,
                                 themeConfig: {
@@ -1851,34 +2172,71 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                               key={cl.id}
                               type="button"
                               onClick={() => {
-                                if (locked) {
-                                  openSmartUpgradeModal(
-                                    `"${cl.label}" Custom Layout`,
-                                    cl.minTierOrder
-                                  );
-                                  return;
-                                }
                                 commitSnapshotUpdate((prev) => ({
                                   ...prev,
                                   themeConfig: {
                                     ...prev.themeConfig,
                                     coverLayout: cl.id as WebsiteCoverLayoutId,
+                                    heroPhotoPlacement: 'auto',
                                   },
                                 }));
                               }}
                               className={`p-3 rounded-xl border text-left space-y-1 cursor-pointer ${
                                 active
-                                  ? 'border-[#782F40] bg-[#782F40]/5'
+                                  ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
                                   : 'border-[#E4D5C3] bg-[#FAF7F2]'
                               }`}
                             >
                               <div className="flex items-center justify-between text-xs font-bold text-[#782F40]">
                                 <span>{cl.label}</span>
-                                {locked && <Lock className="w-3 h-3" />}
+                                {locked && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px]">
+                                    <Lock className="w-3 h-3" />
+                                    {active ? 'Previewing' : `Tier ${cl.minTierOrder}+`}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-[10px] text-[#262626]/70 leading-snug">
                                 {cl.description}
                               </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Quick Photo Frames (15 Frames) directly accessible under Cover Photo */}
+                    <div className="space-y-1.5 pt-2 border-t border-[#E4D5C3]">
+                      <div className="flex items-center justify-between text-xs font-semibold text-[#262626]">
+                        <span>Photograph Frame ({HERO_PHOTO_FRAMES.length} Styles)</span>
+                        <span className="text-[10px] text-[#782F40] font-bold">
+                          {resolveHeroPhotoFrameSpec(snapshot.themeConfig.heroPhotoFrameId).name}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+                        {HERO_PHOTO_FRAMES.map((fr) => {
+                          const active =
+                            (snapshot.themeConfig.heroPhotoFrameId || 'royal-arch') === fr.id;
+                          return (
+                            <button
+                              key={fr.id}
+                              type="button"
+                              onClick={() =>
+                                commitSnapshotUpdate((prev) => ({
+                                  ...prev,
+                                  themeConfig: {
+                                    ...prev.themeConfig,
+                                    heroPhotoFrameId: fr.id as HeroPhotoFrameId,
+                                  },
+                                }))
+                              }
+                              className={`px-2 py-1.5 rounded-lg border text-[10px] font-semibold text-left truncate cursor-pointer ${
+                                active
+                                  ? 'border-[#782F40] bg-[#782F40] text-white'
+                                  : 'border-[#E4D5C3] bg-[#FAF7F2] text-[#262626]'
+                              }`}
+                            >
+                              {fr.name}
                             </button>
                           );
                         })}
@@ -1970,7 +2328,11 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                   heroImage: asset.url,
                                 }))
                               }
-                              className="p-2 rounded-lg bg-[#FAF7F2] hover:border-[#782F40] border border-[#E4D5C3] text-[10px] font-semibold text-left cursor-pointer truncate"
+                              className={`p-2 rounded-lg border text-[10px] font-semibold text-left cursor-pointer truncate ${
+                                snapshot.heroImage === asset.url
+                                  ? 'bg-[#782F40]/10 border-[#782F40] text-[#782F40]'
+                                  : 'bg-[#FAF7F2] hover:border-[#782F40] border-[#E4D5C3]'
+                              }`}
                               title={asset.label}
                             >
                               {asset.label}
@@ -2015,12 +2377,44 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
                         <div>
                           <label className="block text-[11px] font-semibold mb-1">
+                            Frame Aspect Ratio
+                          </label>
+                          <select
+                            value={snapshot.themeConfig.heroImageTransform?.aspectRatio || '16:9'}
+                            onChange={(e) =>
+                              commitSnapshotUpdate((prev) => ({
+                                ...prev,
+                                themeConfig: {
+                                  ...prev.themeConfig,
+                                  heroImageTransform: {
+                                    ...prev.themeConfig.heroImageTransform,
+                                    aspectRatio: e.target.value as '16:9' | '4:3' | '1:1' | '3:4',
+                                    focalPoint:
+                                      prev.themeConfig.heroImageTransform?.focalPoint || 'center',
+                                    zoomPct: prev.themeConfig.heroImageTransform?.zoomPct ?? 100,
+                                    overlayOpacityPct:
+                                      prev.themeConfig.heroImageTransform?.overlayOpacityPct ?? 36,
+                                  },
+                                },
+                              }))
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs"
+                          >
+                            <option value="16:9">16:9 Cinematic</option>
+                            <option value="4:3">4:3 Editorial</option>
+                            <option value="1:1">1:1 Square</option>
+                            <option value="3:4">3:4 Portrait</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
                             Zoom ({snapshot.themeConfig.heroImageTransform?.zoomPct ?? 100}%)
                           </label>
                           <input
                             type="range"
                             min={100}
-                            max={125}
+                            max={135}
                             value={snapshot.themeConfig.heroImageTransform?.zoomPct ?? 100}
                             onChange={(e) =>
                               commitSnapshotUpdate((prev) => ({
@@ -2043,6 +2437,36 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                             className="w-full accent-[#782F40]"
                           />
                         </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">
+                            Backdrop Shade ({snapshot.themeConfig.heroImageTransform?.overlayOpacityPct ?? 36}%)
+                          </label>
+                          <input
+                            type="range"
+                            min={0}
+                            max={75}
+                            value={snapshot.themeConfig.heroImageTransform?.overlayOpacityPct ?? 36}
+                            onChange={(e) =>
+                              commitSnapshotUpdate((prev) => ({
+                                ...prev,
+                                themeConfig: {
+                                  ...prev.themeConfig,
+                                  heroImageTransform: {
+                                    ...prev.themeConfig.heroImageTransform,
+                                    aspectRatio:
+                                      prev.themeConfig.heroImageTransform?.aspectRatio || '16:9',
+                                    focalPoint:
+                                      prev.themeConfig.heroImageTransform?.focalPoint || 'center',
+                                    zoomPct: prev.themeConfig.heroImageTransform?.zoomPct ?? 100,
+                                    overlayOpacityPct: Number(e.target.value),
+                                  },
+                                },
+                              }))
+                            }
+                            className="w-full accent-[#782F40]"
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2055,7 +2479,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                         Canvas Textures &amp; Ceremonial Motion
                       </h4>
                       <p className="text-[11px] text-[#262626]/70">
-                        Custom backgrounds unlock from Maharaja (₹2,499); GPU entrance transitions respect reduced-motion preferences.
+                        Select any canvas texture or entrance animation to preview live immediately. Custom backdrops publish on Maharaja (₹2,499)+.
                       </p>
                     </div>
 
@@ -2064,15 +2488,13 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                         const active =
                           snapshot.themeConfig.backgroundConfig?.styleType !== 'custom_image' &&
                           snapshot.themeConfig.backgroundConfig?.presetId === preset.id;
+                        const locked =
+                          !entitlements.canUseCustomBackgrounds && preset.minTierOrder > 0;
                         return (
                           <button
                             key={preset.id}
                             type="button"
                             onClick={() => {
-                              if (!entitlements.canUseCustomBackgrounds && preset.minTierOrder > 0) {
-                                openSmartUpgradeModal('Custom Website Backgrounds', 4);
-                                return;
-                              }
                               commitSnapshotUpdate((prev) => ({
                                 ...prev,
                                 themeConfig: {
@@ -2087,14 +2509,17 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                             }}
                             className={`p-2.5 rounded-xl border text-left space-y-0.5 cursor-pointer ${
                               active
-                                ? 'border-[#782F40] bg-[#782F40]/5'
+                                ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
                                 : 'border-[#E4D5C3] bg-[#FAF7F2]'
                             }`}
                           >
                             <div className="flex items-center justify-between text-xs font-bold text-[#782F40]">
                               <span>{preset.label}</span>
-                              {!entitlements.canUseCustomBackgrounds && preset.minTierOrder > 0 && (
-                                <Lock className="w-3 h-3" />
+                              {locked && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px]">
+                                  <Lock className="w-3 h-3" />
+                                  {active ? 'Previewing' : 'Maharaja+'}
+                                </span>
                               )}
                             </div>
                             <p className="text-[10px] text-[#262626]/70">{preset.description}</p>
@@ -2107,7 +2532,9 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       <div className="flex items-center justify-between text-xs font-semibold">
                         <span>Custom Background Photo Overlay</span>
                         {!entitlements.canUseCustomBackgroundUpload && (
-                          <Lock className="w-3.5 h-3.5 text-[#782F40]" />
+                          <span className="inline-flex items-center gap-1 text-[10px] text-[#782F40]">
+                            <Lock className="w-3 h-3" /> Preview · Maharaja+
+                          </span>
                         )}
                       </div>
                       <input
@@ -2122,13 +2549,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       />
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!entitlements.canUseCustomBackgroundUpload) {
-                            openSmartUpgradeModal('Custom Background Image Upload', 4);
-                            return;
-                          }
-                          bgInputRef.current?.click();
-                        }}
+                        onClick={() => bgInputRef.current?.click()}
                         className="w-full py-2 px-3 rounded-lg bg-white border border-[#E4D5C3] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Upload className="w-3.5 h-3.5 text-[#782F40]" />
@@ -2184,7 +2605,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       )}
                     </div>
 
-                    <details className="rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] p-3 group">
+                    <details open className="rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] p-3 group">
                       <summary className="text-xs font-bold text-[#782F40] cursor-pointer list-none flex items-center justify-between">
                         <span>Motion &amp; Reduced-Motion Preferences</span>
                         <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
@@ -2195,15 +2616,16 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                           <input
                             type="checkbox"
                             checked={snapshot.themeConfig.animationsEnabled ?? true}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              setAnimationTriggerKey((k) => k + 1);
                               commitSnapshotUpdate((prev) => ({
                                 ...prev,
                                 themeConfig: {
                                   ...prev.themeConfig,
                                   animationsEnabled: e.target.checked,
                                 },
-                              }))
-                            }
+                              }));
+                            }}
                           />
                         </label>
                         <label className="flex items-center justify-between text-xs font-medium cursor-pointer">
@@ -2211,15 +2633,16 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                           <input
                             type="checkbox"
                             checked={Boolean(snapshot.themeConfig.reduceMotionOverride)}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              setAnimationTriggerKey((k) => k + 1);
                               commitSnapshotUpdate((prev) => ({
                                 ...prev,
                                 themeConfig: {
                                   ...prev.themeConfig,
                                   reduceMotionOverride: e.target.checked,
                                 },
-                              }))
-                            }
+                              }));
+                            }}
                           />
                         </label>
                         <div className="space-y-1.5">
@@ -2234,16 +2657,6 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                 key={anim.id}
                                 type="button"
                                 onClick={() => {
-                                  if (locked) {
-                                    openSmartUpgradeModal(
-                                      `${anim.label} Animation`,
-                                      anim.minTierOrder,
-                                      anim.tier === 'standard'
-                                        ? 'addon_premium_animated_invite'
-                                        : undefined
-                                    );
-                                    return;
-                                  }
                                   setAnimationTriggerKey((k) => k + 1);
                                   commitSnapshotUpdate((prev) => ({
                                     ...prev,
@@ -2256,7 +2669,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                 }}
                                 className={`w-full p-2.5 rounded-lg border text-left space-y-0.5 cursor-pointer ${
                                   active
-                                    ? 'border-[#782F40] bg-white'
+                                    ? 'border-[#782F40] bg-white ring-1 ring-[#782F40]'
                                     : 'border-[#E4D5C3] bg-white/70'
                                 }`}
                               >
@@ -2265,10 +2678,13 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                     {anim.label}{' '}
                                     <span className="font-normal opacity-75">({anim.tier})</span>
                                   </span>
-                                  {locked ? (
-                                    <Lock className="w-3 h-3" />
-                                  ) : active ? (
-                                    <span>Selected ✓</span>
+                                  {active ? (
+                                    <span>{locked ? 'Previewing ✓' : 'Selected ✓'}</span>
+                                  ) : locked ? (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px]">
+                                      <Lock className="w-3 h-3" />
+                                      Preview
+                                    </span>
                                   ) : null}
                                 </div>
                                 <p className="text-[10px] text-[#262626]/70">{anim.description}</p>
@@ -5083,6 +5499,60 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           </div>
         </div>
       </div>
+      </>
+      )}
+
+      {/* Template Switching Confirmation Modal (when Manual Customisations exist) */}
+      {pendingTemplateSwitch && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="template-switch-confirmation-modal"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-[#E4D5C3] max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+              Switch to &ldquo;{pendingTemplateSwitch.name}&rdquo; Template?
+            </h3>
+            <p className="text-xs text-[#262626]/75 leading-relaxed">
+              You have manual visual customisations in this design. Choose whether to apply the new template while preserving your custom layout/typography edits, or reset cleanly to the new template defaults.
+            </p>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                data-testid="template-keep-customisations-btn"
+                onClick={() => {
+                  const chosen = pendingTemplateSwitch;
+                  setPendingTemplateSwitch(null);
+                  applyThemeWithCustomisationPolicy(chosen, true);
+                }}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
+              >
+                Apply New Template and Keep My Customisations
+              </button>
+              <button
+                type="button"
+                data-testid="template-reset-defaults-btn"
+                onClick={() => {
+                  const chosen = pendingTemplateSwitch;
+                  setPendingTemplateSwitch(null);
+                  applyThemeWithCustomisationPolicy(chosen, false);
+                }}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer text-center"
+              >
+                Reset Design to New Template Defaults
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingTemplateSwitch(null)}
+                className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SMART UPGRADE ADVISOR MODAL */}
       {upgradeModal && (

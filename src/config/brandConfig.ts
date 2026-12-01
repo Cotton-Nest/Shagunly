@@ -10,11 +10,12 @@ export const BRAND_CONFIG = {
   brandName: 'ShagunShri',
   tagline: 'Shagun se sapno tak...',
   officialTagline: 'Shagun se sapno tak...',
-  primaryPositioning: 'Celebration Management & Digital Gifting Platform',
-  marketingHeadline: 'Every Occasion. Every Celebration.',
-  coreMarketingMessage: '100% Shagun. 0% Commission.',
+  primaryPositioning: 'Self-Service Celebration Website Creation & Visual Design Platform',
+  marketingHeadline: 'Every Celebration Deserves Its Own Website.',
+  coreMarketingMessage: 'Free to Design. Pay to Publish. · 0% ShagunShri Gift Commission',
+  businessPhilosophy: 'Design Your Celebration. Tell Your Story. Share Your Happiness.',
   heroSupportingDescription:
-    'Celebrate every occasion—from weddings, engagements, and housewarmings to birthdays and milestones. Create your personalised celebration website, curate a dedicated gift wishlist, and receive 100% Shagun directly via UPI with 0% commission.',
+    'Create a beautiful, personalised celebration website with stunning templates and effortless visual editing. Share your story, invite your guests and celebrate your way.',
   defaultServiceFeePercent: 0,
   defaultServiceFeeBps: 0,
   logos: {

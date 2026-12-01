@@ -20,6 +20,7 @@ import type {
   HeroDividerId,
   HeroPhotoFrameId,
 } from './heroDesigns';
+import type { CreativeStudioDesignConfig } from '../utils/creativeStudioEngine';
 
 export const SHAGUNLY_BRAND = {
   name: BRAND_CONFIG.brandName,
@@ -507,6 +508,8 @@ export interface TenantThemeConfig {
   heroDecorIntensity?: 'minimal' | 'balanced' | 'grand';
   /** Premium Minimal Gift Wishlist Appearance Configuration */
   wishlistAppearance?: WishlistAppearanceConfig;
+  /** Phase 8.6: Canva-Inspired Creative Studio Block & Element Overrides */
+  creativeStudio?: CreativeStudioDesignConfig;
   /** Phase 5: Multilingual, Timezone Countdown, Memories Book Moderation & Post-Celebration Mode */
   defaultLanguage?: 'en' | 'hi';
   allowGuestLanguageSwitch?: boolean;

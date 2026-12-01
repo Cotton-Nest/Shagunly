@@ -200,6 +200,8 @@ export type MembershipPlanId =
   | 'shahi'
   | string;
 
+export type MembershipTierSlug = MembershipPlanId;
+
 export type FeatureEntitlementKey =
   // Shubh (Free)
   | 'celebration_countdown'
@@ -931,6 +933,8 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     updatedAtIso: '2026-11-29T00:00:00.000Z',
   },
 ];
+
+export const MEMBERSHIP_PLANS: MembershipPlanSpec[] = DEFAULT_MEMBERSHIP_PLANS;
 
 export type AddOnCategoryType = 'guest_pack' | 'event_pack' | 'validity_pack' | 'premium_feature';
 

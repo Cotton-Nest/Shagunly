@@ -103,6 +103,13 @@ import {
   resolveEffectiveHeaderIdentityMode,
   resolveEffectiveMonogramStyle,
 } from '../utils/celebrationBrandingEngine';
+import {
+  resolveCreativeTextStyleProps,
+  resolveCreativeSectionStyleProps,
+  type CreativeSelectionDescriptor,
+  type EditableTextFieldKey,
+} from '../utils/creativeStudioEngine';
+import { CreativeCustomBlockRenderer } from './studio/CreativeCustomBlockRenderer';
 
 const LazyWeddingCardCanvasPreview = React.lazy(() =>
   import('./WeddingCardCanvasPreview').then((m) => ({
@@ -137,6 +144,22 @@ interface DemoWeddingViewProps {
   hideStudioStatusStrip?: boolean;
   studioScrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onOverlayOpenChange?: (isOpen: boolean) => void;
+  isCreativeCanvas?: boolean;
+  selectedCreativeElementId?: string | null;
+  onSelectCreativeElement?: (selection: CreativeSelectionDescriptor) => void;
+  onInlineTextUpdate?: (fieldKey: EditableTextFieldKey, value: string) => void;
+  onUpdateCustomBlockText?: (
+    blockId: string,
+    field: 'headingText' | 'bodyText' | 'quoteAttribution' | 'buttonLabel',
+    value: string
+  ) => void;
+  onMoveCustomBlock?: (blockId: string, direction: -1 | 1) => void;
+  onDuplicateCustomBlock?: (blockId: string) => void;
+  onToggleCustomBlockVisibility?: (blockId: string) => void;
+  onRemoveCustomBlock?: (blockId: string) => void;
+  onInsertCustomBlockAtSlot?: (
+    slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
+  ) => void;
 }
 
 /**
@@ -352,6 +375,16 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   hideStudioStatusStrip = false,
   studioScrollContainerRef,
   onOverlayOpenChange,
+  isCreativeCanvas = false,
+  selectedCreativeElementId = null,
+  onSelectCreativeElement,
+  onInlineTextUpdate,
+  onUpdateCustomBlockText,
+  onMoveCustomBlock,
+  onDuplicateCustomBlock,
+  onToggleCustomBlockVisibility,
+  onRemoveCustomBlock,
+  onInsertCustomBlockAtSlot,
 }) => {
   const {
     weddingCards,
@@ -1182,7 +1215,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       return { backgroundColor: canvasBg };
     }
     if (bgCfg.styleType === 'custom_image' && sanitizeStudioUrl(bgCfg.customImageUrl)) {
-      const wash = Math.max(60, Math.min(96, 100 - (bgCfg.customImageBrightnessPct ?? 18)));
+      const wash = Math.max(55, Math.min(94, 100 - (bgCfg.customImageBrightnessPct ?? 18)));
       return {
         backgroundColor: canvasBg,
         backgroundImage: `linear-gradient(${canvasBg}${Math.round((wash / 100) * 255)
@@ -1199,36 +1232,41 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       case 'silk-grain':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(${accentColor}1c 1px, transparent 1px)`,
-          backgroundSize: '20px 20px',
+          backgroundImage: `radial-gradient(${accentColor}40 1.4px, transparent 1.4px), radial-gradient(${primaryColor}16 1px, transparent 1px)`,
+          backgroundSize: '18px 18px, 36px 36px',
+          backgroundPosition: '0 0, 9px 9px',
         };
       case 'zari-weave':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `repeating-linear-gradient(45deg, ${accentColor}12 0, ${accentColor}12 1px, transparent 1px, transparent 18px)`,
+          backgroundImage: `repeating-linear-gradient(45deg, ${accentColor}28 0, ${accentColor}28 1.5px, transparent 1.5px, transparent 16px), repeating-linear-gradient(-45deg, ${primaryColor}14 0, ${primaryColor}14 1px, transparent 1px, transparent 22px)`,
         };
       case 'lotus-watermark':
+        return {
+          backgroundColor: canvasBg,
+          backgroundImage: `radial-gradient(circle at 18% 18%, ${primaryColor}24 0%, transparent 48%), radial-gradient(circle at 82% 82%, ${accentColor}2E 0%, transparent 48%)`,
+        };
       case 'mandala-border':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(circle at 20% 20%, ${primaryColor}10 0%, transparent 45%), radial-gradient(circle at 80% 80%, ${accentColor}14 0%, transparent 45%)`,
+          backgroundImage: `radial-gradient(circle at 50% 0%, ${accentColor}32 0%, transparent 42%), radial-gradient(circle at 0% 50%, ${primaryColor}1F 0%, transparent 38%), radial-gradient(circle at 100% 50%, ${primaryColor}1F 0%, transparent 38%)`,
         };
       case 'botanical-vine':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(circle at 12% 30%, ${primaryColor}0E 0%, transparent 42%)`,
+          backgroundImage: `radial-gradient(circle at 10% 25%, ${primaryColor}22 0%, transparent 45%), radial-gradient(circle at 90% 70%, ${accentColor}26 0%, transparent 45%)`,
         };
       case 'starlit-velvet':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(${accentColor}30 1px, transparent 1px), radial-gradient(${secondaryAccentColor}20 1px, transparent 1px)`,
-          backgroundSize: '28px 28px',
-          backgroundPosition: '0 0, 14px 14px',
+          backgroundImage: `radial-gradient(${accentColor}4A 1.5px, transparent 1.5px), radial-gradient(${secondaryAccentColor}35 1.2px, transparent 1.2px)`,
+          backgroundSize: '26px 26px',
+          backgroundPosition: '0 0, 13px 13px',
         };
       case 'sandstone-arch':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `linear-gradient(180deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`,
+          backgroundImage: `linear-gradient(180deg, ${canvasBg} 0%, ${accentColor}1E 50%, ${activeTheme.surfaceBg} 100%)`,
         };
       default:
         return { backgroundColor: canvasBg };
@@ -1850,6 +1888,82 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const showWhiteLabelFooter =
     entitlements.canRemoveBranding && Boolean(resolvedConfig.hideShagunShriBranding);
   const directShagunSectionRendered = orderedEnabledSections.some((s) => s.id === 'direct_shagun');
+  const wishlistSectionRendered = orderedEnabledSections.some((s) => s.id === 'wishlist');
+  const [inlineCanvasField, setInlineCanvasField] = useState<EditableTextFieldKey | null>(null);
+
+  const customBlocksList = useMemo(
+    () => resolvedConfig.creativeStudio?.customBlocks || [],
+    [resolvedConfig.creativeStudio?.customBlocks]
+  );
+
+  const renderCustomBlocksSlot = (
+    slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
+  ) => {
+    const slotBlocks = customBlocksList.filter(
+      (b) => (b.slot || 'after_hero') === slot && (isCreativeCanvas || b.enabled !== false)
+    );
+    if (slotBlocks.length === 0 && !isCreativeCanvas) return null;
+
+    const slotLabelMap: Record<typeof slot, string> = {
+      after_hero: 'After Hero Banner',
+      before_wishlist: 'Above Gift Wishlist',
+      after_wishlist: 'Below Gift Wishlist',
+      before_footer: 'Above Website Footer',
+    };
+
+    return (
+      <div
+        key={`custom-slot-${slot}`}
+        data-custom-block-slot={slot}
+        className="max-w-5xl mx-auto px-4 sm:px-6 space-y-4 my-4"
+      >
+        {slotBlocks.map((block) => (
+          <CreativeCustomBlockRenderer
+            key={block.id}
+            block={block}
+            primaryColor={primaryColor}
+            accentColor={accentColor}
+            canvasBg={canvasBg}
+            surfaceBg={activeTheme.surfaceBg}
+            textColor={textColor}
+            borderColor={borderColor}
+            headingFontClass={headingFontClass}
+            isDarkTheme={Boolean(activeTheme.isDarkTheme)}
+            isStudioInteractive={isCreativeCanvas}
+            isSelected={selectedCreativeElementId === `block:${block.id}`}
+            onSelectBlock={(blockId) =>
+              onSelectCreativeElement?.({
+                kind: 'block',
+                elementId: `block:${blockId}`,
+                blockId,
+                label: `Custom Block (${block.type.replace(/_/g, ' ')})`,
+              })
+            }
+            onUpdateBlockText={onUpdateCustomBlockText}
+            onMoveBlock={onMoveCustomBlock}
+            onDuplicateBlock={onDuplicateCustomBlock}
+            onToggleBlockVisibility={onToggleCustomBlockVisibility}
+            onRemoveBlock={onRemoveCustomBlock}
+          />
+        ))}
+        {isCreativeCanvas && onInsertCustomBlockAtSlot && (
+          <div className="flex justify-center py-1">
+            <button
+              type="button"
+              data-testid={`insert-block-slot-${slot}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onInsertCustomBlockAtSlot(slot);
+              }}
+              className="px-3.5 py-1.5 rounded-full border border-dashed border-[#B89A5E] bg-[#FAF7F2]/90 hover:bg-[#782F40] hover:text-white hover:border-[#782F40] text-[#782F40] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+            >
+              <span>+ Add Custom Block ({slotLabelMap[slot]})</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderSectionBlock = (
     sectionId: WebsiteSectionId,
@@ -1862,6 +1976,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     const sectionMeta = orderedEnabledSections.find((s) => s.id === sectionId);
     const customHeading = sectionMeta?.customHeading;
     const customSubtitle = sectionMeta?.customSubtitle;
+    const creativeSectionStyle = resolveCreativeSectionStyleProps(
+      resolvedConfig.creativeStudio,
+      sectionId,
+      isStudioPreview ? studioViewport : undefined
+    );
 
     switch (sectionId) {
       case 'welcome': {
@@ -1896,6 +2015,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               onStudioSectionSelect={
                 onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined
               }
+              isCreativeCanvas={isCreativeCanvas}
+              selectedCreativeElementId={selectedCreativeElementId}
+              onSelectCreativeElement={onSelectCreativeElement}
+              onInlineTextUpdate={onInlineTextUpdate}
               renderOrnamentMotif={() => (
                 <ThemeOrnamentMotif
                   styleType={activeTheme.ornamentStyle}
@@ -2404,12 +2527,42 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       case 'story': {
         const hasStoryText = Boolean(demoData.storyExcerpt?.trim() || demoData.fullStory?.trim());
         const milestonesList = demoData.milestones || [];
+        const storyHeadingStyle = resolveCreativeTextStyleProps(
+          resolvedConfig.creativeStudio,
+          'storyHeading',
+          isStudioPreview ? studioViewport : undefined
+        );
+        const storyExcerptStyle = resolveCreativeTextStyleProps(
+          resolvedConfig.creativeStudio,
+          'storyExcerpt',
+          isStudioPreview ? studioViewport : undefined
+        );
+        const fullStoryStyle = resolveCreativeTextStyleProps(
+          resolvedConfig.creativeStudio,
+          'fullStory',
+          isStudioPreview ? studioViewport : undefined
+        );
         return (
           <section
             id="sec-story"
             key="story"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
-            style={{ borderColor }}
+            data-creative-element="section:story"
+            onClick={() => {
+              if (isCreativeCanvas) {
+                onSelectCreativeElement?.({
+                  kind: 'section',
+                  elementId: 'section:story',
+                  sectionId: 'story',
+                  label: 'Our Story Section',
+                });
+              }
+            }}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim} ${creativeSectionStyle.className} ${
+              isCreativeCanvas && selectedCreativeElementId === 'section:story'
+                ? 'ring-2 ring-inset ring-[#782F40]'
+                : ''
+            }`}
+            style={{ borderColor, ...creativeSectionStyle.style }}
           >
             {!hasStoryText && milestonesList.length === 0 ? (
               <div className="p-6 sm:p-8 rounded-2xl border text-center space-y-2" style={cardVariantStyle}>
@@ -2427,18 +2580,122 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
                     {activeProfile.storyKicker}
                   </div>
-                  <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+                  <h2
+                    data-creative-element="text:storyHeading"
+                    onClick={(e) => {
+                      if (!isCreativeCanvas) return;
+                      e.stopPropagation();
+                      onSelectCreativeElement?.({
+                        kind: 'text',
+                        elementId: 'text:storyHeading',
+                        textFieldKey: 'storyHeading',
+                        sectionId: 'story',
+                        label: 'Story Section Heading',
+                      });
+                    }}
+                    className={`${storyHeadingStyle.className || headingFontClass} text-3xl sm:text-4xl font-bold ${
+                      isCreativeCanvas
+                        ? `cursor-pointer rounded-lg px-1 transition-all ${
+                            selectedCreativeElementId === 'text:storyHeading'
+                              ? 'ring-2 ring-[#782F40]'
+                              : 'hover:ring-1 hover:ring-[#B89A5E]'
+                          }`
+                        : ''
+                    }`}
+                    style={storyHeadingStyle.style}
+                  >
                     {customHeading || activeProfile.storyHeading}
                   </h2>
                   {demoData.storyExcerpt && (
-                    <p className="font-serif-luxury italic text-xl sm:text-2xl" style={{ color: primaryColor }}>
-                      “{demoData.storyExcerpt}”
-                    </p>
+                    isCreativeCanvas && inlineCanvasField === 'storyExcerpt' ? (
+                      <input
+                        type="text"
+                        value={demoData.storyExcerpt}
+                        onChange={(e) => onInlineTextUpdate?.('storyExcerpt', e.target.value)}
+                        onBlur={() => setInlineCanvasField(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') setInlineCanvasField(null);
+                        }}
+                        autoFocus
+                        className="w-full px-3 py-1.5 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-lg italic"
+                      />
+                    ) : (
+                      <p
+                        data-creative-element="text:storyExcerpt"
+                        onClick={(e) => {
+                          if (!isCreativeCanvas) return;
+                          e.stopPropagation();
+                          onSelectCreativeElement?.({
+                            kind: 'text',
+                            elementId: 'text:storyExcerpt',
+                            textFieldKey: 'storyExcerpt',
+                            sectionId: 'story',
+                            label: 'Story Highlight Quote',
+                          });
+                        }}
+                        onDoubleClick={(e) => {
+                          if (!isCreativeCanvas || !onInlineTextUpdate) return;
+                          e.stopPropagation();
+                          setInlineCanvasField('storyExcerpt');
+                        }}
+                        className={`${storyExcerptStyle.className || 'font-serif-luxury italic'} text-xl sm:text-2xl ${
+                          isCreativeCanvas
+                            ? `cursor-pointer rounded-lg px-1 transition-all ${
+                                selectedCreativeElementId === 'text:storyExcerpt'
+                                  ? 'ring-2 ring-[#782F40]'
+                                  : 'hover:ring-1 hover:ring-[#B89A5E]'
+                              }`
+                            : ''
+                        }`}
+                        style={{ color: primaryColor, ...storyExcerptStyle.style }}
+                      >
+                        “{demoData.storyExcerpt}”
+                      </p>
+                    )
                   )}
                   {(demoData.fullStory || demoData.storyExcerpt) && (
-                    <p className="text-sm sm:text-base opacity-80 leading-relaxed">
-                      {demoData.fullStory || demoData.storyExcerpt}
-                    </p>
+                    isCreativeCanvas && inlineCanvasField === 'fullStory' ? (
+                      <textarea
+                        rows={4}
+                        value={demoData.fullStory || demoData.storyExcerpt}
+                        onChange={(e) => onInlineTextUpdate?.('fullStory', e.target.value)}
+                        onBlur={() => setInlineCanvasField(null)}
+                        autoFocus
+                        className="w-full px-3 py-2 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-sm"
+                      />
+                    ) : (
+                      <p
+                        data-creative-element="text:fullStory"
+                        onClick={(e) => {
+                          if (!isCreativeCanvas) return;
+                          e.stopPropagation();
+                          onSelectCreativeElement?.({
+                            kind: 'text',
+                            elementId: 'text:fullStory',
+                            textFieldKey: 'fullStory',
+                            sectionId: 'story',
+                            label: 'Full Story Paragraph',
+                          });
+                        }}
+                        onDoubleClick={(e) => {
+                          if (!isCreativeCanvas || !onInlineTextUpdate) return;
+                          e.stopPropagation();
+                          setInlineCanvasField('fullStory');
+                        }}
+                        className={`text-sm sm:text-base opacity-80 leading-relaxed ${fullStoryStyle.className} ${
+                          isCreativeCanvas
+                            ? `cursor-pointer rounded-lg px-1 transition-all ${
+                                selectedCreativeElementId === 'text:fullStory'
+                                  ? 'ring-2 ring-[#782F40]'
+                                  : 'hover:ring-1 hover:ring-[#B89A5E]'
+                              }`
+                            : ''
+                        }`}
+                        style={fullStoryStyle.style}
+                      >
+                        {demoData.fullStory || demoData.storyExcerpt}
+                      </p>
+                    )
                   )}
                 </div>
                 {resolvedConfig.sectionVisibility.milestones && milestonesList.length > 0 && (
@@ -3387,36 +3644,195 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         );
       }
 
-      case 'thank_you':
+      case 'thank_you': {
+        const thankYouHeadingStyle = resolveCreativeTextStyleProps(
+          resolvedConfig.creativeStudio,
+          'thankYouHeading',
+          isStudioPreview ? studioViewport : undefined
+        );
+        const thankYouNoteStyle = resolveCreativeTextStyleProps(
+          resolvedConfig.creativeStudio,
+          'thankYouNote',
+          isStudioPreview ? studioViewport : undefined
+        );
         return (
           <section
             id="sec-thank_you"
             key="thank_you"
-            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} text-center space-y-5 ${modalSectionAnim}`}
+            data-creative-element="section:thank_you"
+            onClick={() => {
+              if (isCreativeCanvas) {
+                onSelectCreativeElement?.({
+                  kind: 'section',
+                  elementId: 'section:thank_you',
+                  sectionId: 'thank_you',
+                  label: 'Thank You Section',
+                });
+              }
+            }}
+            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} text-center space-y-5 ${modalSectionAnim} ${creativeSectionStyle.className} ${
+              isCreativeCanvas && selectedCreativeElementId === 'section:thank_you'
+                ? 'ring-2 ring-inset ring-[#782F40]'
+                : ''
+            }`}
+            style={creativeSectionStyle.style}
           >
             <Heart className="w-6 h-6 mx-auto" style={{ color: primaryColor }} />
-            <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+            <h2
+              data-creative-element="text:thankYouHeading"
+              onClick={(e) => {
+                if (!isCreativeCanvas) return;
+                e.stopPropagation();
+                onSelectCreativeElement?.({
+                  kind: 'text',
+                  elementId: 'text:thankYouHeading',
+                  textFieldKey: 'thankYouHeading',
+                  sectionId: 'thank_you',
+                  label: 'Thank You Heading',
+                });
+              }}
+              className={`${thankYouHeadingStyle.className || headingFontClass} text-3xl sm:text-4xl font-bold ${
+                isCreativeCanvas
+                  ? `cursor-pointer rounded-lg px-1 transition-all ${
+                      selectedCreativeElementId === 'text:thankYouHeading'
+                        ? 'ring-2 ring-[#782F40]'
+                        : 'hover:ring-1 hover:ring-[#B89A5E]'
+                    }`
+                  : ''
+              }`}
+              style={thankYouHeadingStyle.style}
+            >
               {customHeading || `With Gratitude, ${demoData.coupleNames}`}
             </h2>
-            <p className="max-w-2xl mx-auto text-sm sm:text-base opacity-80 leading-relaxed font-serif-luxury italic text-xl">
-              “{demoData.thankYouNote ||
-                'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'}”
-            </p>
+            {isCreativeCanvas && inlineCanvasField === 'thankYouNote' ? (
+              <textarea
+                rows={3}
+                value={
+                  demoData.thankYouNote ||
+                  'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'
+                }
+                onChange={(e) => onInlineTextUpdate?.('thankYouNote', e.target.value)}
+                onBlur={() => setInlineCanvasField(null)}
+                autoFocus
+                className="w-full max-w-2xl mx-auto px-3 py-2 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-sm"
+              />
+            ) : (
+              <p
+                data-creative-element="text:thankYouNote"
+                onClick={(e) => {
+                  if (!isCreativeCanvas) return;
+                  e.stopPropagation();
+                  onSelectCreativeElement?.({
+                    kind: 'text',
+                    elementId: 'text:thankYouNote',
+                    textFieldKey: 'thankYouNote',
+                    sectionId: 'thank_you',
+                    label: 'Thank You Message',
+                  });
+                }}
+                onDoubleClick={(e) => {
+                  if (!isCreativeCanvas || !onInlineTextUpdate) return;
+                  e.stopPropagation();
+                  setInlineCanvasField('thankYouNote');
+                }}
+                className={`max-w-2xl mx-auto text-sm sm:text-base opacity-80 leading-relaxed ${
+                  thankYouNoteStyle.className || 'font-serif-luxury italic'
+                } text-xl ${
+                  isCreativeCanvas
+                    ? `cursor-pointer rounded-lg px-1 transition-all ${
+                        selectedCreativeElementId === 'text:thankYouNote'
+                          ? 'ring-2 ring-[#782F40]'
+                          : 'hover:ring-1 hover:ring-[#B89A5E]'
+                      }`
+                    : ''
+                }`}
+                style={thankYouNoteStyle.style}
+              >
+                “{demoData.thankYouNote ||
+                  'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'}”
+              </p>
+            )}
           </section>
         );
+      }
 
-      case 'footer':
+      case 'footer': {
+        const footerMessageStyle = resolveCreativeTextStyleProps(
+          resolvedConfig.creativeStudio,
+          'footerMessage',
+          isStudioPreview ? studioViewport : undefined
+        );
+        const footerGreeting =
+          resolvedConfig.creativeStudio?.footerMessage ||
+          (guestLang === 'hi' ? 'सस्नेह,' : 'With love,');
         return (
           <footer
             key="footer"
             data-celebration-footer="true"
-            className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t text-center space-y-3"
-            style={{ borderColor }}
+            data-creative-element="section:footer"
+            onClick={() => {
+              if (isCreativeCanvas) {
+                onSelectCreativeElement?.({
+                  kind: 'section',
+                  elementId: 'section:footer',
+                  sectionId: 'footer',
+                  label: 'Website Footer',
+                });
+              }
+            }}
+            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t text-center space-y-3 ${creativeSectionStyle.className} ${
+              isCreativeCanvas && selectedCreativeElementId === 'section:footer'
+                ? 'ring-2 ring-inset ring-[#782F40]'
+                : ''
+            }`}
+            style={{ borderColor, ...creativeSectionStyle.style }}
           >
             <div className="space-y-1">
-              <p className="font-serif-luxury italic text-sm opacity-75">
-                {guestLang === 'hi' ? 'सस्नेह,' : 'With love,'}
-              </p>
+              {isCreativeCanvas && inlineCanvasField === 'footerMessage' ? (
+                <input
+                  type="text"
+                  value={footerGreeting}
+                  onChange={(e) => onInlineTextUpdate?.('footerMessage', e.target.value)}
+                  onBlur={() => setInlineCanvasField(null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') setInlineCanvasField(null);
+                  }}
+                  autoFocus
+                  className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-sm text-center"
+                />
+              ) : (
+                <p
+                  data-creative-element="text:footerMessage"
+                  onClick={(e) => {
+                    if (!isCreativeCanvas) return;
+                    e.stopPropagation();
+                    onSelectCreativeElement?.({
+                      kind: 'text',
+                      elementId: 'text:footerMessage',
+                      textFieldKey: 'footerMessage',
+                      sectionId: 'footer',
+                      label: 'Footer Message',
+                    });
+                  }}
+                  onDoubleClick={(e) => {
+                    if (!isCreativeCanvas || !onInlineTextUpdate) return;
+                    e.stopPropagation();
+                    setInlineCanvasField('footerMessage');
+                  }}
+                  className={`${footerMessageStyle.className || 'font-serif-luxury italic'} text-sm opacity-75 ${
+                    isCreativeCanvas
+                      ? `cursor-pointer rounded-lg px-1.5 py-0.5 inline-block transition-all ${
+                          selectedCreativeElementId === 'text:footerMessage'
+                            ? 'ring-2 ring-[#782F40]'
+                            : 'hover:ring-1 hover:ring-[#B89A5E]'
+                        }`
+                      : ''
+                  }`}
+                  style={footerMessageStyle.style}
+                >
+                  {footerGreeting}
+                </p>
+              )}
               <p
                 className={`${headingFontClass} text-lg sm:text-xl font-bold`}
                 style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
@@ -3476,6 +3892,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             </div>
           </footer>
         );
+      }
 
       default:
         return null;
@@ -3485,7 +3902,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   return (
     <div
       data-disable-animations={!effectiveAnimationsEnabled ? 'true' : 'false'}
-      className={`min-h-screen ${bodyFontClass} relative`}
+      data-backdrop-preset={resolvedConfig.backgroundConfig?.presetId || 'clean-ivory'}
+      data-backdrop-style={resolvedConfig.backgroundConfig?.styleType || 'solid_ivory'}
+      data-active-animation={effectiveAnimationsEnabled ? activeAnimationId : 'disabled'}
+      data-cover-layout={coverLayout}
+      className={`min-h-screen ${bodyFontClass} relative ${isStudioPreview && effectiveAnimationsEnabled ? animationEntranceClass : ''}`}
       style={{ ...backgroundPatternStyle, color: textColor }}
     >
       {/* Ceremonial Royal Curtain Entrance (Non-blocking, dismissible, reduced-motion safe) */}
@@ -3619,34 +4040,40 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             )}
 
             {isModularLayout ? (
-              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
-                {effectiveHeaderMode !== 'none' && (
-                  <span className="opacity-35 hidden sm:inline" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={scrollToWishlistSection}
-                  className={`px-2.5 py-1.5 border text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
-                  style={{ borderColor, color: primaryColor, backgroundColor: canvasBg }}
-                >
-                  <Gift className="w-3.5 h-3.5" />
-                  <span>{tLabel(guestLang, 'nav_wishlist')}</span>
-                </button>
-                {!isPostCelebrationGiftingClosed &&
-                  modularTileSections.some((s) => s.id === 'direct_shagun') && (
+              (wishlistSectionRendered ||
+                (!isPostCelebrationGiftingClosed &&
+                  modularTileSections.some((s) => s.id === 'direct_shagun'))) && (
+                <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+                  {effectiveHeaderMode !== 'none' && (
+                    <span className="opacity-35 hidden sm:inline" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                  {wishlistSectionRendered && (
                     <button
                       type="button"
-                      onClick={() => handleOpenSectionTile('direct_shagun')}
-                      className={`px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 text-white ${buttonRadiusClass}`}
-                      style={{ backgroundColor: primaryColor }}
+                      onClick={scrollToWishlistSection}
+                      className={`px-2.5 py-1.5 border text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                      style={{ borderColor, color: primaryColor, backgroundColor: canvasBg }}
                     >
-                      <QrCode className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                      <span>{tLabel(guestLang, 'nav_gifting')}</span>
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>{tLabel(guestLang, 'nav_wishlist')}</span>
                     </button>
                   )}
-              </div>
+                  {!isPostCelebrationGiftingClosed &&
+                    modularTileSections.some((s) => s.id === 'direct_shagun') && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionTile('direct_shagun')}
+                        className={`px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 text-white ${buttonRadiusClass}`}
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        <QrCode className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                        <span>{tLabel(guestLang, 'nav_gifting')}</span>
+                      </button>
+                    )}
+                </div>
+              )
             ) : (
               <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
                 {effectiveHeaderMode !== 'none' && (
@@ -3654,42 +4081,59 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     ·
                   </span>
                 )}
-                <a
-                  href="#sec-schedule"
-                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-                  style={{ color: primaryColor }}
-                >
-                  {tLabel(guestLang, 'nav_schedule')}
-                </a>
-                <a
-                  href="#sec-venue"
-                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-                >
-                  {tLabel(guestLang, 'nav_venue')}
-                </a>
-                <a
-                  href="#sec-rsvp"
-                  className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
-                >
-                  {tLabel(guestLang, 'nav_rsvp')}
-                </a>
-                {!privacy.disableGuestbook && (
+                {orderedEnabledSections.some((s) => s.id === 'schedule') && (
                   <a
-                    href="#sec-guestbook"
-                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap hidden md:inline"
+                    href="#sec-schedule"
+                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                    style={{ color: primaryColor }}
                   >
-                    {tLabel(guestLang, 'nav_guestbook')}
+                    {tLabel(guestLang, 'nav_schedule')}
                   </a>
                 )}
-                {(entitlements.canUseMemoriesBook || isStudioPreview) && (
+                {orderedEnabledSections.some((s) => s.id === 'venue') && (
                   <a
-                    href="#sec-memories"
-                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap hidden md:inline"
+                    href="#sec-venue"
+                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
                   >
-                    {tLabel(guestLang, 'nav_memories')}
+                    {tLabel(guestLang, 'nav_venue')}
                   </a>
                 )}
-                {!isPostCelebrationGiftingClosed && (
+                {orderedEnabledSections.some((s) => s.id === 'rsvp') && (
+                  <a
+                    href="#sec-rsvp"
+                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                  >
+                    {tLabel(guestLang, 'nav_rsvp')}
+                  </a>
+                )}
+                {!privacy.disableGuestbook &&
+                  orderedEnabledSections.some((s) => s.id === 'guestbook') && (
+                    <a
+                      href="#sec-guestbook"
+                      className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap hidden md:inline"
+                    >
+                      {tLabel(guestLang, 'nav_guestbook')}
+                    </a>
+                  )}
+                {(entitlements.canUseMemoriesBook || isStudioPreview) &&
+                  orderedEnabledSections.some((s) => s.id === 'memories') && (
+                    <a
+                      href="#sec-memories"
+                      className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap hidden md:inline"
+                    >
+                      {tLabel(guestLang, 'nav_memories')}
+                    </a>
+                  )}
+                {wishlistSectionRendered && (
+                  <a
+                    href="#sec-wishlist-inner"
+                    className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
+                    style={{ color: primaryColor }}
+                  >
+                    {tLabel(guestLang, 'nav_wishlist')}
+                  </a>
+                )}
+                {!isPostCelebrationGiftingClosed && directShagunSectionRendered && (
                   <a
                     href="#sec-direct_shagun"
                     className="px-2.5 py-1 rounded-lg hover:opacity-80 whitespace-nowrap"
@@ -3880,6 +4324,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           renderWishlistSection={() => renderSectionBlock('wishlist')}
           renderFooterSection={() => renderSectionBlock('footer')}
           renderExpandedSectionBody={(sectionId) => renderSectionBlock(sectionId, { inModal: true })}
+          isCreativeCanvas={isCreativeCanvas}
+          selectedCreativeElementId={selectedCreativeElementId}
+          onSelectCreativeElement={onSelectCreativeElement}
+          onInlineTextUpdate={onInlineTextUpdate}
+          renderCustomBlocksSlot={renderCustomBlocksSlot}
           renderOrnamentMotif={() => (
             <ThemeOrnamentMotif
               styleType={activeTheme.ornamentStyle}
@@ -3895,12 +4344,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           {!(isStudioPreview && activeTileSection) && (
             <>
               {orderedEnabledSections.some((s) => s.id === 'welcome') && renderSectionBlock('welcome')}
+              {renderCustomBlocksSlot('after_hero')}
               {orderedEnabledSections.some((s) => s.id === 'honoree') && renderSectionBlock('honoree')}
               {orderedEnabledSections.some((s) => s.id === 'countdown') && renderSectionBlock('countdown')}
 
+              {renderCustomBlocksSlot('before_wishlist')}
               {orderedEnabledSections.some((s) => s.id === 'wishlist') && (
                 <div id="sec-wishlist">{renderSectionBlock('wishlist')}</div>
               )}
+              {renderCustomBlocksSlot('after_wishlist')}
 
               {modularTileSections.length > 0 && (
                 <section
@@ -4007,6 +4459,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </section>
               )}
 
+              {renderCustomBlocksSlot('before_footer')}
               {orderedEnabledSections.some((s) => s.id === 'footer') && renderSectionBlock('footer')}
             </>
           )}
@@ -4087,7 +4540,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       ) : (
         /* CLASSIC CONTINUOUS 15-SECTION CELEBRATION RENDERER (Legacy & Opt-In Default) */
         <main data-website-layout="classic-scroll">
-          {orderedEnabledSections.map((sec) => renderSectionBlock(sec.id))}
+          {orderedEnabledSections.map((sec) => (
+            <React.Fragment key={sec.id}>
+              {sec.id === 'wishlist' && renderCustomBlocksSlot('before_wishlist')}
+              {sec.id === 'footer' && renderCustomBlocksSlot('before_footer')}
+              {renderSectionBlock(sec.id)}
+              {sec.id === 'welcome' && renderCustomBlocksSlot('after_hero')}
+              {sec.id === 'wishlist' && renderCustomBlocksSlot('after_wishlist')}
+            </React.Fragment>
+          ))}
         </main>
       )}
 

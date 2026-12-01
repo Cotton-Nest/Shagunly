@@ -21,6 +21,10 @@ import { OptimizedPicture } from './OptimizedPicture';
 import { CelebrationSectionTile } from './CelebrationSectionTile';
 import { LiquidAmbientCanvas } from './LiquidBackdrop';
 import { HeroDesignRenderer } from './HeroDesignRenderer';
+import type {
+  CreativeSelectionDescriptor,
+  EditableTextFieldKey,
+} from '../utils/creativeStudioEngine';
 
 export interface PremiumTabGridLayoutProps {
   demoData: DemoWeddingData;
@@ -64,6 +68,13 @@ export interface PremiumTabGridLayoutProps {
   renderFooterSection: () => React.ReactNode;
   renderExpandedSectionBody: (sectionId: WebsiteSectionId) => React.ReactNode;
   renderOrnamentMotif?: () => React.ReactNode;
+  isCreativeCanvas?: boolean;
+  selectedCreativeElementId?: string | null;
+  onSelectCreativeElement?: (selection: CreativeSelectionDescriptor) => void;
+  onInlineTextUpdate?: (fieldKey: EditableTextFieldKey, value: string) => void;
+  renderCustomBlocksSlot?: (
+    slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
+  ) => React.ReactNode;
 }
 
 export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
@@ -105,6 +116,11 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
   renderFooterSection,
   renderExpandedSectionBody,
   renderOrnamentMotif,
+  isCreativeCanvas = false,
+  selectedCreativeElementId = null,
+  onSelectCreativeElement,
+  onInlineTextUpdate,
+  renderCustomBlocksSlot,
 }) => {
   const { blockATiles, blockCTiles } = getPremiumTabGridTileGroups(modularTileSections);
   const heroTransform = resolvedConfig.heroImageTransform;
@@ -168,7 +184,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               aria-label="Celebration Introduction"
               data-layout-block="block-a-introduction"
               className="relative border-b"
-              style={{ borderColor, backgroundColor: canvasBg }}
+              style={{ borderColor }}
             >
               <HeroDesignRenderer
                 demoData={demoData}
@@ -196,6 +212,10 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
                 studioViewport={studioViewport}
                 onStudioSectionSelect={onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined}
                 renderOrnamentMotif={renderOrnamentMotif}
+                isCreativeCanvas={isCreativeCanvas}
+                selectedCreativeElementId={selectedCreativeElementId}
+                onSelectCreativeElement={onSelectCreativeElement}
+                onInlineTextUpdate={onInlineTextUpdate}
               />
               {blockATiles.length > 0 && (
                 <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-9 sm:pb-11">
@@ -491,6 +511,12 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           </section>
           )}
 
+          {/* Custom Blocks Slot: After Hero */}
+          {renderCustomBlocksSlot?.('after_hero')}
+
+          {/* Custom Blocks Slot: Before Wishlist */}
+          {renderCustomBlocksSlot?.('before_wishlist')}
+
           {/* ================================================================
               BLOCK B — GIFT WISHLIST
               Full-width directly visible immediately below Block A & above Block C
@@ -499,12 +525,30 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
             <div
               id="sec-wishlist"
               data-layout-block="block-b-wishlist"
-              onClick={() => isStudioPreview && onStudioSectionSelect?.('wishlist')}
-              className={isStudioPreview && onStudioSectionSelect ? 'cursor-pointer' : undefined}
+              onClick={() => {
+                if (isCreativeCanvas) {
+                  onSelectCreativeElement?.({
+                    kind: 'section',
+                    elementId: 'section:wishlist',
+                    sectionId: 'wishlist',
+                    label: 'Gift Wishlist Section',
+                  });
+                  return;
+                }
+                if (isStudioPreview) onStudioSectionSelect?.('wishlist');
+              }}
+              className={
+                (isStudioPreview && onStudioSectionSelect) || isCreativeCanvas
+                  ? 'cursor-pointer'
+                  : undefined
+              }
             >
               {renderWishlistSection()}
             </div>
           )}
+
+          {/* Custom Blocks Slot: After Wishlist */}
+          {renderCustomBlocksSlot?.('after_wishlist')}
 
           {/* ================================================================
               BLOCK C — REMAINING INTERACTIVE SECTION TILES
@@ -559,6 +603,9 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               </div>
             </section>
           )}
+
+          {/* Custom Blocks Slot: Before Footer */}
+          {renderCustomBlocksSlot?.('before_footer')}
 
           {/* ShagunShri Signature / White-Label Footer */}
           {showFooterBlock && renderFooterSection()}

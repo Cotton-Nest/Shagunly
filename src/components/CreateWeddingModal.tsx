@@ -37,6 +37,7 @@ import {
   Music2,
   X,
   Crown,
+  Wand2,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -120,10 +121,20 @@ import {
   convertWizardDraftToPreviewWeddingData,
   evaluateStudioReadiness,
 } from '../utils/studioWizardModel';
+import {
+  DEFAULT_CREATIVE_STUDIO_CONFIG,
+  getSavedPreferredStudioMode,
+  hasManualCustomisations,
+  normalizeCreativeStudioConfig,
+  savePreferredStudioMode,
+  type WebsiteEditorMode,
+} from '../utils/creativeStudioEngine';
+import { CreativeStudioWorkspace } from './studio/CreativeStudioWorkspace';
 
 interface CreateWeddingViewProps {
   demoData: DemoWeddingData;
   initialCategory?: CelebrationCategorySlug;
+  initialEditorMode?: WebsiteEditorMode;
   onUpdateDemoWedding?: (updated: Partial<DemoWeddingData>) => void;
   onAddCustomGoal?: (goal: WishlistGoal) => void;
   onViewLiveDemo: (slug?: string) => void;
@@ -146,6 +157,7 @@ const MAX_UNDO_HISTORY = 35;
 
 export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   initialCategory,
+  initialEditorMode,
   onViewLiveDemo,
   onOpenDashboard,
   onBackHome,
@@ -164,6 +176,20 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   } = useTenant();
 
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [editorMode, setEditorMode] = useState<WebsiteEditorMode>(() => {
+    if (initialEditorMode === 'manual' || initialEditorMode === 'creative_studio') {
+      return 'creative_studio';
+    }
+    if (initialEditorMode === 'template' || initialEditorMode === 'quick_builder') {
+      return 'quick_builder';
+    }
+    if (initialCategory) {
+      return 'quick_builder';
+    }
+    return getSavedPreferredStudioMode('template') === 'manual'
+      ? 'creative_studio'
+      : 'quick_builder';
+  });
   const [draft, setDraft] = useState<WizardStudioDraft>(() =>
     buildInitialWizardDraft(initialCategory)
   );
@@ -226,6 +252,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [publishedTenant, setPublishedTenant] = useState<DemoWeddingData | null>(null);
   const [leaveConfirmTarget, setLeaveConfirmTarget] = useState<'home' | 'dashboard' | null>(null);
+  const [pendingTemplateSwitch, setPendingTemplateSwitch] =
+    useState<WebsiteThemeExtendedSpec | null>(null);
 
   // Scroll Refs
   const editorScrollRef = useRef<HTMLDivElement | null>(null);
@@ -409,8 +437,15 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           guestbookModerationEnabled: Boolean(parsed.guestbookModerationEnabled),
           hideShagunShriBranding: Boolean(parsed.hideShagunShriBranding),
           websiteIdentity: normalizeWebsiteIdentityConfig(parsed.websiteIdentity),
+          creativeStudio: normalizeCreativeStudioConfig(parsed.creativeStudio),
         };
         setDraft(merged);
+        if (
+          !initialEditorMode &&
+          parsed.creativeStudio?.lastEditedMode === 'creative_studio'
+        ) {
+          setEditorMode('creative_studio');
+        }
         if (
           typeof parsed.currentStep === 'number' &&
           parsed.currentStep >= 1 &&
@@ -425,7 +460,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     } catch {
       // Ignore malformed stored draft
     }
-  }, [initialCategory]);
+  }, [initialCategory, initialEditorMode]);
 
   // Debounced automatic local draft persistence (zero Firestore writes)
   const persistLocalDraft = useCallback(
@@ -722,8 +757,10 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     });
   };
 
-  // Step 2: Applying theme preserves ALL Step 1 details, photos, itinerary & wishlist!
-  const handleSelectThemeSpec = (theme: WebsiteThemeExtendedSpec) => {
+  const applyThemeSpecWithPolicy = (
+    theme: WebsiteThemeExtendedSpec,
+    keepCustomisations: boolean
+  ) => {
     updateDraft((prev) => ({
       ...prev,
       selectedThemeId: theme.id,
@@ -735,7 +772,32 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       fontPairing: (theme.defaultFontPairing as FontPairingStyle) || prev.fontPairing,
       animationId: theme.defaultAnimationId || prev.animationId,
       backgroundPresetId: theme.defaultBackgroundPreset || prev.backgroundPresetId,
+      creativeStudio: keepCustomisations
+        ? normalizeCreativeStudioConfig(prev.creativeStudio)
+        : {
+            ...DEFAULT_CREATIVE_STUDIO_CONFIG,
+            lastEditedMode:
+              editorMode === 'creative_studio' ? 'creative_studio' : 'quick_builder',
+          },
     }));
+    setStatusFeedback(
+      keepCustomisations
+        ? `Applied "${theme.name}" template while preserving your custom edits.`
+        : `Reset design cleanly to "${theme.name}" template defaults.`
+    );
+    window.setTimeout(() => setStatusFeedback(null), 3500);
+  };
+
+  // Step 2: Applying theme preserves ALL Step 1 details, photos, itinerary & wishlist!
+  const handleSelectThemeSpec = (theme: WebsiteThemeExtendedSpec) => {
+    if (
+      theme.id !== draft.selectedThemeId &&
+      hasManualCustomisations(draft.creativeStudio)
+    ) {
+      setPendingTemplateSwitch(theme);
+      return;
+    }
+    applyThemeSpecWithPolicy(theme, true);
   };
 
   const handleResetToThemeDefaults = () => {
@@ -757,6 +819,11 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       backgroundPresetId: activeThemeSpec.defaultBackgroundPreset || 'clean-ivory',
       customBackgroundImageUrl: '',
       heroImageTransform: { ...DEFAULT_HERO_TRANSFORM },
+      creativeStudio: {
+        ...DEFAULT_CREATIVE_STUDIO_CONFIG,
+        lastEditedMode:
+          editorMode === 'creative_studio' ? 'creative_studio' : 'quick_builder',
+      },
     }));
     setStatusFeedback(`Restored "${activeThemeSpec.name}" default styling.`);
     window.setTimeout(() => setStatusFeedback(null), 3500);
@@ -1068,10 +1135,12 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     const shouldSaveDraftFirst = !wantsImmediatePublish || !hasCreditAvailable;
 
     const syncedSections = draft.sections.map((s) => {
-      if (s.id === 'wishlist') return { ...s, enabled: draft.wishlistEnabled };
+      if (s.id === 'wishlist') return { ...s, enabled: draft.wishlistEnabled && s.enabled };
       if (s.id === 'guestbook') return { ...s, enabled: s.enabled && !draft.disableGuestbook };
       return s;
     });
+    const isWishlistEnabledResolved =
+      syncedSections.find((s) => s.id === 'wishlist')?.enabled ?? draft.wishlistEnabled;
 
     const created = createOrRegisterCoupleTenant({
       email: draft.email,
@@ -1151,10 +1220,11 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         venueMapQuery: draft.venueMapQuery,
         hideShagunShriBranding: draft.hideShagunShriBranding,
         websiteIdentity: normalizeWebsiteIdentityConfig(draft.websiteIdentity),
+        creativeStudio: normalizeCreativeStudioConfig(draft.creativeStudio),
         sectionVisibility: {
           story: syncedSections.find((s) => s.id === 'story')?.enabled ?? true,
           milestones: true,
-          wishlist: draft.wishlistEnabled,
+          wishlist: isWishlistEnabledResolved,
           events: syncedSections.find((s) => s.id === 'schedule')?.enabled ?? true,
           gallery: syncedSections.find((s) => s.id === 'gallery')?.enabled ?? true,
           venue: syncedSections.find((s) => s.id === 'venue')?.enabled ?? true,
@@ -1329,6 +1399,242 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     );
   }
 
+  const handleSwitchToCreativeStudio = () => {
+    savePreferredStudioMode('manual');
+    updateDraft((prev) => ({
+      ...prev,
+      creativeStudio: {
+        ...normalizeCreativeStudioConfig(prev.creativeStudio),
+        lastEditedMode: 'creative_studio',
+      },
+    }));
+    setEditorMode('creative_studio');
+  };
+
+  const handleSwitchToQuickBuilder = () => {
+    savePreferredStudioMode('template');
+    updateDraft((prev) => ({
+      ...prev,
+      creativeStudio: {
+        ...normalizeCreativeStudioConfig(prev.creativeStudio),
+        lastEditedMode: 'quick_builder',
+      },
+    }));
+    setEditorMode('quick_builder');
+  };
+
+  const renderTemplateSwitchModal = () =>
+    pendingTemplateSwitch ? (
+      <div
+        role="dialog"
+        aria-modal="true"
+        data-testid="template-switch-confirmation-modal"
+        className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+      >
+        <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+          <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+            Switch to &ldquo;{pendingTemplateSwitch.name}&rdquo; Template?
+          </h3>
+          <p className="text-xs text-[#262626]/75 leading-relaxed">
+            You have manual visual customisations in this design. Choose whether to apply the new template while preserving your custom edits, or reset cleanly to the new template defaults.
+          </p>
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              data-testid="template-keep-customisations-btn"
+              onClick={() => {
+                const chosen = pendingTemplateSwitch;
+                setPendingTemplateSwitch(null);
+                applyThemeSpecWithPolicy(chosen, true);
+              }}
+              className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
+            >
+              Apply New Template and Keep My Customisations
+            </button>
+            <button
+              type="button"
+              data-testid="template-reset-defaults-btn"
+              onClick={() => {
+                const chosen = pendingTemplateSwitch;
+                setPendingTemplateSwitch(null);
+                applyThemeSpecWithPolicy(chosen, false);
+              }}
+              className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer text-center"
+            >
+              Reset Design to New Template Defaults
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingTemplateSwitch(null)}
+              className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
+
+  if (editorMode === 'creative_studio' || editorMode === 'manual') {
+    return (
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-[#FAF7F2]">
+        {/* Persistent Top Mode Switch above Manual Mode Controls */}
+        <div className="px-3 sm:px-5 py-1.5 bg-white border-b border-[#E4D5C3] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div
+            role="tablist"
+            aria-label="Website Studio Editing Mode"
+            data-testid="studio-mode-switch"
+            className="inline-flex items-center p-0.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              data-testid="studio-mode-template-btn"
+              onClick={handleSwitchToQuickBuilder}
+              className="px-3 py-1 rounded-md text-xs font-semibold text-[#262626]/75 hover:text-[#782F40] cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Template Mode</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={true}
+              data-testid="studio-mode-manual-btn"
+              onClick={handleSwitchToCreativeStudio}
+              className="px-3 py-1 rounded-md text-xs font-semibold bg-[#782F40] text-white cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>Manual Mode</span>
+            </button>
+          </div>
+          <span className="text-[11px] text-[#262626]/70">
+            Visual editor active · Switch back to Template Mode anytime without losing edits
+          </span>
+        </div>
+
+        <CreativeStudioWorkspace
+          draft={draft}
+          previewWeddingData={previewWeddingData}
+          activePlanId={activeHostMembership.planId}
+          displayHonorees={displayHonorees}
+          urlPrefix={urlPrefix}
+          normalizedSlug={slugValidation.normalizedSlug}
+          draftSaveStatus={draftSaveStatus}
+          isDirty={isDirty}
+          lastSavedTimeLabel={lastSavedTimeLabel}
+          canUndo={historyPast.length > 0}
+          canRedo={historyFuture.length > 0}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onUpdateDraft={updateDraft}
+          onApplyThemePreset={(themeId) => {
+            const spec = ALL_WEBSITE_THEMES.find((t) => t.id === themeId);
+            if (spec) handleSelectThemeSpec(spec);
+          }}
+          onSaveDraft={handleSaveDraftClick}
+          onSwitchToQuickBuilder={handleSwitchToQuickBuilder}
+          onOpenFullScreenPreview={handleOpenFullScreenPreview}
+          onPublishWebsite={() => {
+            goToStep(6);
+            handlePublishNewWedding();
+          }}
+          onBackToDashboard={() =>
+            handleRequestNavigation(onOpenDashboard ? 'dashboard' : 'home')
+          }
+          onBackHome={() => handleRequestNavigation('home')}
+        />
+        {renderTemplateSwitchModal()}
+
+        <FullScreenWebsitePreviewModal
+          isOpen={isDesktopPreviewExpanded || isMobilePreviewOpen}
+          onClose={handleCloseFullScreenPreview}
+          previewData={previewWeddingData}
+          device={previewDevice}
+          onChangeDevice={setPreviewDevice}
+          studioCommand={studioCommand}
+          previewModeLabel="Private Draft Preview"
+        />
+
+        {leaveConfirmTarget && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Save draft before leaving"
+            className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
+          >
+            <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+              <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                Save Your Website Draft Before Leaving?
+              </h3>
+              <p className="text-xs text-[#262626]/75 leading-relaxed">
+                You have unsaved edits in your website studio. Save your progress locally to resume seamlessly anytime, or discard unsaved changes.
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setLeaveConfirmTarget(null)}
+                  className="px-3.5 py-2 rounded-lg border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
+                >
+                  Keep Editing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dest = leaveConfirmTarget;
+                    setLeaveConfirmTarget(null);
+                    setIsDirty(false);
+                    if (dest === 'dashboard' && onOpenDashboard) onOpenDashboard();
+                    else if (dest === 'home' && onBackHome) onBackHome();
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-red-800 cursor-pointer"
+                >
+                  Discard &amp; Leave
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dest = leaveConfirmTarget;
+                    persistLocalDraft(currentStep, draft);
+                    setIsDirty(false);
+                    setLeaveConfirmTarget(null);
+                    if (dest === 'dashboard' && onOpenDashboard) onOpenDashboard();
+                    else if (dest === 'home' && onBackHome) onBackHome();
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Save Draft &amp; Continue
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {upgradePublishTarget && (
+          <UpgradeToPublishModal
+            isOpen={true}
+            wedding={upgradePublishTarget}
+            reasonMessage={upgradeReason}
+            onClose={() => {
+              setUpgradePublishTarget(null);
+              setStatusFeedback(
+                'Your design draft has been preserved cleanly. Publish anytime once you activate a plan.'
+              );
+            }}
+            onPublished={(published) => {
+              const target = published || upgradePublishTarget;
+              localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+              setIsDirty(false);
+              setUpgradePublishTarget(null);
+              setPublishedTenant(target);
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col flex-1 min-h-0 lg:overflow-hidden bg-[#FAF7F2]">
       {/* ================================================================= */}
@@ -1396,6 +1702,37 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               className="p-1.5 rounded text-[#262626] hover:bg-white disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
             >
               <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Website Studio Editing Mode"
+            data-testid="studio-mode-switch"
+            className="inline-flex items-center p-0.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={true}
+              data-testid="studio-mode-template-btn"
+              onClick={handleSwitchToQuickBuilder}
+              className="px-2.5 sm:px-3 py-1 rounded-md bg-[#782F40] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Template Mode</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              data-testid="studio-mode-manual-btn"
+              onClick={handleSwitchToCreativeStudio}
+              className="px-2.5 sm:px-3 py-1 rounded-md text-[#262626]/75 hover:text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              title="Switch to Manual Mode visual editor without losing any edits"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>Manual Mode</span>
             </button>
           </div>
 
@@ -1527,6 +1864,70 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             {/* ============================================================ */}
             {currentStep === 1 && (
               <div className="space-y-5">
+                {/* TWO WEBSITE CREATION MODES CHOOSER (Section 2) */}
+                <div
+                  data-testid="website-creation-mode-chooser"
+                  className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#782F40]">
+                      Choose Your Creation Mode · Switch Anytime Without Losing Data
+                    </span>
+                    <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                      Free to Design · Pay to Publish
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div
+                      data-testid="mode-card-quick-builder"
+                      className="p-3 rounded-xl bg-white border-2 border-[#782F40] flex flex-col justify-between gap-2"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#782F40]">
+                            Quick Builder (Guided 6-Step Wizard)
+                          </span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#782F40] text-white">
+                            Active
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#262626]/70 mt-1">
+                          Guided 6-step builder with permanent split-screen live preview for fast celebration websites.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      data-testid="mode-card-creative-studio"
+                      className="p-3 rounded-xl bg-white border border-[#E4D5C3] hover:border-[#782F40] transition-colors flex flex-col justify-between gap-2"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#262626] inline-flex items-center gap-1.5">
+                            <Wand2 className="w-3.5 h-3.5 text-[#782F40]" />
+                            <span>Creative Studio (Visual Builder)</span>
+                          </span>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#FAF7F2] text-[#782F40] border border-[#E4D5C3]">
+                            Canva-Inspired
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#262626]/70 mt-1">
+                          Full-canvas visual editor with custom blocks, inline text editing, layers, and direct element styling.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSwitchToCreativeStudio}
+                        data-testid="launch-creative-studio-card-btn"
+                        className="w-full py-1.5 px-3 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Wand2 className="w-3.5 h-3.5 text-[#F3E5AB]" />
+                        <span>Launch Creative Studio</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
                   <div>
                     <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
@@ -2318,7 +2719,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                         <input
                           type="range"
                           min={100}
-                          max={125}
+                          max={135}
                           value={draft.heroImageTransform.zoomPct}
                           onChange={(e) =>
                             updateDraft((prev) => ({
@@ -2335,6 +2736,66 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                           {draft.heroImageTransform.zoomPct}%
                         </span>
                       </div>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="w-12 shrink-0">Shade</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={75}
+                          value={draft.heroImageTransform.overlayOpacityPct}
+                          onChange={(e) =>
+                            updateDraft((prev) => ({
+                              ...prev,
+                              heroImageTransform: {
+                                ...prev.heroImageTransform,
+                                overlayOpacityPct: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="flex-1 accent-[#782F40]"
+                        />
+                        <span className="tabular-nums w-9 text-right">
+                          {draft.heroImageTransform.overlayOpacityPct}%
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <select
+                          aria-label="Cover Aspect Ratio"
+                          value={draft.heroImageTransform.aspectRatio}
+                          onChange={(e) =>
+                            updateDraft((prev) => ({
+                              ...prev,
+                              heroImageTransform: {
+                                ...prev.heroImageTransform,
+                                aspectRatio: e.target.value as '16:9' | '4:3' | '1:1' | '3:4',
+                              },
+                            }))
+                          }
+                          className="px-2 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
+                        >
+                          <option value="16:9">16:9 Wide</option>
+                          <option value="4:3">4:3 Classic</option>
+                          <option value="1:1">1:1 Square</option>
+                          <option value="3:4">3:4 Portrait</option>
+                        </select>
+                        <select
+                          aria-label="Cover Layout Style"
+                          value={draft.coverLayout}
+                          onChange={(e) =>
+                            updateDraft({
+                              coverLayout: e.target.value as CoverLayoutStyle,
+                              heroPhotoPlacement: 'auto',
+                            })
+                          }
+                          className="px-2 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
+                        >
+                          {WEBSITE_COVER_LAYOUTS.map((cl) => (
+                            <option key={cl.id} value={cl.id}>
+                              {cl.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       <div className="flex gap-1.5">
                         <input
                           type="url"
@@ -2350,6 +2811,76 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                         >
                           Use
                         </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Curated Cover Photography Presets & Backdrop + Motion Bar */}
+                  <div className="pt-2 border-t border-[#E4D5C3] space-y-2">
+                    <div className="text-[11px] font-semibold text-[#262626]/75">
+                      Quick Cover Presets &amp; Immediate Backdrop / Motion
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                      {CURATED_STUDIO_GALLERY_ASSETS.slice(0, 6).map((asset) => (
+                        <button
+                          key={asset.id}
+                          type="button"
+                          onClick={() => updateDraft({ heroImage: asset.url })}
+                          className={`px-2 py-1 rounded border text-[10px] font-semibold truncate cursor-pointer ${
+                            draft.heroImage === asset.url
+                              ? 'border-[#782F40] bg-[#782F40] text-white'
+                              : 'border-[#E4D5C3] bg-white text-[#262626]'
+                          }`}
+                          title={asset.label}
+                        >
+                          {asset.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#262626]/75 mb-0.5">
+                          Canvas Texture / Backdrop
+                        </label>
+                        <select
+                          aria-label="Quick Canvas Backdrop"
+                          value={draft.backgroundPresetId}
+                          onChange={(e) =>
+                            updateDraft({
+                              backgroundPresetId: e.target.value as WebsiteBackgroundPresetId,
+                            })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-medium"
+                        >
+                          {WEBSITE_BACKGROUND_PRESETS.map((bp) => (
+                            <option key={bp.id} value={bp.id}>
+                              {bp.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#262626]/75 mb-0.5">
+                          Ceremonial Entrance Motion
+                        </label>
+                        <select
+                          aria-label="Quick Motion Preset"
+                          value={draft.animationsEnabled ? draft.animationId : 'none'}
+                          onChange={(e) => {
+                            const val = e.target.value as WebsiteAnimationId;
+                            updateDraft({
+                              animationsEnabled: val !== 'none',
+                              animationId: val,
+                            });
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-medium"
+                        >
+                          {WEBSITE_ANIMATIONS.map((an) => (
+                            <option key={an.id} value={an.id}>
+                              {an.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
                   </div>
@@ -4219,6 +4750,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           }}
         />
       )}
+      {/* TEMPLATE SWITCHING CONFIRMATION PROMPT */}
+      {renderTemplateSwitchModal()}
     </div>
   );
 };

@@ -51,6 +51,11 @@ import {
   computeCelebrationInitials,
   normalizeWebsiteIdentityConfig,
 } from './celebrationBrandingEngine';
+import {
+  DEFAULT_CREATIVE_STUDIO_CONFIG,
+  normalizeCreativeStudioConfig,
+  type CreativeStudioDesignConfig,
+} from './creativeStudioEngine';
 import { generateSlugFromPartnerNames } from './slugEngine';
 
 export interface ColorPalettePreset {
@@ -196,6 +201,9 @@ export interface WizardStudioDraft {
   wishlistEnabled: boolean;
   wishlistGoals: WishlistGoal[];
   wishlistAppearance: WishlistAppearanceConfig;
+
+  // Phase 8.6: Canva-Inspired Creative Studio visual blocks & element overrides
+  creativeStudio: CreativeStudioDesignConfig;
 }
 
 export function buildEventsFromProfile(
@@ -362,13 +370,18 @@ export function buildInitialWizardDraft(
     wishlistEnabled: true,
     wishlistGoals: buildStarterWishlistFromProfile(prof, 1),
     wishlistAppearance: { ...DEFAULT_WISHLIST_APPEARANCE },
+    creativeStudio: normalizeCreativeStudioConfig(DEFAULT_CREATIVE_STUDIO_CONFIG),
   };
 }
 
 export function convertWizardDraftToPreviewWeddingData(
   draft: WizardStudioDraft,
-  themeSpec: WebsiteThemeExtendedSpec
+  themeSpecParam?: WebsiteThemeExtendedSpec
 ): DemoWeddingData {
+  const themeSpec =
+    themeSpecParam ||
+    ALL_WEBSITE_THEMES.find((t) => t.id === draft.selectedThemeId) ||
+    ALL_WEBSITE_THEMES[0];
   const profile = getCelebrationProfile(draft.celebrationCategory);
   const p1 = draft.partnerOne.trim() || 'Your Honoree Name';
   const p2 = draft.partnerTwo.trim();
@@ -501,6 +514,7 @@ export function convertWizardDraftToPreviewWeddingData(
       heroPhotoPlacement: draft.heroPhotoPlacement,
       heroDecorIntensity: draft.heroDecorIntensity,
       wishlistAppearance: normalizeWishlistAppearanceConfig(draft.wishlistAppearance),
+      creativeStudio: normalizeCreativeStudioConfig(draft.creativeStudio),
       venueDirectionsNote: draft.venueDirectionsNote,
       venueMapQuery: draft.venueMapQuery,
       hideShagunShriBranding: draft.hideShagunShriBranding,

@@ -290,6 +290,8 @@ export interface HeroFramedPhotoProps {
   accentColor: string;
   secondaryAccentColor: string;
   heroTransform?: CoverImageTransform;
+  customBorderRadiusPx?: number;
+  customHeightPx?: number;
   onClick?: () => void;
   interactive?: boolean;
   compact?: boolean;
@@ -304,6 +306,8 @@ export const HeroFramedPhoto: React.FC<HeroFramedPhotoProps> = ({
   accentColor,
   secondaryAccentColor,
   heroTransform,
+  customBorderRadiusPx,
+  customHeightPx,
   onClick,
   interactive = false,
   compact = false,
@@ -312,9 +316,18 @@ export const HeroFramedPhoto: React.FC<HeroFramedPhotoProps> = ({
   const zoom = (heroTransform?.zoomPct ?? 100) / 100;
   const overlayOpacity = (heroTransform?.overlayOpacityPct ?? 30) / 100;
   const objectPosition = getImageObjectPositionCss(heroTransform?.focalPoint);
+  const explicitAspect = heroTransform?.aspectRatio;
 
   const aspectClass =
-    frameId === 'full-width-cinematic'
+    customHeightPx && customHeightPx > 0
+      ? ''
+      : explicitAspect === '1:1'
+      ? 'aspect-square'
+      : explicitAspect === '3:4'
+      ? 'aspect-[3/4]'
+      : explicitAspect === '4:3'
+      ? 'aspect-[4/3]'
+      : frameId === 'full-width-cinematic'
       ? 'aspect-[21/9]'
       : frameId === 'oval-portrait'
       ? 'aspect-[4/3]'
@@ -323,7 +336,9 @@ export const HeroFramedPhoto: React.FC<HeroFramedPhotoProps> = ({
       : 'aspect-[16/9]';
 
   const shapeRadiusClass =
-    frameId === 'minimal-borderless'
+    typeof customBorderRadiusPx === 'number'
+      ? ''
+      : frameId === 'minimal-borderless'
       ? 'rounded-xl'
       : frameId === 'oval-portrait'
       ? 'rounded-[46%_46%_46%_46%/50%_50%_50%_50%]'
@@ -341,6 +356,10 @@ export const HeroFramedPhoto: React.FC<HeroFramedPhotoProps> = ({
       : frameId === 'elegant-double' || frameId === 'imperial-ornament' || frameId === 'shahi-signature-frame'
       ? { padding: compact ? '3px' : '6px', border: `2px solid ${accentColor}` }
       : {};
+
+  if (typeof customBorderRadiusPx === 'number') {
+    outerWrapperStyle.borderRadius = `${customBorderRadiusPx}px`;
+  }
 
   const showCornerOrnaments =
     frameId === 'floral-corner' ||
@@ -393,6 +412,12 @@ export const HeroFramedPhoto: React.FC<HeroFramedPhotoProps> = ({
           style={{
             borderColor: frameId === 'minimal-borderless' ? 'transparent' : accentColor,
             background: `linear-gradient(135deg, ${primaryColor}18, ${accentColor}18, ${secondaryAccentColor}18)`,
+            ...(typeof customBorderRadiusPx === 'number'
+              ? { borderRadius: `${customBorderRadiusPx}px` }
+              : {}),
+            ...(typeof customHeightPx === 'number' && customHeightPx > 0
+              ? { height: `${customHeightPx}px` }
+              : {}),
           }}
         >
           {src ? (

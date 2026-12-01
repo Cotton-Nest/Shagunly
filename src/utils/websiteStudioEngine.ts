@@ -43,6 +43,7 @@ import {
 } from '../data/heroDesigns';
 import { SHAGUNLY_IMAGES } from '../data/shagunlyData';
 import { normalizeWebsiteIdentityConfig } from './celebrationBrandingEngine';
+import { normalizeCreativeStudioConfig } from './creativeStudioEngine';
 
 export interface SectionRegistryMeta {
   id: WebsiteSectionId;
@@ -51,6 +52,7 @@ export interface SectionRegistryMeta {
   defaultHeading: string;
   defaultSubtitle: string;
   defaultIconId: WebsiteTileIconId;
+  locked?: boolean;
 }
 
 export interface WebsiteLayoutOptionMeta {
@@ -1181,6 +1183,7 @@ export function buildResolvedWebsiteStudioConfig(
       wishlistSec?.customHeading,
       wishlistSec?.customSubtitle
     ),
+    creativeStudio: normalizeCreativeStudioConfig(existing?.creativeStudio),
     sectionVisibility,
   };
 
@@ -1301,8 +1304,15 @@ export function syncWebsiteThemeToWeddingCard(params: {
  * Studio settings for Firestore `weddings` and `publicWeddingPages` documents.
  */
 export function serializeCompactWebsiteConfigSummary(
-  wedding: DemoWeddingData
+  weddingOrConfig: DemoWeddingData | TenantThemeConfig
 ): string {
+  const wedding: DemoWeddingData =
+    'themeConfig' in weddingOrConfig || 'partnerOne' in weddingOrConfig
+      ? (weddingOrConfig as DemoWeddingData)
+      : ({
+          themeId: (weddingOrConfig as TenantThemeConfig).themeId,
+          themeConfig: weddingOrConfig as TenantThemeConfig,
+        } as unknown as DemoWeddingData);
   const { theme, config } = buildResolvedWebsiteStudioConfig(wedding);
   const compact = {
     t: theme.id,
@@ -1325,6 +1335,8 @@ export function serializeCompactWebsiteConfigSummary(
     hd: config.heroDesignId || '',
     hf: config.heroPhotoFrameId || '',
     hv: config.heroDividerId || '',
+    cb: (config.creativeStudio?.customBlocks || []).length,
+    em: config.creativeStudio?.lastEditedMode || 'quick_builder',
     sec: (config.sections || [])
       .filter((s) => s.enabled)
       .map((s) => s.id)
