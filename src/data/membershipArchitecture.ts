@@ -17,6 +17,18 @@
  *   so the UI never displays misleading working-looking buttons for planned features.
  */
 
+import {
+  HERO_DESIGNS_CATALOG,
+  HERO_PHOTO_FRAMES,
+  HERO_DECORATIVE_DIVIDERS,
+  TIER_HEADER_ALLOWANCE,
+  TIER_FRAME_ALLOWANCE,
+  TIER_DIVIDER_ALLOWANCE,
+  type HeroDesignId,
+  type HeroPhotoFrameId,
+  type HeroDividerId,
+} from './heroDesigns';
+
 export type CelebrationCategorySlug =
   | 'wedding'
   | 'engagement'
@@ -235,7 +247,9 @@ export type FeatureEntitlementKey =
   | 'seating_arrangement_management'
   | 'guest_accommodation_management'
   | 'multiple_authorised_family_administrators'
-  | 'priority_support';
+  | 'priority_support'
+  // Independent Add-On Grant
+  | 'premium_hero_design';
 
 export interface FeatureEntitlementDefinition {
   key: FeatureEntitlementKey;
@@ -596,6 +610,9 @@ export interface MembershipPlanSpec {
   themesAllowance: number;
   themesLabel: string;
   themesAllowanceLabel: string;
+  headerDesignsAllowance: number;
+  photoFramesAllowance: number;
+  dividersAllowance: number;
   customisationLabel: string;
   customisationLevel: string;
   /** Maximum wishlist items per celebration (-1 or 9999 for unlimited subject to fair-use limit) */
@@ -660,6 +677,9 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     themesAllowance: 2,
     themesLabel: '2 standard website themes',
     themesAllowanceLabel: '2 Standard Themes',
+    headerDesignsAllowance: 3,
+    photoFramesAllowance: 2,
+    dividersAllowance: 3,
     customisationLabel: 'Private draft & preview studio',
     customisationLevel: 'Private Preview Studio',
     wishlistItemsLimit: 3,
@@ -695,6 +715,9 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     themesAllowance: 5,
     themesLabel: '5 website themes',
     themesAllowanceLabel: '5 Website Themes',
+    headerDesignsAllowance: 6,
+    photoFramesAllowance: 4,
+    dividersAllowance: 5,
     customisationLabel: 'Custom website colours & photo gallery',
     customisationLevel: 'Custom Colours & Gallery',
     wishlistItemsLimit: 10,
@@ -731,6 +754,9 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     themesAllowance: 10,
     themesLabel: '10 website themes',
     themesAllowanceLabel: '10 Website Themes',
+    headerDesignsAllowance: 12,
+    photoFramesAllowance: 6,
+    dividersAllowance: 8,
     customisationLabel: 'Custom fonts, timeline & Smart Bahi-Khata',
     customisationLevel: 'Fonts, Timeline & Smart Bahi-Khata',
     wishlistItemsLimit: 20,
@@ -766,6 +792,9 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     themesAllowance: 15,
     themesLabel: '15 website themes',
     themesAllowanceLabel: '15 Website Themes',
+    headerDesignsAllowance: 18,
+    photoFramesAllowance: 8,
+    dividersAllowance: 12,
     customisationLabel: 'Custom section arrangements & family co-access',
     customisationLevel: 'Section Controls & Family Access',
     wishlistItemsLimit: 40,
@@ -801,6 +830,9 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     themesAllowance: 20,
     themesLabel: '20 website themes',
     themesAllowanceLabel: '20 Website Themes',
+    headerDesignsAllowance: 24,
+    photoFramesAllowance: 10,
+    dividersAllowance: 15,
     customisationLabel: 'Premium animations & custom backgrounds',
     customisationLevel: 'Premium Animations & Backgrounds',
     wishlistItemsLimit: 75,
@@ -837,6 +869,9 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     themesAllowance: 25,
     themesLabel: 'All premium themes',
     themesAllowanceLabel: 'All Premium Themes',
+    headerDesignsAllowance: 27,
+    photoFramesAllowance: 12,
+    dividersAllowance: 20,
     customisationLabel: 'White-label branding removal & custom layouts',
     customisationLevel: 'White-Label & Custom Layouts',
     wishlistItemsLimit: 150,
@@ -873,6 +908,9 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlanSpec[] = [
     themesAllowance: 30,
     themesLabel: 'Exclusive luxury website themes',
     themesAllowanceLabel: 'Exclusive Luxury Themes',
+    headerDesignsAllowance: 30,
+    photoFramesAllowance: 15,
+    dividersAllowance: 25,
     customisationLabel: 'Full couture customisation & priority concierge',
     customisationLevel: 'Couture & Priority Concierge',
     wishlistItemsLimit: -1,
@@ -1189,7 +1227,7 @@ export const DEFAULT_ADDON_PACKAGES: AddOnPackageSpec[] = [
     id: 'addon_exclusive_invite_template',
     name: 'Premium Website Themes & Luxury Templates',
     category: 'premium_feature',
-    description: 'Unlock all exclusive luxury website themes and couture templates in Website & Card Studios.',
+    description: 'Unlock all exclusive luxury website themes and couture templates in Website & Card Studios (Complete Website Theme Pack).',
     feePaise: 14900,
     feeInr: 149,
     additionalGuests: 0,
@@ -1205,6 +1243,28 @@ export const DEFAULT_ADDON_PACKAGES: AddOnPackageSpec[] = [
     isEnabled: true,
     orderIndex: 15,
     updatedAtIso: '2026-11-29T00:00:00.000Z',
+  },
+  {
+    id: 'addon_premium_hero_design',
+    name: 'Premium Hero Design (Per Celebration)',
+    category: 'premium_feature',
+    description:
+      'Unlock 1 selected non-exclusive higher-tier Header & Hero Design for one celebration website (excludes 3 Shahi Exclusive designs; does not add credits, guests, or full tier upgrade).',
+    feePaise: 9900,
+    feeInr: 99,
+    additionalGuests: 0,
+    guestsAdded: 0,
+    additionalEvents: 0,
+    eventsAdded: 0,
+    additionalValidityDays: 0,
+    validityDaysAdded: 0,
+    grantedFeatureKey: 'premium_hero_design',
+    entitlementGranted: 'premium_hero_design',
+    includedFromTierOrder: 5,
+    implementationStatus: 'active',
+    isEnabled: true,
+    orderIndex: 16,
+    updatedAtIso: '2026-12-01T00:00:00.000Z',
   },
   {
     id: 'addon_premium_animated_invite',
@@ -1512,6 +1572,8 @@ export interface PurchasedAddOnRecord {
   eventsAdded: number;
   validityDaysAdded: number;
   entitlementGranted?: FeatureEntitlementKey;
+  targetHeroDesignId?: string;
+  targetWeddingId?: string;
   purchasedAtIso: string;
 }
 
@@ -1555,6 +1617,9 @@ export interface UserMembershipSnapshot {
   memoriesBookEntitled: boolean;
   customDomainEntitled: boolean;
   purchasedAddOns: PurchasedAddOnRecord[];
+  /** Non-exclusive higher-tier hero designs unlocked individually via ₹99 add-on (scoped by celebration or account) */
+  unlockedHeroDesignIds?: string[];
+  unlockedHeroDesignsByWedding?: Record<string, string[]>;
   featureEntitlements?: FeatureEntitlementKey[];
   totalPaidPaise: number;
   isComplimentary: boolean;
@@ -1597,6 +1662,7 @@ export interface MembershipOrderRecord {
   designPackageId?: DesignAssistancePackageId;
   designPackageName?: string;
   designWebsitesCount?: number;
+  unlockedHeroDesignId?: string;
   subtotalBeforeDiscountsPaise: number;
   promoCode?: string;
   promoDiscountPaise: number;
@@ -2149,10 +2215,11 @@ export function calculatePackageBuilderSummary(params: {
           selectedPlan.tierOrder >= addOn.includedFromTierOrder) ||
         (addOn.entitlementGranted === 'remove_shagunshri_branding' &&
           selectedPlan.removeBrandingIncluded) ||
-        Boolean(
-          addOn.entitlementGranted &&
-            currentMembership?.featureEntitlements?.includes(addOn.entitlementGranted)
-        );
+        (addOn.id !== 'addon_premium_hero_design' &&
+          Boolean(
+            addOn.entitlementGranted &&
+              currentMembership?.featureEntitlements?.includes(addOn.entitlementGranted)
+          ));
 
       if (isIncluded) {
         skippedIncludedAddOnIds.push(addOn.id);
@@ -2934,12 +3001,21 @@ export interface WebsiteStudioEntitlementSnapshot {
   planName: string;
   isReadOnlyExpired: boolean;
   unlockedThemesLimit: number;
+  headerDesignsLimit: number;
+  photoFramesLimit: number;
+  dividersLimit: number;
+  unlockedHeroDesignIds: string[];
   canCustomiseColours: boolean;
   canEditPhotoGallery: boolean;
   canCustomiseFonts: boolean;
   canEditStoryTimeline: boolean;
   canReorderSections: boolean;
   canEditSectionCopy: boolean;
+  canUseAdvancedHeroStyling: boolean; // Saubhagya+ (Tier 2)
+  canUseAnimatedDividers: boolean;    // Utsav+ (Tier 3)
+  canUseLayeredHeroEffects: boolean;  // Maharaja+ (Tier 4)
+  canUseAdvancedDecorPositioning: boolean; // Rajsi+ (Tier 5)
+  canUseShahiExclusiveHeroDesigns: boolean; // Shahi (Tier 6)
   canUseStandardAnimations: boolean;
   canUsePremiumAnimations: boolean;
   canUseExclusiveAnimations: boolean;
@@ -2968,9 +3044,167 @@ const TIER_THEME_ALLOWANCE_MAP: Record<number, number> = {
   6: 23,
 };
 
+export function getUnlockedHeroDesignsForWedding(
+  membership: UserMembershipSnapshot,
+  weddingId?: string
+): string[] {
+  const fromPurchased = (membership.purchasedAddOns || [])
+    .filter(
+      (a) =>
+        a.addOnId === 'addon_premium_hero_design' &&
+        a.targetHeroDesignId &&
+        (!weddingId || !a.targetWeddingId || a.targetWeddingId === weddingId)
+    )
+    .map((a) => a.targetHeroDesignId!);
+  const scopedMap =
+    weddingId && membership.unlockedHeroDesignsByWedding?.[weddingId]
+      ? membership.unlockedHeroDesignsByWedding[weddingId]
+      : [];
+  const legacyGlobal =
+    !weddingId && membership.unlockedHeroDesignIds ? membership.unlockedHeroDesignIds : [];
+  return Array.from(new Set([...fromPurchased, ...scopedMap, ...legacyGlobal]));
+}
+
+export function isHeroDesignEntitled(
+  heroDesignId: HeroDesignId | string | undefined,
+  membership: UserMembershipSnapshot,
+  weddingId?: string,
+  plans: MembershipPlanSpec[] = DEFAULT_MEMBERSHIP_PLANS
+): boolean {
+  if (!heroDesignId) return true;
+  const spec = HERO_DESIGNS_CATALOG.find((d) => d.id === heroDesignId);
+  if (!spec) return false;
+  const plan = plans.find((p) => p.id === membership.planId);
+  const tierOrder = plan?.tierOrder ?? membership.tierOrder ?? 0;
+  if (tierOrder >= spec.minTierOrder) return true;
+  // Shahi Exclusive designs NEVER unlock via ₹99 add-on
+  if (spec.isShahiExclusive || spec.minTierOrder >= 6) return false;
+  // ₹99 Premium Hero Design individual celebration unlock (requires paid plan tierOrder >= 1)
+  if (tierOrder < 1 && membership.baseJoiningFeePaise <= 0) return false;
+  const unlockedIds = getUnlockedHeroDesignsForWedding(membership, weddingId);
+  return unlockedIds.includes(spec.id);
+}
+
+export function isHeroPhotoFrameEntitled(
+  frameId: HeroPhotoFrameId | string | undefined,
+  tierOrder: number
+): boolean {
+  if (!frameId) return true;
+  const spec = HERO_PHOTO_FRAMES.find((f) => f.id === frameId);
+  if (!spec) return false;
+  return tierOrder >= spec.minTierOrder;
+}
+
+export function isHeroDividerEntitled(
+  dividerId: HeroDividerId | string | undefined,
+  tierOrder: number
+): boolean {
+  if (!dividerId) return true;
+  const spec = HERO_DECORATIVE_DIVIDERS.find((d) => d.id === dividerId);
+  if (!spec) return false;
+  return tierOrder >= spec.minTierOrder;
+}
+
+export function canPurchaseHeroDesignAddOn(params: {
+  heroDesignId: HeroDesignId | string;
+  membership: UserMembershipSnapshot;
+  weddingId?: string;
+}): { allowed: boolean; reason?: string } {
+  const { heroDesignId, membership, weddingId } = params;
+  const spec = HERO_DESIGNS_CATALOG.find((d) => d.id === heroDesignId);
+  if (!spec) {
+    return { allowed: false, reason: 'Selected header design was not found.' };
+  }
+  if (spec.isShahiExclusive || spec.minTierOrder >= 6) {
+    return {
+      allowed: false,
+      reason:
+        'Shahi Exclusive designs (Shahi Darbar, Eternal Royalty, Maharaja Signature) are exclusive to the Shahi membership and cannot be purchased via the ₹99 add-on.',
+    };
+  }
+  const isPaidMember =
+    membership.tierOrder >= 1 || membership.baseJoiningFeePaise > 0;
+  if (!isPaidMember) {
+    return {
+      allowed: false,
+      reason:
+        'The ₹99 Premium Hero Design add-on is available to Samriddhi (₹499) and higher paid memberships.',
+    };
+  }
+  if (isHeroDesignEntitled(spec.id, membership, weddingId)) {
+    return {
+      allowed: false,
+      reason: `"${spec.name}" is already unlocked on this celebration website (duplicate purchase prevented).`,
+    };
+  }
+  return { allowed: true };
+}
+
+export function validateHeroCustomisationForPublish(params: {
+  heroDesignId?: string;
+  heroPhotoFrameId?: string;
+  heroDividerId?: string;
+  heroAnimatedDivider?: boolean;
+  heroPhotoPlacement?: string;
+  heroDecorIntensity?: string;
+  previousPublishedConfig?: {
+    heroDesignId?: string;
+    heroPhotoFrameId?: string;
+    heroDividerId?: string;
+  };
+  membership: UserMembershipSnapshot;
+  weddingId?: string;
+  plans?: MembershipPlanSpec[];
+}): { valid: boolean; error?: string } {
+  const { membership, weddingId, plans = DEFAULT_MEMBERSHIP_PLANS } = params;
+  const plan = plans.find((p) => p.id === membership.planId);
+  const tierOrder = plan?.tierOrder ?? membership.tierOrder ?? 0;
+
+  if (
+    params.heroDesignId &&
+    params.heroDesignId !== params.previousPublishedConfig?.heroDesignId &&
+    !isHeroDesignEntitled(params.heroDesignId, membership, weddingId, plans)
+  ) {
+    const spec = HERO_DESIGNS_CATALOG.find((d) => d.id === params.heroDesignId);
+    return {
+      valid: false,
+      error: spec?.isShahiExclusive
+        ? `"${spec.name}" is a Shahi Exclusive design. Upgrade to the Shahi suite to publish with this design.`
+        : `"${spec?.name || params.heroDesignId}" requires ${spec?.tierName || 'a higher membership'} or the ₹99 Premium Hero Design add-on before publishing.`,
+    };
+  }
+
+  if (
+    params.heroPhotoFrameId &&
+    params.heroPhotoFrameId !== params.previousPublishedConfig?.heroPhotoFrameId &&
+    !isHeroPhotoFrameEntitled(params.heroPhotoFrameId, tierOrder)
+  ) {
+    const fSpec = HERO_PHOTO_FRAMES.find((f) => f.id === params.heroPhotoFrameId);
+    return {
+      valid: false,
+      error: `Photograph frame "${fSpec?.name || params.heroPhotoFrameId}" requires ${fSpec?.tierName || 'a higher membership'} before publishing.`,
+    };
+  }
+
+  if (
+    params.heroDividerId &&
+    params.heroDividerId !== params.previousPublishedConfig?.heroDividerId &&
+    !isHeroDividerEntitled(params.heroDividerId, tierOrder)
+  ) {
+    const dSpec = HERO_DECORATIVE_DIVIDERS.find((d) => d.id === params.heroDividerId);
+    return {
+      valid: false,
+      error: `Decorative divider "${dSpec?.name || params.heroDividerId}" requires ${dSpec?.tierName || 'a higher membership'} before publishing.`,
+    };
+  }
+
+  return { valid: true };
+}
+
 export function evaluateWebsiteStudioEntitlements(
   membership: UserMembershipSnapshot,
-  plans: MembershipPlanSpec[] = DEFAULT_MEMBERSHIP_PLANS
+  plans: MembershipPlanSpec[] = DEFAULT_MEMBERSHIP_PLANS,
+  weddingId?: string
 ): WebsiteStudioEntitlementSnapshot {
   const plan = plans.find((p) => p.id === membership.planId);
   const tierOrder = plan?.tierOrder ?? membership.tierOrder ?? 0;
@@ -3011,6 +3245,10 @@ export function evaluateWebsiteStudioEntitlements(
   const baseLimit = TIER_THEME_ALLOWANCE_MAP[tierOrder] ?? plan?.themesAllowance ?? 2;
   const hasExclusiveUnlock =
     tierOrder >= 6 || granted.has('exclusive_luxury_website_themes');
+  const unlockedHeroDesignIds = getUnlockedHeroDesignsForWedding(
+    membership,
+    weddingId || membership.weddingId
+  );
 
   return {
     tierOrder,
@@ -3018,12 +3256,21 @@ export function evaluateWebsiteStudioEntitlements(
     planName: plan?.name || membership.planName || 'Shubh',
     isReadOnlyExpired: expiry.isExpired,
     unlockedThemesLimit: hasExclusiveUnlock ? 23 : baseLimit,
+    headerDesignsLimit: TIER_HEADER_ALLOWANCE[tierOrder] ?? plan?.headerDesignsAllowance ?? 3,
+    photoFramesLimit: TIER_FRAME_ALLOWANCE[tierOrder] ?? plan?.photoFramesAllowance ?? 2,
+    dividersLimit: TIER_DIVIDER_ALLOWANCE[tierOrder] ?? plan?.dividersAllowance ?? 3,
+    unlockedHeroDesignIds,
     canCustomiseColours: tierOrder >= 1 || granted.has('custom_website_colours'),
     canEditPhotoGallery: tierOrder >= 1 || granted.has('photo_gallery'),
     canCustomiseFonts: tierOrder >= 2 || granted.has('custom_fonts'),
     canEditStoryTimeline: tierOrder >= 2 || granted.has('story_timeline'),
     canReorderSections: tierOrder >= 3 || granted.has('custom_section_arrangements'),
     canEditSectionCopy: tierOrder >= 2,
+    canUseAdvancedHeroStyling: tierOrder >= 2 || granted.has('custom_fonts'),
+    canUseAnimatedDividers: tierOrder >= 3 || granted.has('animated_website_entrance'),
+    canUseLayeredHeroEffects: tierOrder >= 4 || granted.has('premium_animations'),
+    canUseAdvancedDecorPositioning: tierOrder >= 5 || granted.has('custom_website_layouts'),
+    canUseShahiExclusiveHeroDesigns: tierOrder >= 6,
     canUseStandardAnimations:
       tierOrder >= 3 || granted.has('animated_website_entrance'),
     canUsePremiumAnimations:

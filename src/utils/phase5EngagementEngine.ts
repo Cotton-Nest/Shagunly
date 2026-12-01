@@ -171,7 +171,8 @@ export type UiTranslationKey =
   | 'tile_close_section'
   | 'tile_open_indicator'
   | 'tile_digital_invite_open_card'
-  | 'tile_digital_invite_empty';
+  | 'tile_digital_invite_empty'
+  | 'hero_celebration_welcome_kicker';
 
 export const UI_TRANSLATION_DICTIONARY: Record<
   SupportedLanguageCode,
@@ -262,6 +263,7 @@ export const UI_TRANSLATION_DICTIONARY: Record<
     tile_open_indicator: 'Tap to Open',
     tile_digital_invite_open_card: 'Open Full Digital Card',
     tile_digital_invite_empty: 'The host family is finalising the published Digital Invitation Card. Meanwhile, explore schedules, RSVP info, and gift wishlist below.',
+    hero_celebration_welcome_kicker: 'Celebration Website & Blessings',
   },
   hi: {
     nav_overview: 'समारोह परिचय',
@@ -348,6 +350,7 @@ export const UI_TRANSLATION_DICTIONARY: Record<
     tile_open_indicator: 'खोलने के लिए टैप करें',
     tile_digital_invite_open_card: 'पूर्ण डिजिटल कार्ड खोलें',
     tile_digital_invite_empty: 'मेजबान परिवार शीघ्र ही प्रकाशित डिजिटल निमंत्रण कार्ड जोड़ रहा है। तब तक आप कार्यक्रम, आरएसवीपी और विशलिस्ट देख सकते हैं।',
+    hero_celebration_welcome_kicker: 'स्नेहिल उत्सव वेबसाइट एवं आशीर्वाद',
   },
 };
 

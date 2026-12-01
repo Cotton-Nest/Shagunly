@@ -32,6 +32,14 @@ import {
   type WebsiteThemeExtendedSpec,
 } from '../data/websiteThemes';
 import {
+  HERO_DECORATIVE_DIVIDERS,
+  HERO_PHOTO_FRAMES,
+  resolveHeroDesignSpec,
+  type HeroDesignId,
+  type HeroDividerId,
+  type HeroPhotoFrameId,
+} from '../data/heroDesigns';
+import {
   WEBSITE_SECTION_CATALOG,
   sanitizeStudioCopy,
 } from './websiteStudioEngine';
@@ -143,6 +151,13 @@ export interface WizardStudioDraft {
   customBackgroundImageUrl: string;
   musicEnabled: boolean;
   musicTrackId: WebsiteMusicTrackId;
+  heroDesignId: HeroDesignId;
+  heroPhotoFrameId: HeroPhotoFrameId;
+  heroDividerId: HeroDividerId;
+  heroTagline: string;
+  heroAnimatedDivider: boolean;
+  heroPhotoPlacement: 'auto' | 'top' | 'left' | 'right' | 'background';
+  heroDecorIntensity: 'minimal' | 'balanced' | 'grand';
 
   // Step 3: Media, Copy, Sections, Gallery & Privacy
   heroImage: string;
@@ -226,6 +241,7 @@ export function buildInitialWizardDraft(
   const themeSpec =
     ALL_WEBSITE_THEMES.find((t) => t.id === prof.recommendedThemeId) ||
     ALL_WEBSITE_THEMES[0];
+  const defaultHeroSpec = resolveHeroDesignSpec(undefined, catSlug);
 
   const defaultPartnerOne =
     prof.slug === 'wedding'
@@ -271,6 +287,19 @@ export function buildInitialWizardDraft(
     customBackgroundImageUrl: '',
     musicEnabled: false,
     musicTrackId: 'shehnai-morning',
+    heroDesignId: defaultHeroSpec.id,
+    heroPhotoFrameId:
+      HERO_PHOTO_FRAMES.find(
+        (f) => f.id === defaultHeroSpec.defaultFrameId && f.minTierOrder === 0
+      )?.id || 'soft-rounded',
+    heroDividerId:
+      HERO_DECORATIVE_DIVIDERS.find(
+        (d) => d.id === defaultHeroSpec.defaultDividerId && d.minTierOrder === 0
+      )?.id || 'hairline-gold',
+    heroTagline: '',
+    heroAnimatedDivider: false,
+    heroPhotoPlacement: 'auto',
+    heroDecorIntensity: 'balanced',
 
     heroImage: SHAGUNLY_IMAGES.heroWedding,
     coupleImage: SHAGUNLY_IMAGES.demoCouple,
@@ -458,6 +487,14 @@ export function convertWizardDraftToPreviewWeddingData(
       sections: syncedSections,
       celebrationTitle: sanitizeStudioCopy(draft.celebrationTitle, 110),
       celebrationTime: sanitizeStudioCopy(draft.celebrationTime, 60),
+      heroDesignId: draft.heroDesignId,
+      heroDesignVersion: resolveHeroDesignSpec(draft.heroDesignId, draft.celebrationCategory).version,
+      heroPhotoFrameId: draft.heroPhotoFrameId,
+      heroDividerId: draft.heroDividerId,
+      heroTagline: sanitizeStudioCopy(draft.heroTagline, 120),
+      heroAnimatedDivider: draft.heroAnimatedDivider,
+      heroPhotoPlacement: draft.heroPhotoPlacement,
+      heroDecorIntensity: draft.heroDecorIntensity,
       venueDirectionsNote: draft.venueDirectionsNote,
       venueMapQuery: draft.venueMapQuery,
       hideShagunShriBranding: draft.hideShagunShriBranding,
@@ -538,6 +575,22 @@ export function evaluateStudioReadiness(params: {
 
   const themeRequiresHigherTier =
     activeTheme.minTierOrder > entitlements.tierOrder;
+  const heroSpec = resolveHeroDesignSpec(draft.heroDesignId, draft.celebrationCategory);
+  const frameSpec =
+    HERO_PHOTO_FRAMES.find((f) => f.id === draft.heroPhotoFrameId) || HERO_PHOTO_FRAMES[0];
+  const dividerSpec =
+    HERO_DECORATIVE_DIVIDERS.find((d) => d.id === draft.heroDividerId) ||
+    HERO_DECORATIVE_DIVIDERS[0];
+  const heroDesignUnlockedViaAddon =
+    !heroSpec.isShahiExclusive &&
+    entitlements.tierOrder >= 1 &&
+    (entitlements.unlockedHeroDesignIds || []).includes(heroSpec.id);
+  const heroDesignNeedsUpgrade =
+    heroSpec.minTierOrder > entitlements.tierOrder && !heroDesignUnlockedViaAddon;
+  const heroFrameNeedsUpgrade = frameSpec.minTierOrder > entitlements.tierOrder;
+  const heroDividerNeedsUpgrade = dividerSpec.minTierOrder > entitlements.tierOrder;
+  const heroStylingNeedsUpgrade =
+    heroDesignNeedsUpgrade || heroFrameNeedsUpgrade || heroDividerNeedsUpgrade;
   const hasCredit = usageSummary.celebrationsRemaining > 0;
 
   const normalizedIdentity = normalizeWebsiteIdentityConfig(draft.websiteIdentity);
@@ -588,6 +641,21 @@ export function evaluateStudioReadiness(params: {
         : `Included cleanly in your ${entitlements.planName} tier.`,
       status: themeRequiresHigherTier ? 'upgrade_required' : 'ready',
       jumpStep: 2,
+    },
+    {
+      id: 'hero_design',
+      label: `Header & Hero: ${heroSpec.name}`,
+      detail: heroDesignNeedsUpgrade
+        ? heroSpec.isShahiExclusive
+          ? `${heroSpec.name} is Shahi Exclusive — upgrade to Shahi to publish.`
+          : `Previewing "${heroSpec.name}" (${heroSpec.tierName}). Unlock for ₹99 on any paid plan or upgrade to ${heroSpec.tierName}.`
+        : heroFrameNeedsUpgrade
+        ? `Photo frame "${frameSpec.name}" requires ${frameSpec.tierName} before publishing.`
+        : heroDividerNeedsUpgrade
+        ? `Decorative divider "${dividerSpec.name}" requires ${dividerSpec.tierName} before publishing.`
+        : `Hero layout, "${frameSpec.name}" frame & "${dividerSpec.name}" divider ready.`,
+      status: heroStylingNeedsUpgrade ? 'upgrade_required' : 'ready',
+      jumpStep: 3,
     },
     {
       id: 'cover',
@@ -656,7 +724,11 @@ export function evaluateStudioReadiness(params: {
   const readyCount = items.filter((i) => i.status === 'ready').length;
   const hasPublishBlockers = !hasDetails || !hasHonoree;
   const requiresUpgradeForPublish =
-    !hasCredit || themeRequiresHigherTier || !wishlistWithinPlan || identityNeedsUpgrade;
+    !hasCredit ||
+    themeRequiresHigherTier ||
+    heroStylingNeedsUpgrade ||
+    !wishlistWithinPlan ||
+    identityNeedsUpgrade;
 
   return {
     items,

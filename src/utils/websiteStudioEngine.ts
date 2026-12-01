@@ -30,6 +30,14 @@ import {
   resolveWebsiteThemeSpec,
   type WebsiteFontPairingId,
 } from '../data/websiteThemes';
+import {
+  HERO_DECORATIVE_DIVIDERS,
+  HERO_DESIGNS_CATALOG,
+  HERO_PHOTO_FRAMES,
+  type HeroDesignId,
+  type HeroDividerId,
+  type HeroPhotoFrameId,
+} from '../data/heroDesigns';
 import { SHAGUNLY_IMAGES } from '../data/shagunlyData';
 import { normalizeWebsiteIdentityConfig } from './celebrationBrandingEngine';
 
@@ -982,6 +990,39 @@ export function buildResolvedWebsiteStudioConfig(
       existing?.childPrivacySafeDefaults ?? isChildOrientedCategory(wedding.celebrationCategory),
     celebrationTitle: sanitizeStudioCopy(existing?.celebrationTitle, 110),
     celebrationTime: sanitizeStudioCopy(existing?.celebrationTime, 60),
+    heroDesignId:
+      existing?.heroDesignId && HERO_DESIGNS_CATALOG.some((d) => d.id === existing.heroDesignId)
+        ? (existing.heroDesignId as HeroDesignId)
+        : undefined,
+    heroDesignVersion:
+      existing?.heroDesignVersion ??
+      HERO_DESIGNS_CATALOG.find((d) => d.id === existing?.heroDesignId)?.version,
+    heroPhotoFrameId:
+      existing?.heroPhotoFrameId &&
+      HERO_PHOTO_FRAMES.some((f) => f.id === existing.heroPhotoFrameId)
+        ? (existing.heroPhotoFrameId as HeroPhotoFrameId)
+        : undefined,
+    heroDividerId:
+      existing?.heroDividerId &&
+      HERO_DECORATIVE_DIVIDERS.some((d) => d.id === existing.heroDividerId)
+        ? (existing.heroDividerId as HeroDividerId)
+        : undefined,
+    heroTagline: sanitizeStudioCopy(existing?.heroTagline, 120),
+    heroAnimatedDivider: Boolean(existing?.heroAnimatedDivider),
+    heroPhotoPlacement:
+      existing?.heroPhotoPlacement === 'top' ||
+      existing?.heroPhotoPlacement === 'left' ||
+      existing?.heroPhotoPlacement === 'right' ||
+      existing?.heroPhotoPlacement === 'background' ||
+      existing?.heroPhotoPlacement === 'auto'
+        ? existing.heroPhotoPlacement
+        : 'auto',
+    heroDecorIntensity:
+      existing?.heroDecorIntensity === 'minimal' ||
+      existing?.heroDecorIntensity === 'balanced' ||
+      existing?.heroDecorIntensity === 'grand'
+        ? existing.heroDecorIntensity
+        : 'balanced',
     sectionVisibility,
   };
 
@@ -1123,6 +1164,9 @@ export function serializeCompactWebsiteConfigSummary(
     rb: Boolean(config.hideShagunShriBranding),
     hm: config.websiteIdentity?.headerMode || 'monogram',
     ms: config.websiteIdentity?.monogramStyle || 'royal-crest',
+    hd: config.heroDesignId || '',
+    hf: config.heroPhotoFrameId || '',
+    hv: config.heroDividerId || '',
     sec: (config.sections || [])
       .filter((s) => s.enabled)
       .map((s) => s.id)

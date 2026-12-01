@@ -13,8 +13,16 @@ import { useTenant } from '../context/TenantContext';
 import {
   MembershipPlanId,
   calculatePackageBuilderSummary,
+  canPurchaseHeroDesignAddOn,
   formatPaiseToInrDisplay,
+  isHeroDesignEntitled,
+  isHeroDividerEntitled,
+  isHeroPhotoFrameEntitled,
 } from '../data/membershipArchitecture';
+import {
+  TIER_HEADER_ALLOWANCE,
+  resolveHeroDesignSpec,
+} from '../data/heroDesigns';
 import { DemoWeddingData } from '../data/shagunlyData';
 
 interface UpgradeToPublishModalProps {
@@ -56,12 +64,65 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
   );
 
   const singleCreditAddOn = useMemo(
-    () => addOnPackages.find((a) => a.id === 'addon_event_1' && a.isEnabled),
+    () =>
+      addOnPackages.find(
+        (a) => (a.id === 'addon_events_1' || a.id === 'addon_event_1') && a.isEnabled
+      ),
     [addOnPackages]
   );
 
-  const [purchaseMode, setPurchaseMode] = useState<'upgrade_plan' | 'buy_credit_addon'>(
-    isCurrentlyFreeShubh ? 'upgrade_plan' : 'buy_credit_addon'
+  const heroDesignAddOn = useMemo(
+    () => addOnPackages.find((a) => a.id === 'addon_premium_hero_design' && a.isEnabled),
+    [addOnPackages]
+  );
+
+  const selectedHeroId = wedding.themeConfig?.heroDesignId;
+  const selectedHeroSpec = useMemo(
+    () => (selectedHeroId ? resolveHeroDesignSpec(selectedHeroId, wedding.celebrationCategory) : undefined),
+    [selectedHeroId, wedding.celebrationCategory]
+  );
+
+  const heroNeedsUnlockOnly = useMemo(() => {
+    if (isCurrentlyFreeShubh || !selectedHeroId || !selectedHeroSpec) return false;
+    const designEntitled = isHeroDesignEntitled(
+      selectedHeroId,
+      currentMembership,
+      weddingId,
+      membershipPlans
+    );
+    if (designEntitled) return false;
+    const frameEntitled = isHeroPhotoFrameEntitled(
+      wedding.themeConfig?.heroPhotoFrameId,
+      currentMembership.tierOrder
+    );
+    const dividerEntitled = isHeroDividerEntitled(
+      wedding.themeConfig?.heroDividerId,
+      currentMembership.tierOrder
+    );
+    const hasCredit =
+      wedding.publicationStatus === 'published' || usageSummary.celebrationsRemaining > 0;
+    const addOnAllowed = canPurchaseHeroDesignAddOn({
+      heroDesignId: selectedHeroId,
+      membership: currentMembership,
+      weddingId,
+    }).allowed;
+    return Boolean(heroDesignAddOn && addOnAllowed && frameEntitled && dividerEntitled && hasCredit);
+  }, [
+    isCurrentlyFreeShubh,
+    selectedHeroId,
+    selectedHeroSpec,
+    currentMembership,
+    weddingId,
+    membershipPlans,
+    wedding.themeConfig?.heroPhotoFrameId,
+    wedding.themeConfig?.heroDividerId,
+    wedding.publicationStatus,
+    usageSummary.celebrationsRemaining,
+    heroDesignAddOn,
+  ]);
+
+  const [purchaseMode, setPurchaseMode] = useState<'upgrade_plan' | 'buy_credit_addon' | 'buy_hero_addon'>(
+    heroNeedsUnlockOnly ? 'buy_hero_addon' : isCurrentlyFreeShubh ? 'upgrade_plan' : 'buy_credit_addon'
   );
   const [selectedPlanId, setSelectedPlanId] = useState<MembershipPlanId>(
     isCurrentlyFreeShubh ? 'saubhagya' : currentMembership.planId
@@ -70,14 +131,17 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const effectiveAddOns = useMemo<Record<string, number>>(() => {
+    if (!isCurrentlyFreeShubh && purchaseMode === 'buy_hero_addon' && heroDesignAddOn && heroNeedsUnlockOnly) {
+      return { [heroDesignAddOn.id]: 1 };
+    }
     if (!isCurrentlyFreeShubh && purchaseMode === 'buy_credit_addon' && singleCreditAddOn) {
       return { [singleCreditAddOn.id]: 1 };
     }
     return {};
-  }, [isCurrentlyFreeShubh, purchaseMode, singleCreditAddOn]);
+  }, [isCurrentlyFreeShubh, purchaseMode, heroDesignAddOn, heroNeedsUnlockOnly, singleCreditAddOn]);
 
   const effectivePlanId: MembershipPlanId =
-    !isCurrentlyFreeShubh && purchaseMode === 'buy_credit_addon'
+    !isCurrentlyFreeShubh && (purchaseMode === 'buy_credit_addon' || purchaseMode === 'buy_hero_addon')
       ? currentMembership.planId
       : selectedPlanId;
 
@@ -115,6 +179,9 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
       selectedAddOnQuantities: effectiveAddOns,
       promoCode: promoCodeInput,
       resumePublishWeddingId: weddingId,
+      targetHeroDesignId:
+        purchaseMode === 'buy_hero_addon' && selectedHeroId ? selectedHeroId : undefined,
+      targetWeddingId: purchaseMode === 'buy_hero_addon' ? weddingId : undefined,
     });
 
     if (!result.success) {
@@ -148,6 +215,8 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
               {reasonMessage ||
                 (isCurrentlyFreeShubh
                   ? 'Your design work is safely saved as a private draft. Free Shubh Previews include 0 Website Publication Credits — choose a one-time membership below to publish live.'
+                  : heroNeedsUnlockOnly && selectedHeroSpec
+                  ? `Your selected header design "${selectedHeroSpec.name}" is above ${currentMembership.planName}. Unlock it for this celebration for ₹99 or upgrade your membership tier.`
                   : `You have used ${usageSummary.celebrationsUsed} of ${usageSummary.totalCelebrationAllowance} Website Publication Credits on ${currentMembership.planName}. Upgrade your membership or add +1 Website Publication Credit to publish.`)}
             </p>
           </div>
@@ -164,24 +233,44 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
         {/* Body */}
         <div className="p-6 space-y-5 text-xs">
           {/* Option Switcher for existing paid hosts */}
-          {!isCurrentlyFreeShubh && singleCreditAddOn && (
+          {!isCurrentlyFreeShubh && (singleCreditAddOn || heroNeedsUnlockOnly) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setPurchaseMode('buy_credit_addon')}
-                className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                  purchaseMode === 'buy_credit_addon'
-                    ? 'border-[#782F40] bg-[#782F40]/5'
-                    : 'border-[#E4D5C3] bg-[#FAF7F2]'
-                }`}
-              >
-                <div className="font-bold text-[#782F40]">
-                  Add +1 Website Publication Credit ({formatPaiseToInrDisplay(singleCreditAddOn.feePaise)})
-                </div>
-                <div className="text-[11px] text-[#262626]/70 mt-0.5">
-                  Publish 1 additional website under your existing {currentMembership.planName} shared guest &amp; validity pool.
-                </div>
-              </button>
+              {heroNeedsUnlockOnly && heroDesignAddOn && selectedHeroSpec && (
+                <button
+                  type="button"
+                  onClick={() => setPurchaseMode('buy_hero_addon')}
+                  className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                    purchaseMode === 'buy_hero_addon'
+                      ? 'border-[#782F40] bg-[#782F40]/5'
+                      : 'border-[#E4D5C3] bg-[#FAF7F2]'
+                  }`}
+                >
+                  <div className="font-bold text-[#782F40]">
+                    Unlock “{selectedHeroSpec.name}” ({formatPaiseToInrDisplay(heroDesignAddOn.feePaise)})
+                  </div>
+                  <div className="text-[11px] text-[#262626]/70 mt-0.5">
+                    One-time ₹99 unlock for this celebration website only (does not add credits, guests, or full tier features).
+                  </div>
+                </button>
+              )}
+              {singleCreditAddOn && !heroNeedsUnlockOnly && (
+                <button
+                  type="button"
+                  onClick={() => setPurchaseMode('buy_credit_addon')}
+                  className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                    purchaseMode === 'buy_credit_addon'
+                      ? 'border-[#782F40] bg-[#782F40]/5'
+                      : 'border-[#E4D5C3] bg-[#FAF7F2]'
+                  }`}
+                >
+                  <div className="font-bold text-[#782F40]">
+                    Add +1 Website Publication Credit ({formatPaiseToInrDisplay(singleCreditAddOn.feePaise)})
+                  </div>
+                  <div className="text-[11px] text-[#262626]/70 mt-0.5">
+                    Publish 1 additional website under your existing {currentMembership.planName} shared guest &amp; validity pool.
+                  </div>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -201,7 +290,7 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
                   Upgrade Membership Tier (Credit Applied)
                 </div>
                 <div className="text-[11px] text-[#262626]/70 mt-0.5">
-                  Get more Website Publication Credits, guests, and extended validity with existing base fee credited.
+                  Unlock more Header Designs, Frames, Dividers, Publication Credits, and Guests with existing fee credited.
                 </div>
               </button>
             </div>
@@ -250,7 +339,10 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
                         {plan.eventLimit === 1 ? 'Credit' : 'Credits'}
                       </div>
                       <div>{plan.guestLimit.toLocaleString('en-IN')} shared guests</div>
-                      <div>{plan.validityDays} days validity</div>
+                      <div>
+                        {plan.headerDesignsAllowance ?? TIER_HEADER_ALLOWANCE[plan.tierOrder] ?? 3} Header Designs ·{' '}
+                        {plan.validityDays}d
+                      </div>
                     </div>
                   </button>
                 );
@@ -281,8 +373,11 @@ export const UpgradeToPublishModal: React.FC<UpgradeToPublishModalProps> = ({
             <div className="pt-3 border-t border-[#E4D5C3] space-y-1.5 tabular-nums">
               <div className="flex items-center justify-between">
                 <span>
-                  {summary.selectedPlan.name} Membership
-                  {Object.keys(effectiveAddOns).length > 0 ? ' + Add-On Website Credit' : ''}
+                  {purchaseMode === 'buy_hero_addon' && selectedHeroSpec
+                    ? `Single Hero Design Unlock (${selectedHeroSpec.name})`
+                    : `${summary.selectedPlan.name} Membership${
+                        Object.keys(effectiveAddOns).length > 0 ? ' + Add-On Website Credit' : ''
+                      }`}
                 </span>
                 <span className="font-semibold">
                   {formatPaiseToInrDisplay(summary.subtotalBeforeDiscountPaise)}

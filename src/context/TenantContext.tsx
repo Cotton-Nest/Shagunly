@@ -79,13 +79,16 @@ import {
   INITIAL_SEEDED_GUESTS,
   calculatePackageBuilderSummary,
   calculateSeparatedRevenueReport,
+  canPurchaseHeroDesignAddOn,
   evaluateMembershipExpiry,
   evaluateWebsiteStudioEntitlements,
   createInitialFreeShubhMembership,
   getGuestInvitedAttendees,
   normalizeGuestRecord,
   normalizeGuestRsvpForDisplay,
+  validateHeroCustomisationForPublish,
 } from '../data/membershipArchitecture';
+import { HERO_DESIGNS_CATALOG } from '../data/heroDesigns';
 import {
   type HostConsumedLedger,
   resolveOwnerUserIdForWedding,
@@ -491,12 +494,23 @@ interface TenantContextType {
     selectedAddOnQuantities: Record<string, number>;
     promoCode?: string;
     resumePublishWeddingId?: string;
+    targetHeroDesignId?: string;
+    targetWeddingId?: string;
   }) => {
     success: boolean;
     error?: string;
     membership?: UserMembershipSnapshot;
     order?: MembershipOrderRecord;
     autoPublishedWedding?: DemoWeddingData;
+  };
+  purchaseHeroDesignAddOnTestMode: (params: {
+    weddingId?: string;
+    heroDesignId: string;
+  }) => {
+    success: boolean;
+    error?: string;
+    membership?: UserMembershipSnapshot;
+    order?: MembershipOrderRecord;
   };
   reportGuestDirectUpiContribution: (input: SimulateContributionInput) => ContributionRecord;
   reconcileBahiKhataContribution: (
@@ -2052,6 +2066,36 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return {
         success: false,
         error: slugCheck.statusMessage,
+      };
+    }
+
+    const heroValidation = validateHeroCustomisationForPublish({
+      heroDesignId: merged.themeConfig?.heroDesignId,
+      heroPhotoFrameId: merged.themeConfig?.heroPhotoFrameId,
+      heroDividerId: merged.themeConfig?.heroDividerId,
+      heroAnimatedDivider: merged.themeConfig?.heroAnimatedDivider,
+      heroPhotoPlacement: merged.themeConfig?.heroPhotoPlacement,
+      heroDecorIntensity: merged.themeConfig?.heroDecorIntensity,
+      previousPublishedConfig:
+        base.publicationStatus === 'published'
+          ? {
+              heroDesignId: base.themeConfig?.heroDesignId,
+              heroPhotoFrameId: base.themeConfig?.heroPhotoFrameId,
+              heroDividerId: base.themeConfig?.heroDividerId,
+            }
+          : undefined,
+      membership: hostMembership,
+      weddingId,
+      plans: membershipPlans,
+    });
+    if (!heroValidation.valid) {
+      if (changes && Object.keys(safeChanges).length > 0) {
+        saveDraftChanges(weddingId, safeChanges);
+      }
+      return {
+        success: false,
+        requiresUpgrade: true,
+        error: heroValidation.error,
       };
     }
 
@@ -3791,6 +3835,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     selectedAddOnQuantities: Record<string, number>;
     promoCode?: string;
     resumePublishWeddingId?: string;
+    targetHeroDesignId?: string;
+    targetWeddingId?: string;
   }): {
     success: boolean;
     error?: string;
@@ -3812,8 +3858,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     const currentMembership = getUserMembershipForWedding(targetWeddingId);
+    const heroUnlockWeddingId = params.targetWeddingId || targetWeddingId;
+    const normalizedAddOnQuantities: Record<string, number> = {
+      ...params.selectedAddOnQuantities,
+    };
+    if ((normalizedAddOnQuantities.addon_premium_hero_design || 0) > 1) {
+      normalizedAddOnQuantities.addon_premium_hero_design = 1;
+    }
 
-    const hasAddOns = Object.values(params.selectedAddOnQuantities).some((q) => q > 0);
+    const hasAddOns = Object.values(normalizedAddOnQuantities).some((q) => q > 0);
     if (params.planId === 'shubh' && hasAddOns) {
       return {
         success: false,
@@ -3822,9 +3875,38 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
+    const targetPlanSpec =
+      membershipPlans.find((p) => p.id === params.planId) || membershipPlans[0];
+    let validatedHeroSpec: (typeof HERO_DESIGNS_CATALOG)[number] | undefined;
+    if ((normalizedAddOnQuantities.addon_premium_hero_design || 0) > 0) {
+      if (!params.targetHeroDesignId) {
+        return {
+          success: false,
+          error: 'Please select a specific non-exclusive header design to unlock via the ₹99 add-on.',
+        };
+      }
+      const heroCheck = canPurchaseHeroDesignAddOn({
+        heroDesignId: params.targetHeroDesignId,
+        membership: {
+          ...currentMembership,
+          planId: targetPlanSpec.id,
+          tierOrder: targetPlanSpec.tierOrder,
+          baseJoiningFeePaise: targetPlanSpec.joiningFeePaise,
+        },
+        weddingId: heroUnlockWeddingId,
+      });
+      if (!heroCheck.allowed) {
+        return {
+          success: false,
+          error: heroCheck.reason || 'Selected hero design cannot be unlocked via the ₹99 add-on.',
+        };
+      }
+      validatedHeroSpec = HERO_DESIGNS_CATALOG.find((d) => d.id === params.targetHeroDesignId);
+    }
+
     const summary = calculatePackageBuilderSummary({
       selectedPlanId: params.planId,
-      selectedAddOnQuantities: params.selectedAddOnQuantities,
+      selectedAddOnQuantities: normalizedAddOnQuantities,
       promoCodeInput: params.promoCode,
       currentMembership,
       plans: membershipPlans,
@@ -3839,7 +3921,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const purchasedAddOnsList = summary.lineItems.map((li) => ({
       addOnId: li.addOn.id,
-      name: li.addOn.name,
+      name:
+        li.addOn.id === 'addon_premium_hero_design' && validatedHeroSpec
+          ? `${li.addOn.name} (${validatedHeroSpec.name})`
+          : li.addOn.name,
       category: li.addOn.category,
       quantity: li.quantity,
       unitFeePaise: li.addOn.feePaise,
@@ -3848,6 +3933,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       eventsAdded: li.eventsAdded,
       validityDaysAdded: li.validityDaysAdded,
       entitlementGranted: li.entitlementGranted,
+      targetHeroDesignId:
+        li.addOn.id === 'addon_premium_hero_design' && validatedHeroSpec
+          ? validatedHeroSpec.id
+          : undefined,
+      targetWeddingId:
+        li.addOn.id === 'addon_premium_hero_design' && validatedHeroSpec
+          ? heroUnlockWeddingId
+          : undefined,
       purchasedAtIso: now.toISOString(),
     }));
 
@@ -3860,6 +3953,19 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const hasCustomDomainAddOn = purchasedAddOnsList.some(
       (a) => a.entitlementGranted === 'custom_domain_integration'
     );
+
+    const prevUnlockedGlobal = currentMembership.unlockedHeroDesignIds || [];
+    const prevUnlockedByWedding = currentMembership.unlockedHeroDesignsByWedding || {};
+    const prevForWedding = prevUnlockedByWedding[heroUnlockWeddingId] || [];
+    const nextUnlockedGlobal = validatedHeroSpec
+      ? Array.from(new Set([...prevUnlockedGlobal, validatedHeroSpec.id]))
+      : prevUnlockedGlobal;
+    const nextUnlockedByWedding = validatedHeroSpec
+      ? {
+          ...prevUnlockedByWedding,
+          [heroUnlockWeddingId]: Array.from(new Set([...prevForWedding, validatedHeroSpec.id])),
+        }
+      : prevUnlockedByWedding;
 
     const preservedAddOnGuests = upgradePolicy.preserveExistingAddOnsOnUpgrade
       ? currentMembership.addOnGuestsAllowance || 0
@@ -3930,11 +4036,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         selectedPlan.tierOrder >= 5 ||
         hasCustomDomainAddOn ||
         currentMembership.customDomainEntitled,
+      unlockedHeroDesignIds: nextUnlockedGlobal,
+      unlockedHeroDesignsByWedding: nextUnlockedByWedding,
       purchasedAddOns: [...currentMembership.purchasedAddOns, ...purchasedAddOnsList],
       featureEntitlements: Array.from(
         new Set([
           ...(selectedPlan.includedFeatureKeys || []),
           ...(currentMembership.featureEntitlements || []),
+          ...(validatedHeroSpec ? (['premium_hero_design'] as const) : []),
         ])
       ),
       totalPaidPaise: currentMembership.totalPaidPaise + summary.totalPayablePaise,
@@ -3954,8 +4063,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? 'addon_bundle'
         : 'membership_joining';
 
-    const itemsSummaryList = summary.lineItems.map(
-      (li) => `${li.addOn.name} × ${li.quantity}`
+    const itemsSummaryList = summary.lineItems.map((li) =>
+      li.addOn.id === 'addon_premium_hero_design' && validatedHeroSpec
+        ? `${li.addOn.name}: ${validatedHeroSpec.name} × 1`
+        : `${li.addOn.name} × ${li.quantity}`
     );
 
     const newOrder: MembershipOrderRecord = {
@@ -3986,6 +4097,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       totalPayablePaise: summary.totalPayablePaise,
       addOnItemsSummary:
         itemsSummaryList.length > 0 ? itemsSummaryList : ['Base Membership Activation'],
+      unlockedHeroDesignId: validatedHeroSpec?.id,
       isTestMode: true,
       isComplimentary: false,
       status: 'activated_test',
@@ -4035,9 +4147,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           upgradePolicy,
         }).summary;
 
+        const heroCheckPostUpgrade = validateHeroCustomisationForPublish({
+          heroDesignId: mergedDraft.themeConfig?.heroDesignId,
+          heroPhotoFrameId: mergedDraft.themeConfig?.heroPhotoFrameId,
+          heroDividerId: mergedDraft.themeConfig?.heroDividerId,
+          previousPublishedConfig:
+            draftToPublish.publicationStatus === 'published'
+              ? {
+                  heroDesignId: draftToPublish.themeConfig?.heroDesignId,
+                  heroPhotoFrameId: draftToPublish.themeConfig?.heroPhotoFrameId,
+                  heroDividerId: draftToPublish.themeConfig?.heroDividerId,
+                }
+              : undefined,
+          membership: newMembership,
+          weddingId: params.resumePublishWeddingId,
+          plans: membershipPlans,
+        });
+
         if (
-          alreadyConsumed ||
-          postUsage.celebrationsUsed < postUsage.totalCelebrationAllowance
+          heroCheckPostUpgrade.valid &&
+          (alreadyConsumed ||
+            postUsage.celebrationsUsed < postUsage.totalCelebrationAllowance)
         ) {
           const nowDisplay = now.toLocaleTimeString('en-IN', {
             hour: '2-digit',
@@ -4095,6 +4225,35 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       membership: newMembership,
       order: newOrder,
       autoPublishedWedding,
+    };
+  };
+
+  const purchaseHeroDesignAddOnTestMode = (params: {
+    weddingId?: string;
+    heroDesignId: string;
+  }) => {
+    const targetWeddingId = params.weddingId || activeWedding.id || 'wedding_aarav_ananya';
+    const currentMembership = getUserMembershipForWedding(targetWeddingId);
+    const check = canPurchaseHeroDesignAddOn({
+      heroDesignId: params.heroDesignId,
+      membership: currentMembership,
+      weddingId: targetWeddingId,
+    });
+    if (!check.allowed) {
+      return { success: false, error: check.reason };
+    }
+    const res = purchaseOrUpgradeMembershipTestMode({
+      weddingId: targetWeddingId,
+      planId: currentMembership.planId,
+      selectedAddOnQuantities: { addon_premium_hero_design: 1 },
+      targetHeroDesignId: params.heroDesignId,
+      targetWeddingId,
+    });
+    return {
+      success: res.success,
+      error: res.error,
+      membership: res.membership,
+      order: res.order,
     };
   };
 
@@ -6439,6 +6598,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         upgradePolicy,
         getUserMembershipForWedding,
         purchaseOrUpgradeMembershipTestMode,
+        purchaseHeroDesignAddOnTestMode,
         reportGuestDirectUpiContribution,
         reconcileBahiKhataContribution,
         bulkConfirmPendingContributions,

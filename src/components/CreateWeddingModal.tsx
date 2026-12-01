@@ -99,6 +99,8 @@ import {
   StudioLivePreviewPane,
   type StudioPreviewDevice,
 } from './studio/StudioLivePreviewPane';
+import { HeroDesignPicker } from './HeroDesignPicker';
+import { resolveHeroDesignSpec } from '../data/heroDesigns';
 import {
   HEADER_IDENTITY_MODES,
   MONOGRAM_STYLES,
@@ -155,6 +157,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     checkSlugAvailability,
     createOrRegisterCoupleTenant,
     publishWeddingChanges,
+    purchaseHeroDesignAddOnTestMode,
     setActiveWeddingById,
   } = useTenant();
 
@@ -369,6 +372,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           customBackgroundImageUrl: parsed.customBackgroundImageUrl ?? base.customBackgroundImageUrl,
           musicEnabled: parsed.musicEnabled ?? base.musicEnabled,
           musicTrackId: parsed.musicTrackId ?? base.musicTrackId,
+          heroDesignId: parsed.heroDesignId ?? base.heroDesignId,
+          heroPhotoFrameId: parsed.heroPhotoFrameId ?? base.heroPhotoFrameId,
+          heroDividerId: parsed.heroDividerId ?? base.heroDividerId,
+          heroTagline: parsed.heroTagline ?? base.heroTagline,
+          heroAnimatedDivider: Boolean(parsed.heroAnimatedDivider),
+          heroPhotoPlacement: parsed.heroPhotoPlacement ?? base.heroPhotoPlacement,
+          heroDecorIntensity: parsed.heroDecorIntensity ?? base.heroDecorIntensity,
           heroImage: parsed.heroImage ?? base.heroImage,
           coupleImage: parsed.coupleImage ?? base.coupleImage,
           heroImageTransform: parsed.heroImageTransform ?? base.heroImageTransform,
@@ -1123,6 +1133,17 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         sections: syncedSections,
         celebrationTitle: draft.celebrationTitle,
         celebrationTime: draft.celebrationTime,
+        heroDesignId: draft.heroDesignId,
+        heroDesignVersion: resolveHeroDesignSpec(
+          draft.heroDesignId,
+          draft.celebrationCategory
+        ).version,
+        heroPhotoFrameId: draft.heroPhotoFrameId,
+        heroDividerId: draft.heroDividerId,
+        heroTagline: draft.heroTagline,
+        heroAnimatedDivider: draft.heroAnimatedDivider,
+        heroPhotoPlacement: draft.heroPhotoPlacement,
+        heroDecorIntensity: draft.heroDecorIntensity,
         venueDirectionsNote: draft.venueDirectionsNote,
         venueMapQuery: draft.venueMapQuery,
         hideShagunShriBranding: draft.hideShagunShriBranding,
@@ -2028,6 +2049,66 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                       );
                     })}
                   </div>
+                </div>
+
+                {/* Header & Hero Design Collection (30 Designs · 15 Frames · 25 Dividers) */}
+                <div className="pt-2 border-t border-[#E4D5C3]">
+                  <HeroDesignPicker
+                    celebrationCategory={draft.celebrationCategory}
+                    honoreeSample={displayHonorees}
+                    occasionSample={draft.celebrationTitle || activeProfile.shortTag}
+                    primaryColor={draft.primaryColor}
+                    accentColor={draft.accentColor}
+                    canvasBg={draft.canvasBg}
+                    secondaryAccentColor={draft.secondaryAccentColor}
+                    selectedHeroDesignId={draft.heroDesignId}
+                    selectedFrameId={draft.heroPhotoFrameId}
+                    selectedDividerId={draft.heroDividerId}
+                    heroTagline={draft.heroTagline}
+                    heroAnimatedDivider={draft.heroAnimatedDivider}
+                    heroPhotoPlacement={draft.heroPhotoPlacement}
+                    heroDecorIntensity={draft.heroDecorIntensity}
+                    entitlements={hostEntitlements}
+                    compact={true}
+                    onSelectHeroDesign={(designId, recFrameId, recDividerId) =>
+                      updateDraft((prev) => ({
+                        ...prev,
+                        heroDesignId: designId,
+                        heroPhotoFrameId: recFrameId || prev.heroPhotoFrameId,
+                        heroDividerId: recDividerId || prev.heroDividerId,
+                      }))
+                    }
+                    onSelectPhotoFrame={(frameId) =>
+                      updateDraft({ heroPhotoFrameId: frameId })
+                    }
+                    onSelectDivider={(dividerId) =>
+                      updateDraft({ heroDividerId: dividerId })
+                    }
+                    onChangeHeroTagline={(tagline) =>
+                      updateDraft({ heroTagline: tagline })
+                    }
+                    onToggleAnimatedDivider={(enabled) =>
+                      updateDraft({ heroAnimatedDivider: enabled })
+                    }
+                    onChangePhotoPlacement={(placement) =>
+                      updateDraft({ heroPhotoPlacement: placement })
+                    }
+                    onChangeDecorIntensity={(intensity) =>
+                      updateDraft({ heroDecorIntensity: intensity })
+                    }
+                    onPurchaseHeroDesignAddOn={(designId) =>
+                      purchaseHeroDesignAddOnTestMode({
+                        weddingId: weddings[0]?.id,
+                        heroDesignId: designId,
+                      })
+                    }
+                    onRequestUpgrade={(tierName, reason) => {
+                      setUpgradeReason(
+                        `${reason} unlocks on ${tierName} (or via the ₹99 single-design add-on for paid members).`
+                      );
+                      setUpgradePublishTarget(previewWeddingData);
+                    }}
+                  />
                 </div>
 
                 {/* Colour Palette & Font Pairing */}

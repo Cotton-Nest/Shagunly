@@ -15,6 +15,11 @@ import {
   type WebsiteFontPairingId,
   type WebsiteThemeTierCategory,
 } from './websiteThemes';
+import type {
+  HeroDesignId,
+  HeroDividerId,
+  HeroPhotoFrameId,
+} from './heroDesigns';
 
 export const SHAGUNLY_BRAND = {
   name: BRAND_CONFIG.brandName,
@@ -491,6 +496,15 @@ export interface TenantThemeConfig {
   /** Phase 8.6 Split-Screen Studio: optional custom celebration title & time metadata */
   celebrationTitle?: string;
   celebrationTime?: string;
+  /** Independent Header & Hero Design Architecture (30 designs, 15 frames, 25 dividers) */
+  heroDesignId?: HeroDesignId;
+  heroDesignVersion?: number;
+  heroPhotoFrameId?: HeroPhotoFrameId;
+  heroDividerId?: HeroDividerId;
+  heroTagline?: string;
+  heroAnimatedDivider?: boolean;
+  heroPhotoPlacement?: 'auto' | 'top' | 'left' | 'right' | 'background';
+  heroDecorIntensity?: 'minimal' | 'balanced' | 'grand';
   /** Phase 5: Multilingual, Timezone Countdown, Memories Book Moderation & Post-Celebration Mode */
   defaultLanguage?: 'en' | 'hi';
   allowGuestLanguageSwitch?: boolean;

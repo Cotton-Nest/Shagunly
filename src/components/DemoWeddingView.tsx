@@ -91,6 +91,7 @@ import {
 } from '../services/providerIndependentGiftingEngine';
 import { renderWebsiteSectionTileIcon } from './CelebrationSectionTile';
 import { PremiumTabGridLayout } from './PremiumTabGridLayout';
+import { HeroDesignRenderer } from './HeroDesignRenderer';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import {
   computeCelebrationInitials,
@@ -1790,6 +1791,49 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
 
     switch (sectionId) {
       case 'welcome': {
+        if (resolvedConfig.heroDesignId) {
+          return (
+            <HeroDesignRenderer
+              key="welcome"
+              demoData={demoData}
+              activeTheme={activeTheme}
+              resolvedConfig={resolvedConfig}
+              celebrationCategoryTag={activeProfile.shortTag}
+              hideVenue={privacy.hideVenue}
+              heroImageUrl={heroImageUrl}
+              coupleImageUrl={coupleImageUrl}
+              headingFontClass={headingFontClass}
+              primaryColor={primaryColor}
+              accentColor={accentColor}
+              secondaryAccentColor={secondaryAccentColor}
+              canvasBg={canvasBg}
+              textColor={textColor}
+              borderColor={borderColor}
+              animationEntranceClass={animationEntranceClass}
+              effectiveAnimationsEnabled={effectiveAnimationsEnabled}
+              guestLang={guestLang}
+              phase5Countdown={phase5Countdown}
+              fallbackCountdownDays={countdown.days}
+              fallbackCountdownHours={countdown.hours}
+              showCountdownBlock={false}
+              isStudioPreview={isStudioPreview}
+              isCompactPreview={isCompactPreview}
+              studioViewport={studioViewport}
+              onStudioSectionSelect={
+                onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined
+              }
+              renderOrnamentMotif={() => (
+                <ThemeOrnamentMotif
+                  styleType={activeTheme.ornamentStyle}
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                  secondaryAccentColor={secondaryAccentColor}
+                  festiveMoodTag={activeTheme.festiveMoodTag}
+                />
+              )}
+            />
+          );
+        }
         const heroTransform = resolvedConfig.heroImageTransform;
         const coupleTransform = resolvedConfig.coupleImageTransform;
         const overlayOpacity = (heroTransform?.overlayOpacityPct ?? 36) / 100;

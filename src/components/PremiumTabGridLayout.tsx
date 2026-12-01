@@ -20,6 +20,7 @@ import { getImageObjectPositionCss } from '../services/cloudinary';
 import { OptimizedPicture } from './OptimizedPicture';
 import { CelebrationSectionTile } from './CelebrationSectionTile';
 import { LiquidAmbientCanvas } from './LiquidBackdrop';
+import { HeroDesignRenderer } from './HeroDesignRenderer';
 
 export interface PremiumTabGridLayoutProps {
   demoData: DemoWeddingData;
@@ -162,27 +163,100 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               3. Countdown (Days / Hours / Minutes)
               4. Two Large Side-by-Side Tiles: Itinerary & Location
              ================================================================ */}
-          <section
-            aria-label="Celebration Introduction"
-            data-layout-block="block-a-introduction"
-            className={`relative overflow-hidden border-b ${animationEntranceClass}`}
-            style={{
-              borderColor,
-              background:
-                activeTheme.heroBannerGradient ||
-                `linear-gradient(180deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`,
-            }}
-          >
-            {effectiveAnimationsEnabled && (
-              <LiquidAmbientCanvas
+          {resolvedConfig.heroDesignId ? (
+            <section
+              aria-label="Celebration Introduction"
+              data-layout-block="block-a-introduction"
+              className="relative border-b"
+              style={{ borderColor, backgroundColor: canvasBg }}
+            >
+              <HeroDesignRenderer
+                demoData={demoData}
+                activeTheme={activeTheme}
+                resolvedConfig={resolvedConfig}
+                celebrationCategoryTag={celebrationCategoryTag}
+                hideVenue={hideVenue}
+                heroImageUrl={heroImageUrl}
+                coupleImageUrl={coupleImageUrl}
+                headingFontClass={headingFontClass}
                 primaryColor={primaryColor}
                 accentColor={accentColor}
-                secondaryColor={secondaryAccentColor}
-                darkSurface={activeTheme.isDarkTheme}
-                intensity="editorial"
+                secondaryAccentColor={secondaryAccentColor}
+                canvasBg={canvasBg}
+                textColor={textColor}
+                borderColor={borderColor}
+                animationEntranceClass={animationEntranceClass}
+                effectiveAnimationsEnabled={effectiveAnimationsEnabled}
+                guestLang={guestLang}
+                phase5Countdown={phase5Countdown}
+                fallbackCountdownDays={fallbackCountdownDays}
+                fallbackCountdownHours={fallbackCountdownHours}
+                showCountdownBlock={showCountdownBlock}
+                isStudioPreview={isStudioPreview}
+                studioViewport={studioViewport}
+                onStudioSectionSelect={onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined}
+                renderOrnamentMotif={renderOrnamentMotif}
               />
-            )}
-            <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-10 sm:pb-12 space-y-6 sm:space-y-8">
+              {blockATiles.length > 0 && (
+                <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-9 sm:pb-11">
+                  <div
+                    aria-label="Primary Celebration Quick Tiles"
+                    className="grid grid-cols-2 gap-3 md:gap-4 items-stretch"
+                  >
+                    {blockATiles.map((sec) => {
+                      const copy = resolveTileCopy(sec);
+                      return (
+                        <div
+                          key={sec.id}
+                          className={blockATiles.length === 1 ? 'col-span-2' : 'h-full'}
+                        >
+                          <CelebrationSectionTile
+                            ref={(node) => onRegisterTileRef(sec.id, node)}
+                            sectionId={sec.id}
+                            iconId={copy.iconId}
+                            title={copy.title}
+                            description={copy.description}
+                            openLabel={tLabel(guestLang, 'tile_open_indicator')}
+                            primaryColor={primaryColor}
+                            accentColor={accentColor}
+                            surfaceBg={activeTheme.surfaceBg}
+                            borderColor={borderColor}
+                            isDarkTheme={activeTheme.isDarkTheme}
+                            headingFontClass={headingFontClass}
+                            cardVariantStyle={cardVariantStyle}
+                            animationsEnabled={effectiveAnimationsEnabled}
+                            highlight={true}
+                            onClick={() => onOpenSection(sec.id)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          ) : (
+            <section
+              aria-label="Celebration Introduction"
+              data-layout-block="block-a-introduction"
+              className={`relative overflow-hidden border-b ${animationEntranceClass}`}
+              style={{
+                borderColor,
+                background:
+                  activeTheme.heroBannerGradient ||
+                  `linear-gradient(180deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`,
+              }}
+            >
+              {effectiveAnimationsEnabled && (
+                <LiquidAmbientCanvas
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                  secondaryColor={secondaryAccentColor}
+                  darkSurface={activeTheme.isDarkTheme}
+                  intensity="editorial"
+                />
+              )}
+              <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-10 sm:pb-12 space-y-6 sm:space-y-8">
               {/* 1. Celebration Header */}
               <header className="text-center space-y-3 sm:space-y-4">
                 {renderOrnamentMotif && (
@@ -415,6 +489,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               )}
             </div>
           </section>
+          )}
 
           {/* ================================================================
               BLOCK B — GIFT WISHLIST

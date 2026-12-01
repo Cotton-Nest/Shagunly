@@ -26,6 +26,11 @@ import {
   formatPaiseToInrDisplay,
   evaluateMembershipExpiry,
 } from '../data/membershipArchitecture';
+import {
+  TIER_HEADER_ALLOWANCE,
+  TIER_FRAME_ALLOWANCE,
+  TIER_DIVIDER_ALLOWANCE,
+} from '../data/heroDesigns';
 
 interface SuperAdminMembershipManagerProps {
   adminEmail: string;
@@ -71,6 +76,9 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
   const [planEventLimit, setPlanEventLimit] = useState<number>(1);
   const [planValidityDays, setPlanValidityDays] = useState<number>(15);
   const [planWishlistLimit, setPlanWishlistLimit] = useState<number>(3);
+  const [planHeaderDesignsAllowance, setPlanHeaderDesignsAllowance] = useState<number>(3);
+  const [planPhotoFramesAllowance, setPlanPhotoFramesAllowance] = useState<number>(2);
+  const [planDividersAllowance, setPlanDividersAllowance] = useState<number>(3);
   const [planIsRecommended, setPlanIsRecommended] = useState<boolean>(false);
   const [planIsEnabled, setPlanIsEnabled] = useState<boolean>(true);
   const [planChangeReason, setPlanChangeReason] = useState<string>('');
@@ -154,6 +162,15 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
     setPlanEventLimit(plan.eventLimit);
     setPlanValidityDays(plan.validityDays);
     setPlanWishlistLimit(plan.wishlistItemsLimit);
+    setPlanHeaderDesignsAllowance(
+      plan.headerDesignsAllowance ?? TIER_HEADER_ALLOWANCE[plan.tierOrder] ?? 3
+    );
+    setPlanPhotoFramesAllowance(
+      plan.photoFramesAllowance ?? TIER_FRAME_ALLOWANCE[plan.tierOrder] ?? 2
+    );
+    setPlanDividersAllowance(
+      plan.dividersAllowance ?? TIER_DIVIDER_ALLOWANCE[plan.tierOrder] ?? 3
+    );
     setPlanIsRecommended(plan.isRecommended);
     setPlanIsEnabled(plan.isEnabled);
     setPlanChangeReason('');
@@ -170,6 +187,9 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
         eventLimit: Math.max(0, Math.round(planEventLimit)),
         validityDays: Math.max(1, Math.round(planValidityDays)),
         wishlistItemsLimit: Math.round(planWishlistLimit),
+        headerDesignsAllowance: Math.min(30, Math.max(1, Math.round(planHeaderDesignsAllowance))),
+        photoFramesAllowance: Math.min(15, Math.max(1, Math.round(planPhotoFramesAllowance))),
+        dividersAllowance: Math.min(25, Math.max(1, Math.round(planDividersAllowance))),
         isRecommended: planIsRecommended,
         isEnabled: planIsEnabled,
       },
@@ -576,6 +596,7 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                     <th className="p-3">Guests</th>
                     <th className="p-3">Events</th>
                     <th className="p-3">Validity</th>
+                    <th className="p-3">Headers / Frames / Divs</th>
                     <th className="p-3">Wishlist Limit</th>
                     <th className="p-3">Version</th>
                     <th className="p-3">Status</th>
@@ -608,6 +629,11 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                       <td className="p-3 font-bold">{plan.eventLimit}</td>
                       <td className="p-3">
                         {plan.validityDays}d ({plan.validityLabel})
+                      </td>
+                      <td className="p-3 font-semibold tabular-nums text-[#782F40]">
+                        {plan.headerDesignsAllowance ?? TIER_HEADER_ALLOWANCE[plan.tierOrder] ?? 3} /{' '}
+                        {plan.photoFramesAllowance ?? TIER_FRAME_ALLOWANCE[plan.tierOrder] ?? 2} /{' '}
+                        {plan.dividersAllowance ?? TIER_DIVIDER_ALLOWANCE[plan.tierOrder] ?? 3}
                       </td>
                       <td className="p-3">
                         {plan.wishlistItemsLimit === -1
@@ -722,6 +748,48 @@ export const SuperAdminMembershipManager: React.FC<SuperAdminMembershipManagerPr
                     value={planWishlistLimit}
                     onChange={(e) => setPlanWishlistLimit(Number(e.target.value))}
                     className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div>
+                  <label className="block font-semibold text-[#262626] mb-1">
+                    Header &amp; Hero Designs (Max 30)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={planHeaderDesignsAllowance}
+                    onChange={(e) => setPlanHeaderDesignsAllowance(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#262626] mb-1">
+                    Photo Frames (Max 15)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={15}
+                    value={planPhotoFramesAllowance}
+                    onChange={(e) => setPlanPhotoFramesAllowance(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#262626] mb-1">
+                    Decorative Dividers (Max 25)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={25}
+                    value={planDividersAllowance}
+                    onChange={(e) => setPlanDividersAllowance(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] tabular-nums"
                   />
                 </div>
               </div>

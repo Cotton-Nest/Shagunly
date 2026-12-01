@@ -32,6 +32,13 @@ import {
   formatPaiseToInrDisplay,
   isPlanEntitledToFeature,
 } from '../data/membershipArchitecture';
+import {
+  HERO_DESIGNS_CATALOG,
+  TIER_HEADER_ALLOWANCE,
+  TIER_FRAME_ALLOWANCE,
+  TIER_DIVIDER_ALLOWANCE,
+  type HeroDesignId,
+} from '../data/heroDesigns';
 
 interface MembershipPricingViewProps {
   onNavigateDashboard?: () => void;
@@ -86,6 +93,7 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
   const [selectedAddOnQuantities, setSelectedAddOnQuantities] = useState<Record<string, number>>(
     {}
   );
+  const [selectedHeroDesignForBuilder, setSelectedHeroDesignForBuilder] = useState<HeroDesignId>('royal-heritage');
   const [promoCodeInput, setPromoCodeInput] = useState<string>('');
   const [activeAddOnTab, setActiveAddOnTab] = useState<
     'event_pack' | 'guest_pack' | 'validity_pack' | 'premium_feature'
@@ -160,6 +168,14 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
       planId: selectedPlanId,
       selectedAddOnQuantities,
       promoCode: promoCodeInput,
+      targetHeroDesignId:
+        (selectedAddOnQuantities.addon_premium_hero_design || 0) > 0
+          ? selectedHeroDesignForBuilder
+          : undefined,
+      targetWeddingId:
+        (selectedAddOnQuantities.addon_premium_hero_design || 0) > 0
+          ? activeWedding.id
+          : undefined,
     });
 
     if (result.success && result.membership && result.order) {
@@ -433,8 +449,22 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                   {/* Key Entitlements */}
                   <div className="mt-4 space-y-1.5 text-xs text-[#262626]/85">
                     <div className="flex items-center justify-between py-1 border-b border-[#E4D5C3]/50">
-                      <span className="text-[#262626]/65">Themes:</span>
+                      <span className="text-[#262626]/65">Website Themes:</span>
                       <span className="font-semibold text-[#782F40]">{plan.themesAllowanceLabel}</span>
+                    </div>
+                    <div className="flex items-center justify-between py-1 border-b border-[#E4D5C3]/50">
+                      <span className="text-[#262626]/65">Header Designs:</span>
+                      <span className="font-semibold text-[#782F40] tabular-nums">
+                        {plan.headerDesignsAllowance ?? TIER_HEADER_ALLOWANCE[plan.tierOrder] ?? 3}{' '}
+                        {(plan.tierOrder ?? 0) >= 6 ? '(All + Exclusives)' : 'Designs'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between py-1 border-b border-[#E4D5C3]/50">
+                      <span className="text-[#262626]/65">Frames &amp; Dividers:</span>
+                      <span className="font-semibold text-[#262626] tabular-nums">
+                        {plan.photoFramesAllowance ?? TIER_FRAME_ALLOWANCE[plan.tierOrder] ?? 2} Frames ·{' '}
+                        {plan.dividersAllowance ?? TIER_DIVIDER_ALLOWANCE[plan.tierOrder] ?? 3} Dividers
+                      </span>
                     </div>
                     <div className="flex items-center justify-between py-1 border-b border-[#E4D5C3]/50">
                       <span className="text-[#262626]/65">Wishlist Items:</span>
@@ -605,6 +635,36 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                   {enabledPlans.map((plan) => (
                     <td key={plan.id} className="p-3.5 text-center font-bold text-emerald-800">
                       0%
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="p-3.5 font-semibold text-[#262626]">
+                    Header &amp; Hero Designs
+                    <div className="text-[11px] font-normal text-[#262626]/60">
+                      Independent hero layouts (Shahi includes 3 Exclusives)
+                    </div>
+                  </td>
+                  {enabledPlans.map((plan) => (
+                    <td key={plan.id} className="p-3.5 text-center font-bold text-[#782F40]">
+                      {plan.headerDesignsAllowance ?? TIER_HEADER_ALLOWANCE[plan.tierOrder] ?? 3}{' '}
+                      {(plan.tierOrder ?? 0) >= 6 ? ' (All)' : ''}
+                    </td>
+                  ))}
+                </tr>
+                <tr className="bg-[#FAF7F2]/50">
+                  <td className="p-3.5 font-semibold text-[#262626]">Photograph Frame Styles</td>
+                  {enabledPlans.map((plan) => (
+                    <td key={plan.id} className="p-3.5 text-center font-semibold text-[#262626]">
+                      {plan.photoFramesAllowance ?? TIER_FRAME_ALLOWANCE[plan.tierOrder] ?? 2} / 15
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="p-3.5 font-semibold text-[#262626]">Decorative Dividers</td>
+                  {enabledPlans.map((plan) => (
+                    <td key={plan.id} className="p-3.5 text-center font-semibold text-[#262626]">
+                      {plan.dividersAllowance ?? TIER_DIVIDER_ALLOWANCE[plan.tierOrder] ?? 3} / 25
                     </td>
                   ))}
                 </tr>
@@ -875,7 +935,7 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                 type="button"
                 onClick={() => {
                   setSelectedPlanId('saubhagya');
-                  setSelectedAddOnQuantities({ addon_event_1: 1 });
+                  setSelectedAddOnQuantities({ addon_events_1: 1 });
                   setActivationStatus(null);
                 }}
                 className="mt-1 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer tabular-nums"
@@ -1029,23 +1089,27 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                     .filter((a) => a.isEnabled && a.category === activeAddOnTab)
                     .map((addOn) => {
                       const qty = selectedAddOnQuantities[addOn.id] || 0;
-                      const isAlreadyIncludedInPlan =
-                        (addOn.includedFromTierOrder !== undefined &&
-                          summary.selectedPlan.tierOrder >= addOn.includedFromTierOrder) ||
-                        (addOn.entitlementGranted === 'remove_shagunshri_branding' &&
-                          summary.selectedPlan.removeBrandingIncluded);
+                      const isHeroSingleAddOn = addOn.id === 'addon_premium_hero_design';
+                      const isAlreadyIncludedInPlan = isHeroSingleAddOn
+                        ? summary.selectedPlan.tierOrder >= 6
+                        : (addOn.includedFromTierOrder !== undefined &&
+                            summary.selectedPlan.tierOrder >= addOn.includedFromTierOrder) ||
+                          (addOn.entitlementGranted === 'remove_shagunshri_branding' &&
+                            summary.selectedPlan.removeBrandingIncluded);
                       const maxQty =
-                        addOn.category === 'premium_feature' &&
-                        (addOn.entitlementGranted === 'remove_shagunshri_branding' ||
-                          addOn.entitlementGranted === 'custom_domain_integration' ||
-                          addOn.entitlementGranted === 'celebration_memories_book')
+                        isHeroSingleAddOn ||
+                        (addOn.category === 'premium_feature' &&
+                          (addOn.entitlementGranted === 'remove_shagunshri_branding' ||
+                            addOn.entitlementGranted === 'custom_domain_integration' ||
+                            addOn.entitlementGranted === 'celebration_memories_book' ||
+                            addOn.entitlementGranted === 'exclusive_luxury_website_themes'))
                           ? 1
                           : 10;
 
                       return (
                         <div
                           key={addOn.id}
-                          className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${
+                          className={`p-4 rounded-xl border flex flex-col gap-3 ${
                             isAlreadyIncludedInPlan
                               ? 'bg-emerald-50/50 border-emerald-200'
                               : qty > 0
@@ -1053,45 +1117,72 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                               : 'bg-white border-[#E4D5C3]'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 tabular-nums">
-                              <span className="font-semibold text-sm text-[#262626]">
-                                {addOn.name}
-                              </span>
-                              <span className="text-xs font-bold text-[#782F40]">
-                                {formatPaiseToInrDisplay(addOn.feePaise)}
-                              </span>
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 tabular-nums">
+                                <span className="font-semibold text-sm text-[#262626]">
+                                  {addOn.name}
+                                </span>
+                                <span className="text-xs font-bold text-[#782F40]">
+                                  {formatPaiseToInrDisplay(addOn.feePaise)}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#262626]/70 mt-0.5">{addOn.description}</p>
+                              {isAlreadyIncludedInPlan && (
+                                <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold text-emerald-800">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Included in {summary.selectedPlan.name}
+                                </span>
+                              )}
                             </div>
-                            <p className="text-xs text-[#262626]/70 mt-0.5">{addOn.description}</p>
-                            {isAlreadyIncludedInPlan && (
-                              <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold text-emerald-800">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                Included in {summary.selectedPlan.name}
-                              </span>
+
+                            {!isAlreadyIncludedInPlan && (
+                              <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdjustAddOnQuantity(addOn.id, -1, maxQty)}
+                                  disabled={qty === 0}
+                                  className="w-7 h-7 rounded-lg border border-[#E4D5C3] bg-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                                  aria-label={`Decrease ${addOn.name}`}
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="w-6 text-center text-xs font-bold">{qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdjustAddOnQuantity(addOn.id, 1, maxQty)}
+                                  disabled={qty >= maxQty}
+                                  className="w-7 h-7 rounded-lg bg-[#782F40] text-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                                  aria-label={`Increase ${addOn.name}`}
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             )}
                           </div>
 
-                          {!isAlreadyIncludedInPlan && (
-                            <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustAddOnQuantity(addOn.id, -1, maxQty)}
-                                disabled={qty === 0}
-                                className="w-7 h-7 rounded-lg border border-[#E4D5C3] bg-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
-                                aria-label={`Decrease ${addOn.name}`}
+                          {isHeroSingleAddOn && qty > 0 && (
+                            <div className="pt-2 border-t border-[#E4D5C3] text-xs space-y-1">
+                              <label className="block text-[11px] font-semibold text-[#782F40]">
+                                Select 1 Non-Exclusive Hero Design to Unlock for “{activeWedding.coupleNames}”:
+                              </label>
+                              <select
+                                value={selectedHeroDesignForBuilder}
+                                onChange={(e) =>
+                                  setSelectedHeroDesignForBuilder(e.target.value as HeroDesignId)
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-xs"
                               >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <span className="w-6 text-center text-xs font-bold">{qty}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleAdjustAddOnQuantity(addOn.id, 1, maxQty)}
-                                disabled={qty >= maxQty}
-                                className="w-7 h-7 rounded-lg bg-[#782F40] text-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
-                                aria-label={`Increase ${addOn.name}`}
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
+                                {HERO_DESIGNS_CATALOG.filter(
+                                  (d) =>
+                                    !d.isShahiExclusive &&
+                                    d.minTierOrder > summary.selectedPlan.tierOrder
+                                ).map((d) => (
+                                  <option key={d.id} value={d.id}>
+                                    {d.name} ({d.tierName} Tier)
+                                  </option>
+                                ))}
+                              </select>
                             </div>
                           )}
                         </div>

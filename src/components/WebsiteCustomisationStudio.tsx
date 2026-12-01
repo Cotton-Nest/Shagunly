@@ -78,6 +78,9 @@ import {
   evaluateWebsiteStudioEntitlements,
   evaluateWebsiteFeatureUpgradeRecommendation,
   formatPaiseToInr,
+  isHeroDesignEntitled,
+  isHeroPhotoFrameEntitled,
+  isHeroDividerEntitled,
   type WebsiteUpgradeRecommendation,
 } from '../data/membershipArchitecture';
 import { getCelebrationProfile } from '../data/celebrationProfiles';
@@ -85,6 +88,12 @@ import { useTenant } from '../context/TenantContext';
 import { DemoWeddingView } from './DemoWeddingView';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
+import { HeroDesignPicker } from './HeroDesignPicker';
+import {
+  resolveHeroDesignSpec,
+  resolveHeroPhotoFrameSpec,
+  resolveHeroDividerSpec,
+} from '../data/heroDesigns';
 import {
   WEBSITE_SECTION_CATALOG,
   WEBSITE_LAYOUT_OPTIONS,
@@ -149,7 +158,13 @@ export type StudioToolTabId =
   | 'card_sync'
   | 'privacy';
 
-type AppearanceSubTabId = 'themes' | 'palette' | 'typography' | 'cover' | 'backdrop';
+type AppearanceSubTabId =
+  | 'themes'
+  | 'hero'
+  | 'palette'
+  | 'typography'
+  | 'cover'
+  | 'backdrop';
 
 function normalizeStudioToolId(tool?: StudioToolTabId): CanonicalStudioSectionId {
   switch (tool) {
@@ -309,11 +324,17 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     addWishlistGoal,
     updateWishlistGoal,
     deleteWishlistGoal,
+    purchaseHeroDesignAddOnTestMode,
   } = useTenant();
 
   const entitlements = useMemo(
-    () => evaluateWebsiteStudioEntitlements(activeMembership, membershipPlans),
-    [activeMembership, membershipPlans]
+    () =>
+      evaluateWebsiteStudioEntitlements(
+        activeMembership,
+        membershipPlans,
+        activeWedding.id
+      ),
+    [activeMembership, membershipPlans, activeWedding.id]
   );
 
   const enabledThemes = useMemo(
@@ -1245,6 +1266,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                   {(
                     [
                       { id: 'themes', label: 'Themes (23)' },
+                      { id: 'hero', label: 'Header Designs (30)' },
                       { id: 'palette', label: 'Palette' },
                       { id: 'typography', label: 'Fonts & Cards' },
                       { id: 'cover', label: 'Cover Photo' },
@@ -1265,6 +1287,131 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                     </button>
                   ))}
                 </div>
+
+                {appearanceSubTab === 'hero' && (
+                  <HeroDesignPicker
+                    celebrationCategory={snapshot.celebrationCategory}
+                    honoreeSample={
+                      snapshot.partnerTwo
+                        ? `${snapshot.partnerOne} & ${snapshot.partnerTwo}`
+                        : snapshot.partnerOne || activeWedding.coupleNames
+                    }
+                    occasionSample={
+                      snapshot.themeConfig.celebrationTitle ||
+                      getCelebrationProfile(snapshot.celebrationCategory).shortTag
+                    }
+                    primaryColor={snapshot.themeConfig.primaryColor || '#782F40'}
+                    accentColor={snapshot.themeConfig.accentColor || '#B89A5E'}
+                    canvasBg={snapshot.themeConfig.canvasBg || '#FAF7F2'}
+                    secondaryAccentColor={snapshot.themeConfig.secondaryAccentColor}
+                    selectedHeroDesignId={snapshot.themeConfig.heroDesignId}
+                    selectedFrameId={snapshot.themeConfig.heroPhotoFrameId}
+                    selectedDividerId={snapshot.themeConfig.heroDividerId}
+                    heroTagline={snapshot.themeConfig.heroTagline || ''}
+                    heroAnimatedDivider={Boolean(snapshot.themeConfig.heroAnimatedDivider)}
+                    heroPhotoPlacement={snapshot.themeConfig.heroPhotoPlacement || 'auto'}
+                    heroDecorIntensity={snapshot.themeConfig.heroDecorIntensity || 'balanced'}
+                    entitlements={entitlements}
+                    weddingId={activeWedding.id}
+                    compact={true}
+                    onSelectHeroDesign={(designId, recFrameId, recDividerId) =>
+                      commitSnapshotUpdate((prev) => ({
+                        ...prev,
+                        themeConfig: {
+                          ...prev.themeConfig,
+                          heroDesignId: designId,
+                          heroDesignVersion: resolveHeroDesignSpec(
+                            designId,
+                            prev.celebrationCategory
+                          ).version,
+                          heroPhotoFrameId:
+                            recFrameId || prev.themeConfig.heroPhotoFrameId,
+                          heroDividerId:
+                            recDividerId || prev.themeConfig.heroDividerId,
+                        },
+                      }))
+                    }
+                    onSelectPhotoFrame={(frameId) =>
+                      commitSnapshotUpdate((prev) => ({
+                        ...prev,
+                        themeConfig: {
+                          ...prev.themeConfig,
+                          heroPhotoFrameId: frameId,
+                        },
+                      }))
+                    }
+                    onSelectDivider={(dividerId) =>
+                      commitSnapshotUpdate((prev) => ({
+                        ...prev,
+                        themeConfig: {
+                          ...prev.themeConfig,
+                          heroDividerId: dividerId,
+                        },
+                      }))
+                    }
+                    onChangeHeroTagline={(tagline) =>
+                      commitSnapshotUpdate((prev) => ({
+                        ...prev,
+                        themeConfig: {
+                          ...prev.themeConfig,
+                          heroTagline: tagline,
+                        },
+                      }))
+                    }
+                    onToggleAnimatedDivider={(enabled) =>
+                      commitSnapshotUpdate((prev) => ({
+                        ...prev,
+                        themeConfig: {
+                          ...prev.themeConfig,
+                          heroAnimatedDivider: enabled,
+                        },
+                      }))
+                    }
+                    onChangePhotoPlacement={(placement) =>
+                      commitSnapshotUpdate((prev) => ({
+                        ...prev,
+                        themeConfig: {
+                          ...prev.themeConfig,
+                          heroPhotoPlacement: placement,
+                        },
+                      }))
+                    }
+                    onChangeDecorIntensity={(intensity) =>
+                      commitSnapshotUpdate((prev) => ({
+                        ...prev,
+                        themeConfig: {
+                          ...prev.themeConfig,
+                          heroDecorIntensity: intensity,
+                        },
+                      }))
+                    }
+                    onPurchaseHeroDesignAddOn={(designId) => {
+                      const res = purchaseHeroDesignAddOnTestMode({
+                        weddingId: activeWedding.id,
+                        heroDesignId: designId,
+                      });
+                      if (res.success) {
+                        onNotify(
+                          'Unlocked Header Design via ₹99 add-on for this celebration!'
+                        );
+                      }
+                      return res;
+                    }}
+                    onRequestUpgrade={(tierName, reason) => {
+                      const heroSpec = resolveHeroDesignSpec(
+                        snapshot.themeConfig.heroDesignId,
+                        snapshot.celebrationCategory
+                      );
+                      openSmartUpgradeModal(
+                        reason,
+                        heroSpec.minTierOrder,
+                        heroSpec.isShahiExclusive
+                          ? undefined
+                          : 'addon_premium_hero_design'
+                      );
+                    }}
+                  />
+                )}
 
                 {appearanceSubTab === 'themes' && (
                   <div className="space-y-4">
@@ -4500,6 +4647,52 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       };
                     }),
                     {
+                      label: (() => {
+                        const hSpec = resolveHeroDesignSpec(
+                          snapshot.themeConfig.heroDesignId,
+                          snapshot.celebrationCategory
+                        );
+                        const fSpec = resolveHeroPhotoFrameSpec(snapshot.themeConfig.heroPhotoFrameId);
+                        const dSpec = resolveHeroDividerSpec(snapshot.themeConfig.heroDividerId);
+                        const designOk = isHeroDesignEntitled(
+                          snapshot.themeConfig.heroDesignId,
+                          activeMembership,
+                          activeWedding.id,
+                          membershipPlans
+                        );
+                        const frameOk = isHeroPhotoFrameEntitled(
+                          snapshot.themeConfig.heroPhotoFrameId,
+                          entitlements.tierOrder
+                        );
+                        const dividerOk = isHeroDividerEntitled(
+                          snapshot.themeConfig.heroDividerId,
+                          entitlements.tierOrder
+                        );
+                        if (designOk && frameOk && dividerOk) {
+                          return `Header Design (${hSpec.name} · ${fSpec.name} · ${dSpec.name})`;
+                        }
+                        return `Header Design Upgrade Needed (${hSpec.name})`;
+                      })(),
+                      ok:
+                        isHeroDesignEntitled(
+                          snapshot.themeConfig.heroDesignId,
+                          activeMembership,
+                          activeWedding.id,
+                          membershipPlans
+                        ) &&
+                        isHeroPhotoFrameEntitled(
+                          snapshot.themeConfig.heroPhotoFrameId,
+                          entitlements.tierOrder
+                        ) &&
+                        isHeroDividerEntitled(
+                          snapshot.themeConfig.heroDividerId,
+                          entitlements.tierOrder
+                        ),
+                      statusText: 'Review',
+                      jumpTo: 'themes' as CanonicalStudioSectionId,
+                      openHeroTab: true,
+                    },
+                    {
                       label:
                         Boolean(activeSecureQrState?.activeConfig) &&
                         !activeSecureQrState?.giftingFrozen
@@ -4532,7 +4725,12 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                         {!chk.ok && chk.jumpTo && (
                           <button
                             type="button"
-                            onClick={() => setActiveTool(chk.jumpTo!)}
+                            onClick={() => {
+                              setActiveTool(chk.jumpTo!);
+                              if ('openHeroTab' in chk && chk.openHeroTab) {
+                                setAppearanceSubTab('hero');
+                              }
+                            }}
                             className="px-2 py-0.5 rounded bg-white border border-[#E4D5C3] text-[10px] font-semibold text-[#782F40] cursor-pointer"
                           >
                             Edit
