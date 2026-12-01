@@ -31,6 +31,7 @@ import {
   Share2,
   Copy,
   Check,
+  Camera,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -1775,7 +1776,14 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     entitlements.canRemoveBranding && Boolean(resolvedConfig.hideShagunShriBranding);
   const directShagunSectionRendered = orderedEnabledSections.some((s) => s.id === 'direct_shagun');
 
-  const renderSectionBlock = (sectionId: WebsiteSectionId) => {
+  const renderSectionBlock = (
+    sectionId: WebsiteSectionId,
+    options?: { inModal?: boolean }
+  ) => {
+    const inModal = Boolean(options?.inModal);
+    const modalSectionAnim = inModal ? '' : animationEntranceClass;
+    const modalSectionBorder = inModal ? '' : 'border-b';
+    const modalSectionPad = inModal ? 'py-6 sm:py-8' : sectionPadClass;
     const sectionMeta = orderedEnabledSections.find((s) => s.id === sectionId);
     const customHeading = sectionMeta?.customHeading;
     const customSubtitle = sectionMeta?.customSubtitle;
@@ -2207,12 +2215,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           </section>
         );
 
-      case 'schedule':
+      case 'schedule': {
+        const eventsList = demoData.events || [];
         return (
           <section
             id="sec-schedule"
             key="schedule"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
             <div className="mb-6">
@@ -2230,69 +2239,97 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </h2>
               {customSubtitle && <p className="text-xs opacity-75 mt-1">{customSubtitle}</p>}
             </div>
-            <div
-              className={`grid gap-5 ${
-                isCompactPreview
-                  ? 'grid-cols-1'
-                  : isTabletPreview
-                  ? 'grid-cols-2'
-                  : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-              }`}
-            >
-              {demoData.events.map((evt, index) => (
-                <div key={evt.id} className="p-5 rounded-xl border space-y-2" style={cardVariantStyle}>
-                  <div className="text-xs font-semibold tabular-nums" style={{ color: primaryColor }}>
-                    0{index + 1}. {evt.date} · {evt.time}
+            {eventsList.length === 0 ? (
+              <div className="p-6 sm:p-8 rounded-2xl border text-center space-y-2" style={cardVariantStyle}>
+                <Calendar className="w-6 h-6 mx-auto opacity-75" style={{ color: primaryColor }} />
+                <h3 className={`${headingFontClass} text-xl font-bold`}>
+                  Itinerary Details Coming Soon
+                </h3>
+                <p className="text-xs sm:text-sm opacity-75 max-w-md mx-auto">
+                  The hosts are finalising ceremony timings and celebration functions. Please check back shortly.
+                </p>
+              </div>
+            ) : (
+              <div
+                className={`grid gap-5 ${
+                  isCompactPreview
+                    ? 'grid-cols-1'
+                    : isTabletPreview
+                    ? 'grid-cols-2'
+                    : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+                }`}
+              >
+                {eventsList.map((evt, index) => (
+                  <div key={evt.id} className="p-5 rounded-xl border space-y-2" style={cardVariantStyle}>
+                    <div className="text-xs font-semibold tabular-nums" style={{ color: primaryColor }}>
+                      {String(index + 1).padStart(2, '0')}. {evt.date} · {evt.time}
+                    </div>
+                    <h3 className={`${headingFontClass} text-xl font-bold`}>{evt.title}</h3>
+                    <p className="text-xs opacity-75 leading-relaxed">{evt.description}</p>
+                    <div className="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-75" style={{ borderColor }}>
+                      {!privacy.hideVenue && (
+                        <span className="flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                          {evt.venue}
+                        </span>
+                      )}
+                      {evt.dressCode && <span>Attire: {evt.dressCode}</span>}
+                    </div>
                   </div>
-                  <h3 className={`${headingFontClass} text-xl font-bold`}>{evt.title}</h3>
-                  <p className="text-xs opacity-75 leading-relaxed">{evt.description}</p>
-                  <div className="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-75" style={{ borderColor }}>
-                    {!privacy.hideVenue && (
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" style={{ color: accentColor }} />
-                        {evt.venue}
-                      </span>
-                    )}
-                    <span>Attire: {evt.dressCode}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
         );
+      }
 
-      case 'story':
+      case 'story': {
+        const hasStoryText = Boolean(demoData.storyExcerpt?.trim() || demoData.fullStory?.trim());
+        const milestonesList = demoData.milestones || [];
         return (
           <section
             id="sec-story"
             key="story"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
-            <div className={`grid gap-10 items-start ${isCompactPreview || isTabletPreview ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
-              <div className={isCompactPreview || isTabletPreview ? 'space-y-4' : 'lg:col-span-7 space-y-4'}>
-                <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
-                  {activeProfile.storyKicker}
-                </div>
-                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+            {!hasStoryText && milestonesList.length === 0 ? (
+              <div className="p-6 sm:p-8 rounded-2xl border text-center space-y-2" style={cardVariantStyle}>
+                <BookOpen className="w-6 h-6 mx-auto opacity-75" style={{ color: primaryColor }} />
+                <h2 className={`${headingFontClass} text-2xl font-bold`}>
                   {customHeading || activeProfile.storyHeading}
                 </h2>
-                <p className="font-serif-luxury italic text-xl sm:text-2xl" style={{ color: primaryColor }}>
-                  “{demoData.storyExcerpt}”
-                </p>
-                <p className="text-sm sm:text-base opacity-80 leading-relaxed">
-                  {demoData.fullStory || demoData.storyExcerpt}
+                <p className="text-xs sm:text-sm opacity-75 max-w-md mx-auto">
+                  Heartfelt moments and family story chapters from {demoData.coupleNames} will appear here shortly.
                 </p>
               </div>
-              {resolvedConfig.sectionVisibility.milestones &&
-                demoData.milestones &&
-                demoData.milestones.length > 0 && (
+            ) : (
+              <div className={`grid gap-10 items-start ${isCompactPreview || isTabletPreview ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
+                <div className={isCompactPreview || isTabletPreview ? 'space-y-4' : 'lg:col-span-7 space-y-4'}>
+                  <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
+                    {activeProfile.storyKicker}
+                  </div>
+                  <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
+                    {customHeading || activeProfile.storyHeading}
+                  </h2>
+                  {demoData.storyExcerpt && (
+                    <p className="font-serif-luxury italic text-xl sm:text-2xl" style={{ color: primaryColor }}>
+                      “{demoData.storyExcerpt}”
+                    </p>
+                  )}
+                  {(demoData.fullStory || demoData.storyExcerpt) && (
+                    <p className="text-sm sm:text-base opacity-80 leading-relaxed">
+                      {demoData.fullStory || demoData.storyExcerpt}
+                    </p>
+                  )}
+                </div>
+                {resolvedConfig.sectionVisibility.milestones && milestonesList.length > 0 && (
                   <div className="lg:col-span-5 p-6 rounded-2xl border space-y-4" style={cardVariantStyle}>
                     <h3 className={`${headingFontClass} text-2xl font-bold`}>
                       {activeProfile.milestonesHeading}
                     </h3>
                     <div className="space-y-4">
-                      {demoData.milestones.map((ms) => (
+                      {milestonesList.map((ms) => (
                         <div key={ms.id} className="pb-3.5 border-b last:border-b-0 last:pb-0 space-y-1" style={{ borderColor }}>
                           <div className="text-xs font-bold tabular-nums" style={{ color: primaryColor }}>
                             {ms.year}
@@ -2304,17 +2341,20 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     </div>
                   </div>
                 )}
-            </div>
+              </div>
+            )}
           </section>
         );
+      }
 
-      case 'gallery':
-        if (!demoData.gallery || demoData.gallery.length === 0) return null;
+      case 'gallery': {
+        const galleryItems = demoData.gallery || [];
+        if (galleryItems.length === 0 && !inModal) return null;
         return (
           <section
             id="sec-gallery"
             key="gallery"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
@@ -2326,54 +2366,69 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   {customHeading || 'Photo Gallery'}
                 </h2>
               </div>
-              <span className="text-xs opacity-70">Click any photograph for fullscreen view</span>
+              {galleryItems.length > 0 && (
+                <span className="text-xs opacity-70">Click any photograph for fullscreen view</span>
+              )}
             </div>
-            <div
-              className={`grid gap-5 ${
-                isCompactPreview
-                  ? 'grid-cols-1'
-                  : isTabletPreview
-                  ? 'grid-cols-2'
-                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-              }`}
-            >
-              {demoData.gallery.map((photo) => (
-                <button
-                  key={photo.id}
-                  type="button"
-                  onClick={() => setLightboxPhoto(photo)}
-                  className="group rounded-2xl border overflow-hidden text-left cursor-pointer transition-all"
-                  style={cardVariantStyle}
-                >
-                  <div className="relative aspect-4/3 overflow-hidden">
-                    <OptimizedPicture
-                      src={photo.url}
-                      alt={photo.caption}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                    />
-                    <div className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Maximize2 className="w-3.5 h-3.5" />
+            {galleryItems.length === 0 ? (
+              <div className="p-6 sm:p-8 rounded-2xl border text-center space-y-2" style={cardVariantStyle}>
+                <Camera className="w-6 h-6 mx-auto opacity-75" style={{ color: primaryColor }} />
+                <h3 className={`${headingFontClass} text-xl font-bold`}>
+                  Photo Gallery Being Curated
+                </h3>
+                <p className="text-xs sm:text-sm opacity-75 max-w-md mx-auto">
+                  No celebration photographs have been added yet. Add portraits in Website Studio → Photo Gallery.
+                </p>
+              </div>
+            ) : (
+              <div
+                className={`grid gap-5 ${
+                  isCompactPreview
+                    ? 'grid-cols-1'
+                    : isTabletPreview
+                    ? 'grid-cols-2'
+                    : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+                }`}
+              >
+                {galleryItems.map((photo) => (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => setLightboxPhoto(photo)}
+                    className="group rounded-2xl border overflow-hidden text-left cursor-pointer transition-all"
+                    style={cardVariantStyle}
+                  >
+                    <div className="relative aspect-4/3 overflow-hidden">
+                      <OptimizedPicture
+                        src={photo.url}
+                        alt={photo.caption}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        loading="lazy"
+                      />
+                      <div className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="p-3.5 space-y-0.5">
-                    <div className="text-[11px] font-semibold" style={{ color: primaryColor }}>
-                      {photo.eventTag}
+                    <div className="p-3.5 space-y-0.5">
+                      <div className="text-[11px] font-semibold" style={{ color: primaryColor }}>
+                        {photo.eventTag}
+                      </div>
+                      <div className="text-xs font-medium truncate">{photo.caption}</div>
                     </div>
-                    <div className="text-xs font-medium truncate">{photo.caption}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         );
+      }
 
       case 'venue':
         return (
           <section
             id="sec-venue"
             key="venue"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
             <div className="rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6" style={cardVariantStyle}>
@@ -2383,7 +2438,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   <span>{customHeading || tLabel(guestLang, 'section_venue_title')}</span>
                 </div>
                 <h3 className={`${headingFontClass} text-2xl sm:text-3xl font-bold`}>
-                  {privacy.hideVenue ? `${demoData.city} (Private Family Venue)` : `${demoData.venue}, ${demoData.city}`}
+                  {privacy.hideVenue
+                    ? `${demoData.city || 'Private Location'} (Private Family Venue)`
+                    : [demoData.venue, demoData.city].filter(Boolean).join(', ') || 'Venue Details Being Finalised'}
                 </h3>
                 <p className="text-xs sm:text-sm opacity-80 max-w-2xl">
                   {privacy.hideVenue
@@ -2391,7 +2448,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     : resolvedConfig.venueDirectionsNote}
                 </p>
               </div>
-              {!privacy.hideVenue && (
+              {!privacy.hideVenue && (demoData.venue || demoData.city || resolvedConfig.venueMapQuery) && (
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
                     resolvedConfig.venueMapQuery || `${demoData.venue}, ${demoData.city}`
@@ -2414,7 +2471,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <section
             id="sec-rsvp"
             key="rsvp"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
             <div className="rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6" style={cardVariantStyle}>
@@ -2450,7 +2507,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             <section
               id="sec-direct_shagun"
               key="direct_shagun"
-              className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-b ${animationEntranceClass}`}
+              className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
               style={{ borderColor }}
             >
               <div className="p-5 rounded-2xl border text-center text-xs font-semibold" style={cardVariantStyle}>
@@ -2463,7 +2520,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <section
             id="sec-direct_shagun"
             key="direct_shagun"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
             {isPaymentBlocked ? (
@@ -2489,9 +2546,20 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                         'Recipient UPI QR code is hidden and monetary contributions are paused during a security freeze or cooling period.'}
                   </p>
                 </div>
-                <div className="px-4 py-2.5 rounded-xl bg-white border border-red-300 text-xs font-bold text-red-800 inline-flex items-center gap-2 shrink-0">
-                  <Lock className="w-4 h-4" />
-                  <span>UPI QR Hidden &amp; Gifting Paused</span>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {secureQrStatus === 'error' && !isStudioPreview && (
+                    <button
+                      type="button"
+                      onClick={() => void refreshSecureQrState(weddingIdKey)}
+                      className="px-3.5 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Retry Verification
+                    </button>
+                  )}
+                  <div className="px-4 py-2.5 rounded-xl bg-white border border-red-300 text-xs font-bold text-red-800 inline-flex items-center gap-2 shrink-0">
+                    <Lock className="w-4 h-4" />
+                    <span>UPI QR Hidden &amp; Gifting Paused</span>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -2774,55 +2842,67 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </button>
               )}
             </div>
-            <div
-              className={`grid gap-4 ${
-                isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
-              }`}
-            >
-              {approvedGuestbookEntries.map((entry) => (
-                <div key={entry.id} className="p-5 rounded-xl border space-y-2.5" style={cardVariantStyle}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold">
-                        {privacy.hideContributorNamesPublicly ? 'Loved One & Well-Wisher' : entry.guestName}
-                      </h3>
-                      <div className="text-xs opacity-60">{entry.relation}</div>
-                    </div>
-                    <span className="text-[11px] opacity-60">{entry.displayDate}</span>
-                  </div>
-                  <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
-                    “{entry.message}”
-                  </p>
-                </div>
-              ))}
-              {demoData.recentBlessings.map((b) => (
-                <div key={b.id} className="p-5 rounded-xl border space-y-2.5" style={cardVariantStyle}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold">
-                        {b.isAnonymous || privacy.hideContributorNamesPublicly
-                          ? 'Anonymous Well-Wisher'
-                          : b.guestName}
-                      </h3>
-                      <div className="text-xs opacity-65">
-                        {b.relation} · Blessed <strong>{b.goalTitle}</strong>
+            {approvedGuestbookEntries.length === 0 && demoData.recentBlessings.length === 0 ? (
+              <div className="p-6 sm:p-8 rounded-2xl border text-center space-y-2" style={cardVariantStyle}>
+                <MessageSquareHeart className="w-6 h-6 mx-auto opacity-75" style={{ color: primaryColor }} />
+                <h3 className={`${headingFontClass} text-xl font-bold`}>
+                  Digital Guestbook Is Open
+                </h3>
+                <p className="text-xs sm:text-sm opacity-75 max-w-md mx-auto">
+                  No public wishes posted yet. Be the first to send a warm blessing for {demoData.coupleNames}.
+                </p>
+              </div>
+            ) : (
+              <div
+                className={`grid gap-4 ${
+                  isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+                }`}
+              >
+                {approvedGuestbookEntries.map((entry) => (
+                  <div key={entry.id} className="p-5 rounded-xl border space-y-2.5" style={cardVariantStyle}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold">
+                          {privacy.hideContributorNamesPublicly ? 'Loved One & Well-Wisher' : entry.guestName}
+                        </h3>
+                        <div className="text-xs opacity-60">{entry.relation}</div>
                       </div>
+                      <span className="text-[11px] opacity-60">{entry.displayDate}</span>
                     </div>
-                    {!privacy.hideTargetAmounts && (
-                      <div className="text-right tabular-nums">
-                        <div className="text-xs font-bold" style={{ color: primaryColor }}>
-                          ₹{formatInr(b.giftAmount)} Shagun
+                    <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
+                      “{entry.message}”
+                    </p>
+                  </div>
+                ))}
+                {demoData.recentBlessings.map((b) => (
+                  <div key={b.id} className="p-5 rounded-xl border space-y-2.5" style={cardVariantStyle}>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold">
+                          {b.isAnonymous || privacy.hideContributorNamesPublicly
+                            ? 'Anonymous Well-Wisher'
+                            : b.guestName}
+                        </h3>
+                        <div className="text-xs opacity-65">
+                          {b.relation} · Blessed <strong>{b.goalTitle}</strong>
                         </div>
-                        <div className="text-[10px] opacity-55">{b.timestamp}</div>
                       </div>
-                    )}
+                      {!privacy.hideTargetAmounts && (
+                        <div className="text-right tabular-nums">
+                          <div className="text-xs font-bold" style={{ color: primaryColor }}>
+                            ₹{formatInr(b.giftAmount)} Shagun
+                          </div>
+                          <div className="text-[10px] opacity-55">{b.timestamp}</div>
+                        </div>
+                      )}
+                    </div>
+                    <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
+                      “{b.message}”
+                    </p>
                   </div>
-                  <p className="font-serif-luxury italic text-base sm:text-lg leading-relaxed opacity-90">
-                    “{b.message}”
-                  </p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
         );
 
@@ -2831,7 +2911,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <section
             id="sec-memories"
             key="memories"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
@@ -2897,7 +2977,17 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </div>
             </div>
 
-            {memoriesLayoutView === 'chronological' ? (
+            {approvedMemoriesList.length === 0 && approvedGuestbookEntries.length === 0 ? (
+              <div className="p-6 sm:p-8 rounded-2xl border text-center space-y-2" style={cardVariantStyle}>
+                <BookOpen className="w-6 h-6 mx-auto opacity-75" style={{ color: primaryColor }} />
+                <h3 className={`${headingFontClass} text-xl font-bold`}>
+                  Memories Book Awaits Its First Keepsake
+                </h3>
+                <p className="text-xs sm:text-sm opacity-75 max-w-md mx-auto">
+                  Approved family photographs and heartfelt keepsake notes for {demoData.coupleNames} will appear here.
+                </p>
+              </div>
+            ) : memoriesLayoutView === 'chronological' ? (
               <div className="space-y-4 max-w-4xl">
                 {approvedMemoriesList.map((mem, idx) => (
                   <article
@@ -2982,7 +3072,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <section
             id="sec-digital_invitation"
             key="digital_invitation"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
@@ -3125,7 +3215,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <section
             id="sec-thank_you"
             key="thank_you"
-            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} text-center space-y-5 ${animationEntranceClass}`}
+            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} text-center space-y-5 ${modalSectionAnim}`}
           >
             <Heart className="w-6 h-6 mx-auto" style={{ color: primaryColor }} />
             <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
@@ -3600,7 +3690,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           onCloseSection={() => handleCloseSectionTile(false)}
           renderWishlistSection={() => renderSectionBlock('wishlist')}
           renderFooterSection={() => renderSectionBlock('footer')}
-          renderExpandedSectionBody={(sectionId) => renderSectionBlock(sectionId)}
+          renderExpandedSectionBody={(sectionId) => renderSectionBlock(sectionId, { inModal: true })}
           renderOrnamentMotif={() => (
             <ThemeOrnamentMotif
               styleType={activeTheme.ornamentStyle}
@@ -3750,8 +3840,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               <div
                 className={
                   isStudioPreview
-                    ? `w-full min-h-[640px] flex flex-col ${animationEntranceClass}`
-                    : `w-full h-full md:h-auto md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl ${animationEntranceClass}`
+                    ? 'w-full min-h-[640px] flex flex-col'
+                    : 'w-full h-full md:h-auto md:min-h-[300px] md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl'
                 }
                 style={{
                   backgroundColor: canvasBg,
@@ -3798,8 +3888,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto">
-                  {renderSectionBlock(activeTileSection)}
+                <div className="flex-auto min-h-0 overflow-y-auto">
+                  {renderSectionBlock(activeTileSection, { inModal: true })}
                 </div>
               </div>
             </div>

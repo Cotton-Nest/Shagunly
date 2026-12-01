@@ -1,9 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
-  LayoutDashboard,
   Globe,
   Gift,
-  Palette,
   Image as ImageIcon,
   IndianRupee,
   MessageSquareHeart,
@@ -17,27 +15,23 @@ import {
   Trash2,
   ArrowUp,
   ArrowDown,
-  Edit3,
-  Eye,
-  EyeOff,
+  ArrowLeft,
+  ArrowRight,
   Lock,
   Sparkles,
   Download,
   AlertTriangle,
-  Search,
   RefreshCw,
-  FileSpreadsheet,
   Crown,
   Users,
-  QrCode,
-  Check,
-  XCircle,
+  EyeOff,
+  Calendar,
+  LayoutGrid,
 } from 'lucide-react';
 import {
   WISHLIST_CATEGORIES,
   SHAGUNLY_IMAGES,
   WishlistGoal,
-  VerificationStatusType,
   WebsiteVisibilityType,
   formatInr,
   resolveWeddingTheme,
@@ -45,16 +39,11 @@ import {
 import {
   CELEBRATION_CATEGORIES,
   evaluateMembershipExpiry,
-  formatPaiseToInr,
-  formatPaiseToInrDisplay,
 } from '../data/membershipArchitecture';
-import { ALL_WEBSITE_THEMES } from '../data/websiteThemes';
 import { getCelebrationProfile } from '../data/celebrationProfiles';
 import { useTenant } from '../context/TenantContext';
 import { useAuth } from '../context/AuthContext';
-import {
-  getDynamicWeddingUrl,
-} from '../utils/slugEngine';
+import { getDynamicWeddingUrl } from '../utils/slugEngine';
 import {
   buildQrSvgMarkup,
   downloadSvgFile,
@@ -66,12 +55,10 @@ import { GuestEventManagerPanel } from './GuestEventManagerPanel';
 import { WebsiteCustomisationStudio } from './WebsiteCustomisationStudio';
 import { SmartBahiKhataWorkspace } from './SmartBahiKhataWorkspace';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
-import {
-  computeCelebrationEngagementAnalytics,
-} from '../utils/phase5EngagementEngine';
 
 export type DashboardSectionId =
   | 'overview'
+  | 'celebrations'
   | 'website'
   | 'card-studio'
   | 'guests'
@@ -82,6 +69,7 @@ export type DashboardSectionId =
   | 'guestbook'
   | 'share'
   | 'verification'
+  | 'membership'
   | 'settings';
 
 interface CoupleDashboardProps {
@@ -91,24 +79,22 @@ interface CoupleDashboardProps {
   onNavigatePricing?: () => void;
 }
 
-const NAV_SECTIONS: Array<{
-  id: DashboardSectionId;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'overview', label: 'Overview & Entitlements', icon: LayoutDashboard },
-  { id: 'website', label: 'Website Studio', icon: Globe },
-  { id: 'card-studio', label: 'Invitation Card Studio', icon: Sparkles },
-  { id: 'guests', label: 'Guest List & RSVP', icon: Users },
-  { id: 'wishlist', label: 'Gift Wishlist', icon: Gift },
-  { id: 'contributions', label: 'Smart Bahi-Khata', icon: IndianRupee },
-  { id: 'themes', label: 'Celebration Themes (23)', icon: Palette },
-  { id: 'gallery', label: 'Photo Gallery', icon: ImageIcon },
-  { id: 'guestbook', label: 'Guestbook', icon: MessageSquareHeart },
-  { id: 'share', label: 'Share & QR Suite', icon: Share2 },
-  { id: 'verification', label: 'Secure QR Lock & Security', icon: ShieldCheck },
-  { id: 'settings', label: 'Privacy & Settings', icon: Settings },
-];
+const WORKSPACE_TITLES: Record<DashboardSectionId, string> = {
+  overview: 'Celebration Overview',
+  celebrations: 'My Celebrations',
+  website: 'Website Studio',
+  themes: 'Website Studio · Theme & Appearance',
+  'card-studio': 'Digital Invitations',
+  guests: 'Guests & RSVP',
+  wishlist: 'Gift Wishlist',
+  contributions: 'Smart Bahi-Khata',
+  guestbook: 'Memories & Guestbook',
+  verification: 'Secure Gifting',
+  membership: 'Membership & Add-ons',
+  gallery: 'Photo Gallery',
+  share: 'Share & QR Suite',
+  settings: 'Privacy & Settings',
+};
 
 export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   onOpenPublicWeddingPage,
@@ -124,7 +110,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     setActiveWeddingById,
     setPublicationStatus,
     updatePrivacySettings,
-    updateVerificationStatus,
     addWishlistGoal,
     updateWishlistGoal,
     duplicateWishlistGoal,
@@ -136,13 +121,9 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     deleteGuestbookEntry,
     moderateCelebrationMemory,
     deleteCelebrationMemory,
-    reconcileBahiKhataContribution,
-    bulkConfirmPendingContributions,
     resetAllDemoTenants,
     activeSecureQrState,
     triggerEmergencyFreezeGifting,
-    paymentGovernanceConfig,
-    recordOfflineCashOrPhysicalGift,
   } = useTenant();
 
   const { user, loginDemoCouple } = useAuth();
@@ -171,30 +152,9 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const [newPhotoCaption, setNewPhotoCaption] = useState<string>('');
   const [newPhotoTag, setNewPhotoTag] = useState<string>('Wedding Celebration');
 
-  // Contributions filter & pagination state
-  const [contribSearch, setContribSearch] = useState<string>('');
-  const [contribGoalFilter, setContribGoalFilter] = useState<string>('all');
-  const [contribStatusFilter, setContribStatusFilter] = useState<string>('all');
-  const [contribMinAmount, setContribMinAmount] = useState<number>(0);
-  const [contribPage, setContribPage] = useState<number>(1);
-  const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
-  const [hostBulkAckChecked, setHostBulkAckChecked] = useState<boolean>(false);
-  const [guestbookStatusFilter, setGuestbookStatusFilter] = useState<'all' | 'pending' | 'approved' | 'hidden'>('all');
-  // Phase 6: Offline Cash & Physical Gift Recorder in Smart Bahi-Khata
-  const [offlineGiftCategory, setOfflineGiftCategory] = useState<'cash_gift' | 'physical_gift'>('cash_gift');
-  const [offlineContributorName, setOfflineContributorName] = useState<string>('');
-  const [offlineContributorRelation, setOfflineContributorRelation] = useState<string>('Family & Relatives');
-  const [offlineAmountInr, setOfflineAmountInr] = useState<number>(2100);
-  const [offlinePhysicalDesc, setOfflinePhysicalDesc] = useState<string>('');
-  const [offlineBlessingNote, setOfflineBlessingNote] = useState<string>('');
-  const ITEMS_PER_PAGE = 10;
-
-  // Reset pagination & bulk selection when active tenant changes
-  useEffect(() => {
-    setContribPage(1);
-    setSelectedPendingIds([]);
-    setHostBulkAckChecked(false);
-  }, [activeWedding.id]);
+  const [guestbookStatusFilter, setGuestbookStatusFilter] = useState<
+    'all' | 'pending' | 'approved' | 'hidden'
+  >('all');
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -220,20 +180,17 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const fullWeddingUrl = getDynamicWeddingUrl(activeWedding.slug);
   const activeTheme = resolveWeddingTheme(activeWedding.themeConfig?.themeId || activeWedding.themeId);
 
-  // Computed metrics for Overview
+  // Strictly real metrics — zero fabricated fallback values
+  const managedGuestsList = activeWedding.managedGuests || [];
+  const totalManagedGuestsCount = managedGuestsList.length;
+  const confirmedRsvpCount = managedGuestsList.filter((g) => g.rsvpStatus === 'attending').length;
+  const pendingRsvpCount = managedGuestsList.filter(
+    (g) => !g.rsvpStatus || g.rsvpStatus === 'awaiting_response' || g.rsvpStatus === 'maybe'
+  ).length;
   const totalGoals = activeWedding.wishlist.length;
-  const totalTargetInr = activeWedding.wishlist.reduce((sum, g) => sum + g.targetAmount, 0);
   const totalRaisedInr = activeWedding.wishlist.reduce((sum, g) => sum + g.raisedAmount, 0);
-  const totalPendingReportedInr = activeWedding.wishlist.reduce(
-    (sum, g) => sum + (g.pendingReportedAmount || 0),
-    0
-  );
-  const totalContributors = activeWedding.wishlist.reduce((sum, g) => sum + g.contributorsCount, 0);
-  const completionPercent =
-    totalTargetInr > 0 ? Math.min(100, Math.round((totalRaisedInr / totalTargetInr) * 100)) : 0;
   const totalWishes = (activeWedding.guestbook || []).length + activeWedding.recentBlessings.length;
-  const visitsCount = activeWedding.visitsCount || 150;
-  const engagementAnalytics = computeCelebrationEngagementAnalytics(activeWedding);
+  const totalMemories = (activeWedding.memories || []).length;
 
   // V2.0 / Phase 3 Shared Host-Level Membership Entitlements & Expiry calculation
   const expiryInfo = evaluateMembershipExpiry(activeMembership);
@@ -242,17 +199,38 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const eventsUsedCount = activeAccountUsageSummary.celebrationsUsed;
   const totalCelebrationAllowanceCount = activeAccountUsageSummary.totalCelebrationAllowance;
   const wishlistUsedCount = activeWedding.wishlist.length;
-  const hasBulkConfirmAccess = (activeMembership.featureEntitlements || []).includes('bahi_khata_bulk_confirm') || activeMembership.tierOrder >= 2;
+  const remainingCredits = Math.max(0, totalCelebrationAllowanceCount - eventsUsedCount);
+  const remainingGuestAllowance = Math.max(0, totalGuestAllowanceCount - guestsUsedCount);
+
   const activeCategoryMeta =
     CELEBRATION_CATEGORIES.find((c) => c.slug === (activeWedding.celebrationCategory || 'wedding')) ||
     CELEBRATION_CATEGORIES[0];
 
-  // Countdown calculation
-  const weddingTargetDate = new Date(activeWedding.weddingDateIso || activeWedding.weddingDate || '2027-02-14');
-  const daysRemaining = Math.max(
-    1,
-    Math.floor((weddingTargetDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)) || 78
-  );
+  // Real celebration countdown
+  const parsedDateMs = activeWedding.weddingDateIso
+    ? Date.parse(activeWedding.weddingDateIso)
+    : activeWedding.weddingDate
+    ? Date.parse(activeWedding.weddingDate)
+    : NaN;
+  const daysRemainingDisplay = Number.isNaN(parsedDateMs)
+    ? 'Date TBA'
+    : parsedDateMs <= Date.now()
+    ? 'Celebration Day'
+    : `${Math.max(1, Math.ceil((parsedDateMs - Date.now()) / (1000 * 60 * 60 * 24)))} Days`;
+
+  // Scoped celebrations list for active signed-in host vs demo account
+  const ownedCelebrations = user?.email
+    ? weddings.filter((w) => w.ownerEmail?.toLowerCase() === user.email.toLowerCase())
+    : [];
+  const hostCelebrations =
+    ownedCelebrations.length > 0 && !user?.isDemoSession ? ownedCelebrations : weddings;
+
+  const isPublishedWebsite = activeWedding.publicationStatus === 'published';
+  const websiteStatusLabel = expiryInfo.isReadOnly
+    ? 'Expired'
+    : isPublishedWebsite
+    ? 'Published'
+    : 'Draft';
 
   const handleCopyUrl = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -329,77 +307,6 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
     setGoalFormOpen(true);
   };
 
-  // Filtered contributions list
-  const contributionsList = activeWedding.contributions || [];
-  const filteredContributions = contributionsList.filter((c) => {
-    if (contribGoalFilter !== 'all' && c.goalId !== contribGoalFilter) return false;
-    if (contribStatusFilter !== 'all' && c.paymentStatus !== contribStatusFilter) return false;
-    if (contribMinAmount > 0 && c.giftAmountInr < contribMinAmount) return false;
-    if (contribSearch.trim()) {
-      const q = contribSearch.toLowerCase();
-      const matchName = c.contributorName.toLowerCase().includes(q);
-      const matchRef = c.transactionRef.toLowerCase().includes(q);
-      const matchGoal = c.goalTitle.toLowerCase().includes(q);
-      const matchUtr = (c.upiTransactionRef || '').toLowerCase().includes(q);
-      if (!matchName && !matchRef && !matchGoal && !matchUtr) return false;
-    }
-    return true;
-  });
-
-  const totalContribPages = Math.max(1, Math.ceil(filteredContributions.length / ITEMS_PER_PAGE));
-  const safeContribPage = Math.min(contribPage, totalContribPages);
-  const paginatedContributions = filteredContributions.slice(
-    (safeContribPage - 1) * ITEMS_PER_PAGE,
-    safeContribPage * ITEMS_PER_PAGE
-  );
-
-  const pendingContributionsList = contributionsList.filter(
-    (c) => c.bahiKhataStatus === 'pending_verification' || c.paymentStatus === 'pending'
-  );
-  const eligiblePendingContributionsList = pendingContributionsList.filter(
-    (c) => !c.isDuplicateUtr && !c.suspiciousReason
-  );
-
-  const handleExportContributionsCsv = () => {
-    const headers = [
-      'Transaction Reference',
-      'Date',
-      'Contributor Name',
-      'Anonymous',
-      'Wishlist Goal',
-      'Gift Amount (INR)',
-      'Platform Commission 0% (INR)',
-      'Total Paid (INR)',
-      'Payment Status',
-      'Settlement Status',
-      'Blessing',
-    ];
-    const rows = filteredContributions.map((c) => [
-      c.transactionRef,
-      c.displayDate,
-      `"${c.contributorName.replace(/"/g, '""')}"`,
-      c.isAnonymous ? 'Yes' : 'No',
-      `"${c.goalTitle.replace(/"/g, '""')}"`,
-      c.giftAmountInr,
-      c.serviceFeeInr,
-      c.totalPayableInr,
-      c.paymentStatus,
-      c.settlementStatus,
-      `"${c.blessingMessage.replace(/"/g, '""')}"`,
-    ]);
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `shagunshri-contributions-${activeWedding.slug}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast('Exported ShagunShri contributions report (.csv)');
-  };
-
   const activeCelebrationProfile = getCelebrationProfile(activeWedding.celebrationCategory);
 
   const handleDownloadInvitationCard = () => {
@@ -427,33 +334,58 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#262626]">
-      {/* Multi-Tenant Workspace Switcher Strip */}
-      <div className="bg-[#262626] text-[#FAF7F2] border-b border-[#B89A5E]/40 px-4 sm:px-6 lg:px-8 py-3">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="px-2.5 py-1 rounded bg-[#782F40] text-[#FAF7F2] font-semibold border border-[#B89A5E]/40">
-              Host SaaS Dashboard · Demo Mode
-            </span>
-            <span className="text-[#E4D5C3]">Active Celebration:</span>
-            <select
-              value={activeWedding.id}
-              onChange={(e) => handleSwitchTenant(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-white/10 border border-[#B89A5E]/50 text-white text-xs font-semibold cursor-pointer"
+      {/* Calm Maroon / Ivory / Gold Host Top Strip */}
+      <header className="bg-white border-b border-[#E4D5C3] px-4 sm:px-6 lg:px-8 py-3">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {activeSection !== 'overview' ? (
+              <button
+                type="button"
+                onClick={() => setActiveSection('overview')}
+                className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Dashboard</span>
+              </button>
+            ) : (
+              <span className="font-serif-luxury text-lg font-bold text-[#782F40]">
+                Host Dashboard
+              </span>
+            )}
+
+            <span className="text-[#E4D5C3] hidden sm:inline">|</span>
+
+            <button
+              type="button"
+              onClick={() => setActiveSection('celebrations')}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                activeSection === 'celebrations'
+                  ? 'bg-[#782F40] text-white border-[#782F40]'
+                  : 'bg-[#FAF7F2] text-[#262626] border-[#E4D5C3] hover:border-[#782F40]/50'
+              }`}
             >
-              {weddings.map((w) => {
-                const p = getCelebrationProfile(w.celebrationCategory);
-                const prefix = p.slug === 'wedding' ? 'w' : 'c';
-                return (
-                  <option key={w.id} value={w.id} className="text-[#262626]">
-                    {w.coupleNames} ({p.shortTag}) — /{prefix}/{w.slug}
-                  </option>
-                );
-              })}
-            </select>
+              <LayoutGrid className="w-3.5 h-3.5 text-[#B89A5E]" />
+              <span>My Celebrations ({hostCelebrations.length})</span>
+            </button>
+
+            {activeSection !== 'overview' && activeSection !== 'celebrations' && (
+              <span className="text-xs font-semibold text-[#262626]/70 hidden md:inline">
+                {WORKSPACE_TITLES[activeSection]}
+              </span>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {!activeSecureQrState?.giftingFrozen ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {activeSecureQrState?.giftingFrozen ? (
+              <button
+                type="button"
+                onClick={() => setActiveSection('verification')}
+                className="px-3 py-1.5 rounded-lg bg-red-700 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Gifting Frozen · Review</span>
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={async () => {
@@ -462,55 +394,39 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     actorEmail: activeWedding.ownerEmail || 'aarav.ananya@demo.shagunly.in',
                     actorRole: 'wedding_owner',
                     reason:
-                      'Immediate Emergency Freeze Gifting triggered by host from dashboard top bar.',
+                      'Immediate Emergency Freeze Gifting triggered by host from dashboard.',
                   });
                   if (res.success) {
                     setActiveSection('verification');
                     showToast(
-                      'EMERGENCY FREEZE ACTIVATED: Public UPI QR code hidden and wishlist gifting paused immediately!'
+                      'EMERGENCY FREEZE ACTIVATED: Public UPI QR code hidden and gifting paused immediately.'
                     );
                   } else {
                     showToast(res.error || 'Unable to activate Emergency Freeze.');
                   }
                 }}
-                className="px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-red-50 border border-red-200 text-red-800 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
               >
-                <Lock className="w-3.5 h-3.5 text-amber-200" />
-                <span>Emergency Freeze Gifting</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setActiveSection('verification')}
-                className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-200" />
-                <span>Gifting Frozen · Open Secure QR Lock</span>
+                <Lock className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Emergency Freeze</span>
               </button>
             )}
+
             <button
               type="button"
               onClick={onStartNewOnboarding}
-              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF7F2] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
             >
-              <Plus className="w-3.5 h-3.5 text-[#B89A5E]" />
-              <span>Onboard New Celebration</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
-              className="px-3.5 py-1.5 rounded-lg bg-[#B89A5E] hover:bg-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <span>View Live /{activeCelebrationProfile.slug === 'wedding' ? 'w' : 'c'}/{activeWedding.slug}</span>
-              <ExternalLink className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 text-[#E4D5C3]" />
+              <span>Create New Celebration</span>
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
       {toastMessage && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>{toastMessage}</span>
@@ -526,130 +442,465 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
         </div>
       )}
 
-      {/* Main SaaS Dashboard Shell: Sidebar + Active Workspace */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left 3 Columns: 10-Item SaaS Navigation Sidebar */}
-        <aside className="lg:col-span-3 space-y-4">
-          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span
-                className={`px-2.5 py-0.5 rounded text-[11px] font-semibold uppercase ${
-                  activeWedding.publicationStatus === 'published'
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border border-amber-200'
-                }`}
-              >
-                {activeWedding.publicationStatus || 'published'}
-              </span>
-              <span className="text-[11px] text-[#262626]/60 capitalize">
-                {activeWedding.privacy?.visibility || 'public'}
-              </span>
-            </div>
-            <div>
-              <h2 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                {activeWedding.coupleNames}
-              </h2>
-              <p className="text-xs text-[#262626]/65">{activeWedding.weddingDate}</p>
-            </div>
-            <div className="p-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2">
-              <code className="text-xs font-mono font-semibold text-[#782F40] truncate">
-                /w/{activeWedding.slug}
-              </code>
-              <button
-                type="button"
-                onClick={handleCopyUrl}
-                className="text-xs font-semibold text-[#262626]/70 hover:text-[#782F40] cursor-pointer shrink-0"
-                title="Copy personalised link"
-              >
-                {copiedLink ? 'Copied!' : <Copy className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-          </div>
-
-          <nav
-            aria-label="Couple Dashboard Navigation"
-            className="bg-white rounded-2xl border border-[#E4D5C3] p-2.5 space-y-1"
-          >
-            {NAV_SECTIONS.map((sec) => {
-              const Icon = sec.icon;
-              const isActive = activeSection === sec.id;
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => setActiveSection(sec.id)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl text-left text-xs sm:text-sm font-medium flex items-center gap-3 transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#782F40] text-white font-semibold'
-                      : 'text-[#262626]/80 hover:bg-[#FAF7F2] hover:text-[#782F40]'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#E4D5C3]' : 'text-[#782F40]'}`} />
-                  <span>{sec.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        {/* Right 9 Columns: Active Dashboard Section Workspace */}
-        <div className="lg:col-span-9 space-y-6">
-          {/* V2.0 Membership & Entitlements Usage Bar (Always Visible in Host Dashboard) */}
-          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="px-3 py-1 rounded-lg bg-[#782F40] text-white text-xs font-bold inline-flex items-center gap-1.5">
-                  <Crown className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                  <span>{activeMembership.planName} Membership (v{activeMembership.planVersion})</span>
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#782F40]">
-                  {activeCategoryMeta.title}
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
-                  {activeSecureQrState?.activeConfig && !activeSecureQrState?.giftingFrozen
-                    ? `0% Platform Commission · Direct UPI (${activeSecureQrState.activeConfig.upiId})`
-                    : '0% Platform Commission · Direct UPI (Secure QR Lock Paused)'}
-                </span>
+      {/* Main Content Container */}
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
+        {/* 1. CLEAN 4-BLOCK OVERVIEW */}
+        {activeSection === 'overview' && (
+          <div className="space-y-6">
+            {/* BLOCK A — CELEBRATION OVERVIEW */}
+            <section
+              aria-label="Celebration Overview"
+              className="bg-white rounded-2xl border border-[#E4D5C3] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0">
+                <div className="w-full sm:w-44 h-32 rounded-xl overflow-hidden border border-[#E4D5C3] shrink-0 bg-[#FAF7F2]">
+                  <OptimizedPicture
+                    src={activeWedding.heroImage || SHAGUNLY_IMAGES.heroWedding}
+                    alt={activeWedding.coupleNames}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="text-xs font-semibold text-[#782F40] flex flex-wrap items-center gap-2">
+                    <span>{activeCategoryMeta.title}</span>
+                    <span className="text-[#B89A5E]">·</span>
+                    <span className="text-[#262626]/70">{activeWedding.weddingDate || 'Date TBA'}</span>
+                    <span className="text-[#B89A5E]">·</span>
+                    <span
+                      className={
+                        websiteStatusLabel === 'Published'
+                          ? 'text-emerald-800'
+                          : websiteStatusLabel === 'Expired'
+                          ? 'text-red-800'
+                          : 'text-amber-800'
+                      }
+                    >
+                      {websiteStatusLabel}
+                    </span>
+                  </div>
+                  <h1 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626] truncate">
+                    {activeWedding.coupleNames}
+                  </h1>
+                  <p className="text-xs font-mono text-[#262626]/65 truncate">
+                    /{activeCelebrationProfile.slug === 'wedding' ? 'w' : 'c'}/{activeWedding.slug}
+                  </p>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {onNavigatePricing && (
+              {/* Maximum 3 Primary Actions */}
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('website')}
+                  className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>
+                    {isPublishedWebsite ? 'Edit Website' : 'Continue Designing'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
+                  className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>{isPublishedWebsite ? 'View Website' : 'Private Preview'}</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-[#782F40]" />
+                </button>
+
+                {expiryInfo.isReadOnly ? (
+                  onNavigatePricing && (
+                    <button
+                      type="button"
+                      onClick={onNavigatePricing}
+                      className="px-4 py-2.5 rounded-xl bg-[#B89A5E] hover:bg-[#a6894e] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Renew Membership
+                    </button>
+                  )
+                ) : isPublishedWebsite ? (
                   <button
                     type="button"
-                    onClick={onNavigatePricing}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#262626] hover:bg-black text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                    onClick={() => setActiveSection('share')}
+                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] border border-[#E4D5C3] text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#B89A5E]" />
-                    <span>
-                      {activeMembership.planSlug === 'shubh'
-                        ? 'Upgrade Membership (From ₹499)'
-                        : 'Upgrade Plan or Buy Credits'}
-                    </span>
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share Website</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!activeWedding.id) return;
+                      const res = setPublicationStatus(activeWedding.id, 'published');
+                      if (!res.success && res.requiresUpgrade) {
+                        setUpgradeModalReason(res.error);
+                        setUpgradeModalOpen(true);
+                        return;
+                      }
+                      showToast(
+                        res.success
+                          ? 'Celebration website published live.'
+                          : res.error || 'Could not publish website.'
+                      );
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#B89A5E] hover:bg-[#a6894e] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Publish Website
                   </button>
                 )}
               </div>
+            </section>
+
+            {/* BLOCK B — QUICK STATISTICS (Strictly Computed Real Data) */}
+            <section
+              aria-label="Quick Statistics"
+              className="grid grid-cols-2 lg:grid-cols-4 gap-4"
+            >
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
+                <div className="text-xs text-[#262626]/65">Total Managed Guests</div>
+                <div className="font-serif-luxury text-3xl font-bold text-[#262626] tabular-nums">
+                  {totalManagedGuestsCount}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
+                <div className="text-xs text-[#262626]/65">Confirmed RSVPs</div>
+                <div className="font-serif-luxury text-3xl font-bold text-emerald-800 tabular-nums">
+                  {confirmedRsvpCount}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
+                <div className="text-xs text-[#262626]/65">Pending RSVPs</div>
+                <div className="font-serif-luxury text-3xl font-bold text-[#782F40] tabular-nums">
+                  {pendingRsvpCount}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
+                <div className="text-xs text-[#262626]/65">Days Remaining</div>
+                <div className="font-serif-luxury text-3xl font-bold text-[#262626] tabular-nums">
+                  {daysRemainingDisplay}
+                </div>
+              </div>
+            </section>
+
+            {/* BLOCK C — MANAGE CELEBRATION (8 LARGE INTERACTIVE TILES) */}
+            <section aria-label="Manage Celebration" className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif-luxury text-xl font-bold text-[#262626]">
+                  Manage Celebration
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('settings')}
+                  className="text-xs font-semibold text-[#782F40] hover:underline cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  <span>Privacy &amp; Settings</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  {
+                    id: 'website' as DashboardSectionId,
+                    title: 'Website Studio',
+                    description: 'Edit themes, itinerary, gallery & tiles',
+                    meta: `Theme: ${activeTheme.name}`,
+                    icon: Globe,
+                  },
+                  {
+                    id: 'guests' as DashboardSectionId,
+                    title: 'Guests & RSVP',
+                    description: 'Invite families & track responses',
+                    meta: `${totalManagedGuestsCount} / ${totalGuestAllowanceCount} guests`,
+                    icon: Users,
+                  },
+                  {
+                    id: 'card-studio' as DashboardSectionId,
+                    title: 'Digital Invitations',
+                    description: 'Design invitation cards & WhatsApp links',
+                    meta: 'E-Invites & QR Sync',
+                    icon: Sparkles,
+                  },
+                  {
+                    id: 'wishlist' as DashboardSectionId,
+                    title: 'Gift Wishlist',
+                    description: 'Curate dream gifts & milestones',
+                    meta: `${totalGoals} wishlist goal${totalGoals === 1 ? '' : 's'}`,
+                    icon: Gift,
+                  },
+                  {
+                    id: 'contributions' as DashboardSectionId,
+                    title: 'Smart Bahi-Khata',
+                    description: 'Reconcile UPI shagun & family gifts',
+                    meta: `₹${formatInr(totalRaisedInr)} verified · 0% fee`,
+                    icon: IndianRupee,
+                  },
+                  {
+                    id: 'guestbook' as DashboardSectionId,
+                    title: 'Memories & Guestbook',
+                    description: 'Approve family wishes & photo memories',
+                    meta: `${totalWishes} wishes · ${totalMemories} memories`,
+                    icon: MessageSquareHeart,
+                  },
+                  {
+                    id: 'verification' as DashboardSectionId,
+                    title: 'Secure Gifting',
+                    description: 'Verify UPI QR Lock & safety freeze',
+                    meta: activeSecureQrState?.giftingFrozen
+                      ? 'Emergency Frozen'
+                      : activeSecureQrState?.activeConfig
+                      ? 'UPI Verified & Active'
+                      : 'Setup Required',
+                    icon: ShieldCheck,
+                  },
+                  {
+                    id: 'membership' as DashboardSectionId,
+                    title: 'Membership & Add-ons',
+                    description: 'View credits, guest limits & validity',
+                    meta: `${activeMembership.planName} Plan`,
+                    icon: Crown,
+                  },
+                ].map((tile) => {
+                  const Icon = tile.icon;
+                  return (
+                    <button
+                      key={tile.id}
+                      type="button"
+                      onClick={() => setActiveSection(tile.id)}
+                      className="group bg-white hover:bg-[#FAF7F2] rounded-2xl border border-[#E4D5C3] hover:border-[#782F40] p-5 text-left flex flex-col justify-between gap-4 transition-colors cursor-pointer"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="w-10 h-10 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-center text-[#782F40] group-hover:bg-[#782F40] group-hover:text-white transition-colors">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="font-serif-luxury text-lg font-bold text-[#262626] group-hover:text-[#782F40]">
+                            {tile.title}
+                          </div>
+                          <p className="text-xs text-[#262626]/70 mt-0.5 leading-snug">
+                            {tile.description}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="pt-2 border-t border-[#E4D5C3]/70 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#782F40]">
+                        <span className="truncate">{tile.meta}</span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* BLOCK D — MEMBERSHIP SUMMARY */}
+            <section
+              aria-label="Membership Summary"
+              className="bg-white rounded-2xl border border-[#E4D5C3] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1 text-xs">
+                <div>
+                  <div className="text-[#262626]/60">Current Plan</div>
+                  <div className="font-bold text-[#782F40] mt-0.5">
+                    {activeMembership.planName}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[#262626]/60">Publication Credits Left</div>
+                  <div className="font-bold text-[#262626] tabular-nums mt-0.5">
+                    {remainingCredits} remaining
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[#262626]/60">Guest Allowance Left</div>
+                  <div className="font-bold text-[#262626] tabular-nums mt-0.5">
+                    {remainingGuestAllowance} remaining
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[#262626]/60">Membership Expiry</div>
+                  <div
+                    className={`font-bold tabular-nums mt-0.5 ${
+                      expiryInfo.isExpired
+                        ? 'text-red-700'
+                        : expiryInfo.isWarning
+                        ? 'text-amber-800'
+                        : 'text-emerald-800'
+                    }`}
+                  >
+                    {expiryInfo.isExpired
+                      ? 'Expired (Read-Only)'
+                      : `${expiryInfo.daysRemaining} Days Remaining`}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveSection('membership')}
+                className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] cursor-pointer shrink-0"
+              >
+                Manage Membership
+              </button>
+            </section>
+          </div>
+        )}
+
+        {/* MY CELEBRATIONS VIEW */}
+        {activeSection === 'celebrations' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
+                  My Celebrations
+                </h1>
+                <p className="text-xs text-[#262626]/70 mt-0.5">
+                  Switch between celebrations or launch a new celebration website.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onStartNewOnboarding}
+                className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4 text-[#E4D5C3]" />
+                <span>Create New Celebration</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {hostCelebrations.map((celeb) => {
+                const prof = getCelebrationProfile(celeb.celebrationCategory);
+                const prefix = prof.slug === 'wedding' ? 'w' : 'c';
+                const isSelected = celeb.id === activeWedding.id;
+                const statusLabel = expiryInfo.isReadOnly
+                  ? 'Expired'
+                  : celeb.publicationStatus === 'published'
+                  ? 'Published'
+                  : 'Draft';
+
+                return (
+                  <div
+                    key={celeb.id}
+                    className={`bg-white rounded-2xl border overflow-hidden flex flex-col justify-between ${
+                      isSelected ? 'border-[#782F40] ring-1 ring-[#782F40]' : 'border-[#E4D5C3]'
+                    }`}
+                  >
+                    <div>
+                      <div className="aspect-16/9 bg-[#FAF7F2] border-b border-[#E4D5C3]">
+                        <OptimizedPicture
+                          src={celeb.heroImage || SHAGUNLY_IMAGES.heroWedding}
+                          alt={celeb.coupleNames}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="p-4 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-[#782F40]">{prof.title}</span>
+                          <span
+                            className={`font-semibold ${
+                              statusLabel === 'Published'
+                                ? 'text-emerald-800'
+                                : statusLabel === 'Expired'
+                                ? 'text-red-800'
+                                : 'text-amber-800'
+                            }`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <h3 className="font-serif-luxury text-xl font-bold text-[#262626] truncate">
+                          {celeb.coupleNames}
+                        </h3>
+                        <div className="text-xs text-[#262626]/65 flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-[#B89A5E]" />
+                          <span>{celeb.weddingDate || 'Date TBA'}</span>
+                        </div>
+                        <div className="text-[11px] font-mono text-[#262626]/55 truncate">
+                          /{prefix}/{celeb.slug}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 pt-0 grid grid-cols-3 gap-2 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (celeb.id) {
+                            handleSwitchTenant(celeb.id);
+                            setActiveSection('overview');
+                          }
+                        }}
+                        className="py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] cursor-pointer"
+                      >
+                        Manage
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (celeb.id) {
+                            handleSwitchTenant(celeb.id);
+                            setActiveSection('website');
+                          }
+                        }}
+                        className="py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenPublicWeddingPage(celeb.slug)}
+                        className="py-2 rounded-lg bg-white hover:bg-[#FAF7F2] border border-[#E4D5C3] text-[#782F40] cursor-pointer"
+                      >
+                        View
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* MEMBERSHIP & ADD-ONS WORKSPACE */}
+        {activeSection === 'membership' && (
+          <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626]">
+                  Membership &amp; Add-Ons
+                </h2>
+                <p className="text-xs text-[#262626]/70 mt-0.5">
+                  Shared host-level allowances across your celebrations — 0% ShagunShri gift commission on every plan.
+                </p>
+              </div>
+              {onNavigatePricing && (
+                <button
+                  type="button"
+                  onClick={onNavigatePricing}
+                  className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-4 h-4 text-[#B89A5E]" />
+                  <span>
+                    {activeMembership.planSlug === 'shubh'
+                      ? 'Upgrade Membership (From ₹499)'
+                      : 'Upgrade Plan or Buy Credits'}
+                  </span>
+                </button>
+              )}
             </div>
 
             {expiryInfo.isReadOnly && (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <strong>Membership Expired — Read-Only Mode Active:</strong> Your celebration website data and Digital Bahi-Khata remain preserved, but editing and publishing are locked until you extend validity or upgrade your plan.
-                </div>
-                {onNavigatePricing && (
-                  <button
-                    type="button"
-                    onClick={onNavigatePricing}
-                    className="px-3 py-1.5 rounded-lg bg-red-800 text-white font-semibold cursor-pointer"
-                  >
-                    Renew / Extend Validity →
-                  </button>
-                )}
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs">
+                <strong>Membership Expired — Read-Only Mode:</strong> Existing website data and Digital Bahi-Khata records remain preserved. Renew validity or upgrade to resume editing and publishing.
               </div>
             )}
 
-            {/* 4 Entitlement Progress Bars (Shared Host-Level Usage) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-              <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#262626]/70 font-medium">Shared Guests Used</span>
                   <span className="font-bold text-[#782F40] tabular-nums">
@@ -658,44 +909,28 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                 </div>
                 <div className="w-full h-1.5 bg-[#E4D5C3] rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${
-                      activeAccountUsageSummary.guestUtilizationPct >= 100
-                        ? 'bg-rose-700'
-                        : activeAccountUsageSummary.guestUtilizationPct >= 80
-                        ? 'bg-amber-600'
-                        : 'bg-[#782F40]'
-                    }`}
-                    style={{
-                      width: `${activeAccountUsageSummary.guestUtilizationPct}%`,
-                    }}
+                    className="h-full bg-[#782F40] rounded-full"
+                    style={{ width: `${activeAccountUsageSummary.guestUtilizationPct}%` }}
                   />
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#262626]/70 font-medium">Website Publication Credits</span>
+                  <span className="text-[#262626]/70 font-medium">Publication Credits Used</span>
                   <span className="font-bold text-[#782F40] tabular-nums">
                     {eventsUsedCount} / {totalCelebrationAllowanceCount}
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-[#E4D5C3] rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${
-                      activeAccountUsageSummary.celebrationUtilizationPct >= 100
-                        ? 'bg-rose-700'
-                        : activeAccountUsageSummary.celebrationUtilizationPct >= 80
-                        ? 'bg-amber-600'
-                        : 'bg-[#782F40]'
-                    }`}
-                    style={{
-                      width: `${activeAccountUsageSummary.celebrationUtilizationPct}%`,
-                    }}
+                    className="h-full bg-[#782F40] rounded-full"
+                    style={{ width: `${activeAccountUsageSummary.celebrationUtilizationPct}%` }}
                   />
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#262626]/70 font-medium">Wishlist Items</span>
                   <span className="font-bold text-[#782F40] tabular-nums">
@@ -708,371 +943,34 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     style={{
                       width: `${Math.min(
                         100,
-                        Math.round((wishlistUsedCount / Math.max(1, activeMembership.wishlistItemsLimit)) * 100)
+                        Math.round(
+                          (wishlistUsedCount / Math.max(1, activeMembership.wishlistItemsLimit)) *
+                            100
+                        )
                       )}%`,
                     }}
                   />
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#262626]/70 font-medium">Validity Remaining</span>
-                  <span
-                    className={`font-bold tabular-nums ${
-                      expiryInfo.isWarning || expiryInfo.isExpired ? 'text-amber-800' : 'text-emerald-800'
-                    }`}
-                  >
-                    {expiryInfo.daysRemaining} Days
-                  </span>
+              <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1">
+                <div className="text-xs text-[#262626]/70 font-medium">Plan Validity</div>
+                <div
+                  className={`font-serif-luxury text-2xl font-bold tabular-nums ${
+                    expiryInfo.isWarning || expiryInfo.isExpired
+                      ? 'text-amber-800'
+                      : 'text-emerald-800'
+                  }`}
+                >
+                  {expiryInfo.daysRemaining} Days
                 </div>
-                <div className="text-[11px] text-[#262626]/60 truncate">
-                  {activeMembership.totalValidityDays} Days Total Plan Validity
+                <div className="text-[11px] text-[#262626]/65">
+                  {activeMembership.planName} · {activeMembership.totalValidityDays}d total
                 </div>
               </div>
             </div>
           </div>
-
-          {/* 1. OVERVIEW */}
-          {activeSection === 'overview' && (
-            <div className="space-y-6">
-              {/* Demonstration Notice Banner */}
-              <div className="p-4 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#782F40] shrink-0" />
-                  <span>
-                    <strong>V2.0 Direct UPI &amp; 0% Commission Mode:</strong> Guests scan your demonstration Direct UPI QR code directly. Pending reported contributions require your confirmation in the Digital Bahi-Khata before increasing confirmed wishlist progress.
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] font-semibold">Tenant ID: {activeWedding.id}</span>
-              </div>
-
-              {/* Primary KPI Cards Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
-                  <div className="text-xs text-[#262626]/65">Celebration Countdown</div>
-                  <div className="font-serif-luxury text-3xl font-bold text-[#782F40] tabular-nums">
-                    {daysRemaining} Days to Go
-                  </div>
-                  <div className="text-xs text-[#262626]/60">
-                    {activeCategoryMeta.title} · {activeWedding.weddingDate}
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
-                  <div className="text-xs text-[#262626]/65">Confirmed Direct UPI Shagun (Bahi-Khata)</div>
-                  <div className="font-serif-luxury text-3xl font-bold text-[#262626] tabular-nums">
-                    ₹{formatInr(totalRaisedInr)}
-                  </div>
-                  <div className="text-xs text-[#782F40] font-semibold tabular-nums">
-                    {completionPercent}% of ₹{formatInr(totalTargetInr)} Goal · 0% Commission
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
-                  <div className="text-xs text-[#262626]/65">Pending Reported UPI Contributions</div>
-                  <div className="font-serif-luxury text-3xl font-bold text-amber-800 tabular-nums">
-                    ₹{formatInr(totalPendingReportedInr)}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('contributions')}
-                    className="text-xs font-semibold text-[#782F40] hover:underline cursor-pointer"
-                  >
-                    Reconcile in Digital Bahi-Khata →
-                  </button>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
-                  <div className="text-xs text-[#262626]/65">Wishlist Items &amp; Plan Limit</div>
-                  <div className="font-serif-luxury text-3xl font-bold text-[#262626] tabular-nums">
-                    {totalGoals} / {activeMembership.wishlistItemsLimit} Items
-                  </div>
-                  <div className="text-xs text-[#262626]/60">
-                    {activeWedding.wishlist.filter((g) => g.isActive !== false).length} active on public page
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
-                  <div className="text-xs text-[#262626]/65">Shared Guest Capacity</div>
-                  <div className="font-serif-luxury text-3xl font-bold text-[#262626] tabular-nums">
-                    {guestsUsedCount} / {totalGuestAllowanceCount} Guests
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('guests')}
-                    className="text-xs font-semibold text-[#782F40] hover:underline cursor-pointer"
-                  >
-                    Manage Celebrations, Guests &amp; RSVPs →
-                  </button>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-[#E4D5C3] p-5 space-y-1">
-                  <div className="text-xs text-[#262626]/65">Simulated Website Visits</div>
-                  <div className="font-serif-luxury text-3xl font-bold text-[#262626] tabular-nums">
-                    {visitsCount.toLocaleString('en-IN')} Visits
-                  </div>
-                  <div className="text-xs text-[#262626]/60">Theme: {activeTheme.name}</div>
-                </div>
-              </div>
-
-              {/* Personalised Website URL Banner */}
-              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-[#782F40]">
-                    Your Personalised Wedding Website Link
-                  </div>
-                  <div className="font-mono text-sm sm:text-base font-bold text-[#262626] break-all">
-                    {fullWeddingUrl}
-                  </div>
-                  <p className="text-xs text-[#262626]/65">
-                    Dynamically resolved using the application’s configured origin.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleCopyUrl}
-                    className="px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-[#782F40]" />
-                    <span>{copiedLink ? 'Link Copied!' : 'Copy Link'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
-                    className="px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <span>Preview Website</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Quick Actions */}
-              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                    Quick Actions
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('card-studio')}
-                    className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-[#E4D5C3]" />
-                    <span>Open Digital Wedding Card Studio →</span>
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('website')}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-left space-y-1.5 cursor-pointer"
-                  >
-                    <Edit3 className="w-4 h-4 text-[#782F40]" />
-                    <div className="text-xs font-semibold">Edit Website</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveSection('wishlist');
-                      setGoalFormOpen(true);
-                    }}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-left space-y-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4 text-[#782F40]" />
-                    <div className="text-xs font-semibold">Add Wishlist Goal</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-left space-y-1.5 cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4 text-[#782F40]" />
-                    <div className="text-xs font-semibold">Preview Website</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('share')}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-left space-y-1.5 cursor-pointer"
-                  >
-                    <Share2 className="w-4 h-4 text-[#782F40]" />
-                    <div className="text-xs font-semibold">Share Website</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('themes')}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/35 border border-[#E4D5C3] text-left space-y-1.5 cursor-pointer"
-                  >
-                    <Palette className="w-4 h-4 text-[#782F40]" />
-                    <div className="text-xs font-semibold">Change Theme</div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Phase 5: Privacy-Conscious Host Engagement Analytics Dashboard */}
-              <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-semibold text-[#782F40]">
-                      Phase 5 · Privacy-Conscious Host Engagement Analytics
-                    </span>
-                    <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                      Guest Engagement, RSVP &amp; Moderation Insights
-                    </h3>
-                    <p className="text-xs text-[#262626]/70 mt-0.5">
-                      Aggregate celebration metrics only — zero invasive tracking, device fingerprinting, or public PII collection.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200">
-                      ● Verified Host Record
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200">
-                      ● Simulated Demo Seed
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
-                      ● Estimated Aggregate
-                    </span>
-                  </div>
-                </div>
-
-                {/* Primary Engagement Cards with Provenance Badges */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
-                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-semibold text-[#262626]/70">Website Visits</span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
-                        {engagementAnalytics.websiteVisits.provenanceLabel}
-                      </span>
-                    </div>
-                    <div className="font-serif-luxury text-2xl font-bold text-[#262626] tabular-nums">
-                      {engagementAnalytics.websiteVisits.value.toLocaleString('en-IN')}
-                    </div>
-                    <div className="text-[11px] text-[#262626]/65">
-                      {engagementAnalytics.websiteVisits.description}
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-semibold text-[#262626]/70">Invitation Link Opens</span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-bold">
-                        {engagementAnalytics.invitationLinkOpens.provenanceLabel}
-                      </span>
-                    </div>
-                    <div className="font-serif-luxury text-2xl font-bold text-[#782F40] tabular-nums">
-                      {engagementAnalytics.invitationLinkOpens.value.toLocaleString('en-IN')}
-                    </div>
-                    <div className="text-[11px] text-[#262626]/65">
-                      {engagementAnalytics.invitationLinkOpens.description}
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-semibold text-[#262626]/70">Guestbook Wishes</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
-                        {engagementAnalytics.guestbookApprovedCount.provenanceLabel}
-                      </span>
-                    </div>
-                    <div className="font-serif-luxury text-2xl font-bold text-[#262626] tabular-nums">
-                      {engagementAnalytics.guestbookApprovedCount.value} Approved
-                    </div>
-                    <div className="text-[11px] text-[#262626]/65 tabular-nums">
-                      {engagementAnalytics.guestbookPendingCount.value} pending ·{' '}
-                      {engagementAnalytics.guestbookHiddenCount.value} hidden
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-1.5">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-semibold text-[#262626]/70">Memories Book</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
-                        {engagementAnalytics.memoriesApprovedCount.provenanceLabel}
-                      </span>
-                    </div>
-                    <div className="font-serif-luxury text-2xl font-bold text-[#262626] tabular-nums">
-                      {engagementAnalytics.memoriesApprovedCount.value} Public /{' '}
-                      {engagementAnalytics.memoriesTotalCount.value} Total
-                    </div>
-                    <div className="text-[11px] text-[#262626]/65 tabular-nums">
-                      {engagementAnalytics.memoriesPendingGuestCount.value} awaiting host approval
-                    </div>
-                  </div>
-                </div>
-
-                {/* RSVP & Ceremony-Wise Attendance Breakdown */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#782F40]">
-                        RSVP Response Summary ({(activeWedding.managedGuests || []).length} Guest Cards)
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
-                        {engagementAnalytics.rsvpAcceptedCards.provenanceLabel}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center tabular-nums">
-                      <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
-                        <div className="text-[10px] text-emerald-800">Accepted</div>
-                        <div className="text-base font-bold text-emerald-900">
-                          {engagementAnalytics.rsvpAcceptedCards.value}
-                        </div>
-                      </div>
-                      <div className="p-2 rounded-lg bg-amber-50 border border-amber-200">
-                        <div className="text-[10px] text-amber-800">Maybe</div>
-                        <div className="text-base font-bold text-amber-900">
-                          {engagementAnalytics.rsvpMaybeCards.value}
-                        </div>
-                      </div>
-                      <div className="p-2 rounded-lg bg-rose-50 border border-rose-200">
-                        <div className="text-[10px] text-rose-800">Declined</div>
-                        <div className="text-base font-bold text-rose-900">
-                          {engagementAnalytics.rsvpDeclinedCards.value}
-                        </div>
-                      </div>
-                      <div className="p-2 rounded-lg bg-slate-100 border border-slate-200">
-                        <div className="text-[10px] text-slate-700">Pending</div>
-                        <div className="text-base font-bold text-slate-900">
-                          {engagementAnalytics.rsvpPendingCards.value}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-[11px] text-[#262626]/70 tabular-nums">
-                      Confirmed Attendee Headcount:{' '}
-                      <strong>{engagementAnalytics.rsvpConfirmedAttendees.value}</strong> confirmed attendees
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#782F40]">
-                        Ceremony-Wise Attendance Confirmations
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
-                        {engagementAnalytics.rsvpAcceptedCards.provenanceLabel}
-                      </span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {engagementAnalytics.ceremonyAttendance.map((cer) => (
-                        <div
-                          key={cer.ceremonyTitle}
-                          className="flex items-center justify-between border-b border-[#E4D5C3]/60 pb-1 tabular-nums"
-                        >
-                          <span className="font-semibold text-[#262626]">{cer.ceremonyTitle}</span>
-                          <span className="text-[#262626]/80">
-                            <strong>{cer.attendingAttendees}</strong> confirmed / {cer.invitedAttendees} invited
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+        )}
 
           {/* 2. PHASE 4 WEBSITE CUSTOMISATION STUDIO */}
           {activeSection === 'website' && (
@@ -2193,8 +2091,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
               onNotify={showToast}
             />
           )}
-        </div>
-      </div>
+      </main>
 
       <UpgradeToPublishModal
         isOpen={upgradeModalOpen}

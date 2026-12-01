@@ -478,6 +478,257 @@ export function getCategoryAdaptedSectionCopy(
   }
 }
 
+export const CANONICAL_SECTION_ALIAS_MAP: Record<string, WebsiteSectionId> = {
+  schedule: 'schedule',
+  itinerary: 'schedule',
+  events: 'schedule',
+  venue: 'venue',
+  location: 'venue',
+  story: 'story',
+  our_story: 'story',
+  our_moments: 'story',
+  moments: 'story',
+  milestones: 'story',
+  gallery: 'gallery',
+  photo_gallery: 'gallery',
+  photos: 'gallery',
+  rsvp: 'rsvp',
+  digital_invitation: 'digital_invitation',
+  invitation: 'digital_invitation',
+  card: 'digital_invitation',
+  direct_shagun: 'direct_shagun',
+  gifting: 'direct_shagun',
+  shagun: 'direct_shagun',
+  guestbook: 'guestbook',
+  blessings: 'guestbook',
+  memories: 'memories',
+  memories_book: 'memories',
+  thank_you: 'thank_you',
+  thankyou: 'thank_you',
+};
+
+export function resolveCanonicalSectionId(
+  rawSectionId: string | null | undefined
+): WebsiteSectionId | null {
+  if (!rawSectionId || typeof rawSectionId !== 'string') return null;
+  const cleaned = rawSectionId
+    .replace(/<\/?[^>]+(>|$)/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, '_');
+  if (!cleaned || cleaned.length > 40) return null;
+  return CANONICAL_SECTION_ALIAS_MAP[cleaned] || null;
+}
+
+export type SectionTileContentState =
+  | 'loaded'
+  | 'empty'
+  | 'restricted'
+  | 'error'
+  | 'loading';
+
+export interface SectionReadinessEvaluation {
+  sectionId: WebsiteSectionId;
+  state: SectionTileContentState;
+  setupRequired: boolean;
+  itemCount: number;
+  summaryLabel: string;
+}
+
+export function evaluateSectionTileState(
+  sectionId: WebsiteSectionId,
+  wedding: DemoWeddingData,
+  options?: {
+    hasPublishedCard?: boolean;
+    secureQrStatus?: 'loading' | 'ready' | 'error';
+    isGiftingFrozen?: boolean;
+    isPostCelebrationGiftingClosed?: boolean;
+    canUseMemoriesBook?: boolean;
+  }
+): SectionReadinessEvaluation {
+  switch (sectionId) {
+    case 'schedule': {
+      const count = (wedding.events || []).length;
+      return {
+        sectionId,
+        state: count > 0 ? 'loaded' : 'empty',
+        setupRequired: count === 0,
+        itemCount: count,
+        summaryLabel:
+          count > 0 ? `${count} ceremony item${count === 1 ? '' : 's'}` : 'Setup Required',
+      };
+    }
+    case 'venue': {
+      if (wedding.privacy?.hideVenue) {
+        return {
+          sectionId,
+          state: 'restricted',
+          setupRequired: false,
+          itemCount: 1,
+          summaryLabel: 'Private venue mode active',
+        };
+      }
+      const hasLocation = Boolean(wedding.venue?.trim() || wedding.city?.trim());
+      return {
+        sectionId,
+        state: hasLocation ? 'loaded' : 'empty',
+        setupRequired: !hasLocation,
+        itemCount: hasLocation ? 1 : 0,
+        summaryLabel: hasLocation
+          ? `${wedding.venue || wedding.city}`
+          : 'Setup Required',
+      };
+    }
+    case 'story': {
+      const milestoneCount = (wedding.milestones || []).length;
+      const hasCopy = Boolean(wedding.storyExcerpt?.trim() || wedding.fullStory?.trim());
+      const hasContent = hasCopy || milestoneCount > 0;
+      return {
+        sectionId,
+        state: hasContent ? 'loaded' : 'empty',
+        setupRequired: !hasContent,
+        itemCount: (hasCopy ? 1 : 0) + milestoneCount,
+        summaryLabel: hasContent
+          ? milestoneCount > 0
+            ? `${milestoneCount} milestone${milestoneCount === 1 ? '' : 's'}`
+            : 'Story ready'
+          : 'Setup Required',
+      };
+    }
+    case 'gallery': {
+      const count = (wedding.gallery || []).length;
+      return {
+        sectionId,
+        state: count > 0 ? 'loaded' : 'empty',
+        setupRequired: count === 0,
+        itemCount: count,
+        summaryLabel:
+          count > 0 ? `${count} photograph${count === 1 ? '' : 's'}` : 'Setup Required',
+      };
+    }
+    case 'rsvp': {
+      const guestCount = (wedding.managedGuests || []).length;
+      return {
+        sectionId,
+        state: 'loaded',
+        setupRequired: false,
+        itemCount: guestCount,
+        summaryLabel:
+          guestCount > 0 ? `${guestCount} invited families` : 'Private /rsvp/:token enabled',
+      };
+    }
+    case 'digital_invitation': {
+      const hasCard = Boolean(options?.hasPublishedCard);
+      return {
+        sectionId,
+        state: hasCard ? 'loaded' : 'empty',
+        setupRequired: !hasCard,
+        itemCount: hasCard ? 1 : 0,
+        summaryLabel: hasCard ? 'Published e-card linked' : 'Setup Required',
+      };
+    }
+    case 'direct_shagun': {
+      if (options?.secureQrStatus === 'loading') {
+        return {
+          sectionId,
+          state: 'loading',
+          setupRequired: false,
+          itemCount: 0,
+          summaryLabel: 'Verifying Secure QR Lock',
+        };
+      }
+      if (options?.secureQrStatus === 'error') {
+        return {
+          sectionId,
+          state: 'error',
+          setupRequired: false,
+          itemCount: 0,
+          summaryLabel: 'Security verification retry needed',
+        };
+      }
+      if (
+        options?.isGiftingFrozen ||
+        options?.isPostCelebrationGiftingClosed ||
+        !wedding.recipientUpiId
+      ) {
+        return {
+          sectionId,
+          state: 'restricted',
+          setupRequired: !wedding.recipientUpiId,
+          itemCount: 0,
+          summaryLabel: !wedding.recipientUpiId ? 'Setup Required' : 'Gifting paused',
+        };
+      }
+      return {
+        sectionId,
+        state: 'loaded',
+        setupRequired: false,
+        itemCount: 1,
+        summaryLabel: 'Secure QR Lock verified',
+      };
+    }
+    case 'guestbook': {
+      if (wedding.privacy?.disableGuestbook) {
+        return {
+          sectionId,
+          state: 'restricted',
+          setupRequired: false,
+          itemCount: 0,
+          summaryLabel: 'Disabled in Privacy Settings',
+        };
+      }
+      const wishes = (wedding.guestbook || []).filter((g) => g.status === 'approved').length;
+      return {
+        sectionId,
+        state: 'loaded',
+        setupRequired: false,
+        itemCount: wishes,
+        summaryLabel: wishes > 0 ? `${wishes} approved wishes` : 'Accepting wishes',
+      };
+    }
+    case 'memories': {
+      const canUse = options?.canUseMemoriesBook ?? true;
+      if (!canUse) {
+        return {
+          sectionId,
+          state: 'restricted',
+          setupRequired: false,
+          itemCount: 0,
+          summaryLabel: 'Upgrade to unlock Memories Book',
+        };
+      }
+      const memCount = (wedding.memories || []).filter(
+        (m) => (m.status || 'approved') === 'approved'
+      ).length;
+      return {
+        sectionId,
+        state: memCount > 0 ? 'loaded' : 'empty',
+        setupRequired: memCount === 0,
+        itemCount: memCount,
+        summaryLabel: memCount > 0 ? `${memCount} memories` : 'Setup Required',
+      };
+    }
+    case 'thank_you': {
+      const hasNote = Boolean(wedding.thankYouNote?.trim());
+      return {
+        sectionId,
+        state: hasNote ? 'loaded' : 'empty',
+        setupRequired: !hasNote,
+        itemCount: hasNote ? 1 : 0,
+        summaryLabel: hasNote ? 'Gratitude note ready' : 'Setup Required',
+      };
+    }
+    default:
+      return {
+        sectionId,
+        state: 'loaded',
+        setupRequired: false,
+        itemCount: 0,
+        summaryLabel: 'Active',
+      };
+  }
+}
+
 export function getModularNavigationSections(params: {
   sections: WebsiteSectionSetting[];
   disableGuestbook?: boolean;
@@ -486,6 +737,8 @@ export function getModularNavigationSections(params: {
   closeGifting?: boolean;
   hasGalleryPhotos?: boolean;
   hasThankYouNote?: boolean;
+  hasEvents?: boolean;
+  hasStoryContent?: boolean;
 }): WebsiteSectionSetting[] {
   const interactiveSet = new Set<WebsiteSectionId>(MODULAR_INTERACTIVE_SECTION_IDS);
   return (params.sections || []).filter((s) => {
@@ -500,6 +753,12 @@ export function getModularNavigationSections(params: {
     if (s.id === 'thank_you' && params.hasThankYouNote === false && !params.isStudioPreview) {
       return false;
     }
+    if (s.id === 'schedule' && params.hasEvents === false && !params.isStudioPreview) {
+      return false;
+    }
+    if (s.id === 'story' && params.hasStoryContent === false && !params.isStudioPreview) {
+      return false;
+    }
     return true;
   });
 }
@@ -508,13 +767,9 @@ export function resolveDirectSectionOpen(
   rawSectionParam: string | null | undefined,
   eligibleInteractiveSections: WebsiteSectionSetting[]
 ): WebsiteSectionId | null {
-  if (!rawSectionParam || typeof rawSectionParam !== 'string') return null;
-  const cleaned = rawSectionParam
-    .replace(/<\/?[^>]+(>|$)/g, '')
-    .trim()
-    .toLowerCase();
-  if (!cleaned || cleaned.length > 32) return null;
-  const matched = eligibleInteractiveSections.find((s) => s.id === cleaned);
+  const canonicalId = resolveCanonicalSectionId(rawSectionParam);
+  if (!canonicalId) return null;
+  const matched = eligibleInteractiveSections.find((s) => s.id === canonicalId);
   return matched ? matched.id : null;
 }
 

@@ -493,85 +493,110 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
       {/* ====================================================================
           DEDICATED EXPANDED SINGLE-SECTION PANEL
           Mobile: full-screen panel with prominent Back button
-          Desktop: spacious centered modal panel
+          Desktop: spacious centered modal panel (explicit min-height & flex-auto
+                   prevent CSS flex-1 0%-basis collapse under md:h-auto)
          ==================================================================== */}
-      {activeTileSection && (
-        <div
-          ref={isStudioPreview ? studioExpandedViewRef : undefined}
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeExpandedTitle || `Section view: ${activeTileSection}`}
-          className={
-            isStudioPreview
-              ? 'relative z-40 w-full min-h-[540px]'
-              : 'fixed inset-0 z-40 md:bg-black/65 md:backdrop-blur-sm md:flex md:items-center md:justify-center md:p-6'
-          }
-          onClick={() => {
-            if (!isStudioPreview) onCloseSection();
-          }}
-        >
+      {activeTileSection && (() => {
+        const renderedSectionNode = renderExpandedSectionBody(activeTileSection);
+        return (
           <div
+            ref={isStudioPreview ? studioExpandedViewRef : undefined}
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeExpandedTitle || `Section view: ${activeTileSection}`}
+            data-expanded-section={activeTileSection}
             className={
               isStudioPreview
-                ? `w-full min-h-[540px] flex flex-col ${effectiveAnimationsEnabled ? 'shagun-anim-liquid-silk' : ''}`
-                : `w-full h-full md:h-auto md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl ${effectiveAnimationsEnabled ? 'shagun-anim-liquid-silk' : ''}`
+                ? 'relative z-40 w-full min-h-[540px]'
+                : 'fixed inset-0 z-40 md:bg-black/65 md:backdrop-blur-sm md:flex md:items-center md:justify-center md:p-6'
             }
-            style={{
-              backgroundColor: canvasBg,
-              borderColor,
-              color: textColor,
+            onClick={() => {
+              if (!isStudioPreview) onCloseSection();
             }}
-            onClick={(e) => e.stopPropagation()}
           >
-            {/* Sticky Back & Close Bar */}
             <div
-              className="sticky top-0 z-10 px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md"
+              className={
+                isStudioPreview
+                  ? 'w-full min-h-[540px] flex flex-col'
+                  : 'w-full h-full md:h-auto md:min-h-[300px] md:max-h-[90vh] md:max-w-5xl md:rounded-3xl md:border overflow-hidden flex flex-col shadow-2xl'
+              }
               style={{
-                backgroundColor: `${activeTheme.surfaceBg}F5`,
+                backgroundColor: canvasBg,
                 borderColor,
+                color: textColor,
               }}
+              onClick={(e) => e.stopPropagation()}
             >
-              <button
-                type="button"
-                onClick={onCloseSection}
-                className={`min-h-[44px] px-3.5 py-2 border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${buttonRadiusClass}`}
+              {/* Sticky Back & Close Bar */}
+              <div
+                className="sticky top-0 z-10 px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md"
                 style={{
+                  backgroundColor: `${activeTheme.surfaceBg}F5`,
                   borderColor,
-                  backgroundColor: canvasBg,
-                  color: canvasReadableAccent,
                 }}
               >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span>{tLabel(guestLang, 'tile_back_to_page')}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={onCloseSection}
+                  className={`min-h-[44px] px-3.5 py-2 border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${buttonRadiusClass}`}
+                  style={{
+                    borderColor,
+                    backgroundColor: canvasBg,
+                    color: canvasReadableAccent,
+                  }}
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                  <span>{tLabel(guestLang, 'tile_back_to_page')}</span>
+                </button>
 
-              <div className="min-w-0 text-center hidden sm:block px-2">
-                <div className="text-xs font-semibold truncate">
-                  {activeExpandedTitle || demoData.coupleNames}
+                <div className="min-w-0 text-center hidden sm:block px-2">
+                  <div className="text-xs font-semibold truncate">
+                    {activeExpandedTitle || demoData.coupleNames}
+                  </div>
+                  <div className="text-[11px] opacity-65 truncate">
+                    {demoData.coupleNames}
+                  </div>
                 </div>
-                <div className="text-[11px] opacity-65 truncate">
-                  {demoData.coupleNames}
-                </div>
+
+                <button
+                  type="button"
+                  onClick={onCloseSection}
+                  aria-label={tLabel(guestLang, 'tile_close_section')}
+                  className="min-h-[44px] min-w-[44px] rounded-xl border inline-flex items-center justify-center cursor-pointer hover:opacity-80 shrink-0"
+                  style={{ borderColor, backgroundColor: canvasBg }}
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={onCloseSection}
-                aria-label={tLabel(guestLang, 'tile_close_section')}
-                className="min-h-[44px] min-w-[44px] rounded-xl border inline-flex items-center justify-center cursor-pointer hover:opacity-80 shrink-0"
-                style={{ borderColor, backgroundColor: canvasBg }}
+              {/* Dedicated Single Section Body (flex-auto preserves natural content height under md:h-auto) */}
+              <div
+                data-expanded-section-body="true"
+                className="flex-auto min-h-0 overflow-y-auto"
               >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {/* Dedicated Single Section Body */}
-            <div className="flex-1 overflow-y-auto">
-              {renderExpandedSectionBody(activeTileSection)}
+                {renderedSectionNode || (
+                  <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 text-center space-y-3">
+                    <h3 className={`${headingFontClass} text-2xl font-bold`}>
+                      {activeExpandedTitle || 'Section Details'}
+                    </h3>
+                    <p className="text-sm opacity-75">
+                      This section currently has no published entries configured by the host.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onCloseSection}
+                      className={`px-4 py-2 text-xs font-semibold text-white cursor-pointer ${buttonRadiusClass}`}
+                      style={{ backgroundColor: primaryColor }}
+                    >
+                      {tLabel(guestLang, 'tile_back_to_page')}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </main>
   );
 };
