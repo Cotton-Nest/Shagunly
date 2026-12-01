@@ -18,6 +18,9 @@ import type {
   WebsiteSectionSetting,
   WebsiteTileIconId,
   WeddingThemeSpec,
+  WishlistAppearanceConfig,
+  WishlistHeadingPreset,
+  WishlistVisualStyleId,
 } from '../data/shagunlyData';
 import type { CelebrationCategoryType } from '../data/membershipArchitecture';
 import {
@@ -897,6 +900,155 @@ export function mergeAndNormalizeSections(
     .map((s, idx) => ({ ...s, orderIndex: idx }));
 }
 
+export const WISHLIST_HEADING_PRESETS: ReadonlyArray<{
+  id: WishlistHeadingPreset;
+  label: string;
+}> = [
+  { id: 'Our Little Wishes', label: 'Our Little Wishes' },
+  { id: 'Our Gift Wishlist', label: 'Our Gift Wishlist' },
+  { id: 'Wishes for Our New Beginning', label: 'Wishes for Our New Beginning' },
+  { id: 'Gifts of Love', label: 'Gifts of Love' },
+  { id: 'Our Dream Wishlist', label: 'Our Dream Wishlist' },
+  { id: 'custom', label: 'Custom Heading' },
+];
+
+export const WISHLIST_VISUAL_STYLES: ReadonlyArray<{
+  id: WishlistVisualStyleId;
+  label: string;
+  badge: string;
+  description: string;
+}> = [
+  {
+    id: 'minimal',
+    label: 'Minimal Collection',
+    badge: 'Quiet Editorial',
+    description: 'Product image, gift name and View Wish button.',
+  },
+  {
+    id: 'elegant',
+    label: 'Elegant Collection',
+    badge: 'Default',
+    description: 'Product image, gift name, optional target amount and View Wish button.',
+  },
+  {
+    id: 'gallery',
+    label: 'Gallery Collection',
+    badge: 'Portrait Focus',
+    description: 'Larger photographs with subtle gift names and discreet opening controls.',
+  },
+];
+
+export const DEFAULT_WISHLIST_APPEARANCE: WishlistAppearanceConfig = {
+  headingPreset: 'Our Gift Wishlist',
+  customHeading: '',
+  supportingMessage: 'Your presence is our greatest gift.',
+  showSupportingMessage: true,
+  style: 'elegant',
+  showTargetAmountOnCards: true,
+  cardImageAspectRatio: '4:3',
+  viewWishButtonLabel: 'View Wish',
+  initialVisibleCount: 4,
+  fulfilledStatusLabel: 'Wish Fulfilled',
+};
+
+export function normalizeWishlistAppearanceConfig(
+  raw?: Partial<WishlistAppearanceConfig> | null,
+  fallbackCustomHeading?: string,
+  fallbackSubtitle?: string
+): WishlistAppearanceConfig {
+  const validHeadingPresets = new Set<string>(WISHLIST_HEADING_PRESETS.map((p) => p.id));
+  let headingPreset: WishlistHeadingPreset = DEFAULT_WISHLIST_APPEARANCE.headingPreset;
+  let customHeading = sanitizeStudioCopy(raw?.customHeading, 90);
+
+  if (raw?.headingPreset && validHeadingPresets.has(raw.headingPreset)) {
+    headingPreset = raw.headingPreset as WishlistHeadingPreset;
+  } else if (
+    fallbackCustomHeading &&
+    fallbackCustomHeading.trim() &&
+    fallbackCustomHeading.trim() !== 'Dedicated Gift Wishlist'
+  ) {
+    const trimmed = sanitizeStudioCopy(fallbackCustomHeading, 90);
+    if (validHeadingPresets.has(trimmed) && trimmed !== 'custom') {
+      headingPreset = trimmed as WishlistHeadingPreset;
+    } else {
+      headingPreset = 'custom';
+      customHeading = customHeading || trimmed;
+    }
+  }
+
+  const style: WishlistVisualStyleId =
+    raw?.style === 'minimal' || raw?.style === 'elegant' || raw?.style === 'gallery'
+      ? raw.style
+      : 'elegant';
+
+  const cardImageAspectRatio: '4:3' | '1:1' | '3:4' =
+    raw?.cardImageAspectRatio === '4:3' ||
+    raw?.cardImageAspectRatio === '1:1' ||
+    raw?.cardImageAspectRatio === '3:4'
+      ? raw.cardImageAspectRatio
+      : '4:3';
+
+  const rawSupport =
+    raw?.supportingMessage !== undefined
+      ? sanitizeStudioCopy(raw.supportingMessage, 160)
+      : fallbackSubtitle &&
+        fallbackSubtitle.trim() &&
+        fallbackSubtitle.trim() !== 'Every blessing builds our cherished next chapter'
+      ? sanitizeStudioCopy(fallbackSubtitle, 160)
+      : DEFAULT_WISHLIST_APPEARANCE.supportingMessage;
+
+  const initialCountRaw = Number(raw?.initialVisibleCount);
+  const initialVisibleCount =
+    Number.isFinite(initialCountRaw) && initialCountRaw >= 2 && initialCountRaw <= 24
+      ? Math.round(initialCountRaw)
+      : 4;
+
+  const fulfilledStatusLabel: 'Wish Fulfilled' | 'With Gratitude' =
+    raw?.fulfilledStatusLabel === 'With Gratitude' ? 'With Gratitude' : 'Wish Fulfilled';
+
+  const viewWishButtonLabel =
+    sanitizeStudioCopy(raw?.viewWishButtonLabel, 32) || DEFAULT_WISHLIST_APPEARANCE.viewWishButtonLabel;
+
+  return {
+    headingPreset,
+    customHeading,
+    supportingMessage: rawSupport,
+    showSupportingMessage: raw?.showSupportingMessage ?? true,
+    style,
+    showTargetAmountOnCards: raw?.showTargetAmountOnCards ?? (style !== 'minimal'),
+    cardImageAspectRatio,
+    viewWishButtonLabel,
+    initialVisibleCount,
+    fulfilledStatusLabel,
+  };
+}
+
+export function resolveWishlistSectionHeadingText(
+  config: WishlistAppearanceConfig,
+  lang: 'en' | 'hi' = 'en'
+): string {
+  if (config.headingPreset === 'custom') {
+    const custom = sanitizeStudioCopy(config.customHeading, 90);
+    if (custom) return custom;
+  }
+  if (lang === 'hi') {
+    switch (config.headingPreset) {
+      case 'Our Little Wishes':
+        return 'हमारी छोटी सी इच्छाएं';
+      case 'Wishes for Our New Beginning':
+        return 'नई शुरुआत के लिए शुभकामनाएं';
+      case 'Gifts of Love':
+        return 'स्नेह के उपहार';
+      case 'Our Dream Wishlist':
+        return 'हमारे सपनों की विशलिस्ट';
+      case 'Our Gift Wishlist':
+      default:
+        return 'हमारी उपहार विशलिस्ट';
+    }
+  }
+  return config.headingPreset === 'custom' ? 'Our Gift Wishlist' : config.headingPreset;
+}
+
 export function buildResolvedWebsiteStudioConfig(
   wedding: DemoWeddingData,
   themeCatalog: WeddingThemeSpec[] = ALL_WEBSITE_THEMES
@@ -907,6 +1059,7 @@ export function buildResolvedWebsiteStudioConfig(
   );
   const existing = wedding.themeConfig;
   const sections = mergeAndNormalizeSections(wedding, existing?.sections);
+  const wishlistSec = sections.find((s) => s.id === 'wishlist');
 
   const sectionVisibility = {
     story: sections.find((s) => s.id === 'story')?.enabled ?? existing?.sectionVisibility?.story ?? true,
@@ -1023,6 +1176,11 @@ export function buildResolvedWebsiteStudioConfig(
       existing?.heroDecorIntensity === 'grand'
         ? existing.heroDecorIntensity
         : 'balanced',
+    wishlistAppearance: normalizeWishlistAppearanceConfig(
+      existing?.wishlistAppearance,
+      wishlistSec?.customHeading,
+      wishlistSec?.customSubtitle
+    ),
     sectionVisibility,
   };
 

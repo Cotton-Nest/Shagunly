@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Crown,
   Users,
+  Eye,
   EyeOff,
   Calendar,
   LayoutGrid,
@@ -33,6 +34,7 @@ import {
   SHAGUNLY_IMAGES,
   WishlistGoal,
   WebsiteVisibilityType,
+  DemoWeddingData,
   formatInr,
   resolveWeddingTheme,
 } from '../data/shagunlyData';
@@ -57,6 +59,8 @@ import { GuestEventManagerPanel } from './GuestEventManagerPanel';
 import { WebsiteCustomisationStudio } from './WebsiteCustomisationStudio';
 import { SmartBahiKhataWorkspace } from './SmartBahiKhataWorkspace';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
+import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
+import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
 
 export type DashboardSectionId =
   | 'overview'
@@ -107,11 +111,13 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const {
     weddings,
     activeWedding,
+    activeDraft,
     activeMembership,
     membershipPlans,
     activeAccountUsageSummary,
     setActiveWeddingById,
     setPublicationStatus,
+    saveDraftChanges,
     updatePrivacySettings,
     addWishlistGoal,
     updateWishlistGoal,
@@ -136,6 +142,8 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState<boolean>(false);
   const [upgradeModalReason, setUpgradeModalReason] = useState<string | undefined>(undefined);
+  const [dashboardPreviewWedding, setDashboardPreviewWedding] =
+    useState<DemoWeddingData | null>(null);
 
   // Wishlist Manager state
   const [goalFormOpen, setGoalFormOpen] = useState<boolean>(false);
@@ -498,12 +506,12 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Maximum 3 Primary Actions */}
+              {/* Primary Actions */}
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setActiveSection('website')}
-                  className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <span>
                     {isPublishedWebsite ? 'Edit Website' : 'Continue Designing'}
@@ -512,12 +520,24 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
-                  className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                  onClick={() => setDashboardPreviewWedding(activeDraft || activeWedding)}
+                  data-testid="dashboard-preview-website-btn"
+                  className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white border border-[#782F40]/35 text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
-                  <span>{isPublishedWebsite ? 'View Website' : 'Private Preview'}</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-[#782F40]" />
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Preview Website</span>
                 </button>
+
+                {isPublishedWebsite && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPublicWeddingPage(activeWedding.slug)}
+                    className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-[#262626] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span>Live URL</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#782F40]" />
+                  </button>
+                )}
 
                 {expiryInfo.isReadOnly ? (
                   onNavigatePricing && (
@@ -871,10 +891,14 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onOpenPublicWeddingPage(celeb.slug)}
-                        className="py-2 rounded-lg bg-white hover:bg-[#FAF7F2] border border-[#E4D5C3] text-[#782F40] cursor-pointer"
+                        onClick={() =>
+                          setDashboardPreviewWedding(
+                            celeb.id === activeWedding.id ? activeDraft || celeb : celeb
+                          )
+                        }
+                        className="py-2 rounded-lg bg-white hover:bg-[#FAF7F2] border border-[#E4D5C3] text-[#782F40] cursor-pointer whitespace-nowrap"
                       >
-                        View
+                        Preview Website
                       </button>
                     </div>
                   </div>
@@ -1047,21 +1071,53 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingGoalId(null);
-                      setGoalTitle('');
-                      setGoalDescription('');
-                      setGoalCoupleNote('');
-                      setGoalFormOpen((prev) => !prev);
-                    }}
-                    className="px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Plus className="w-4 h-4 text-[#E4D5C3]" />
-                    <span>{goalFormOpen ? 'Close Goal Form' : 'Add New Wishlist Goal'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDashboardPreviewWedding(activeDraft || activeWedding)}
+                      className="px-3.5 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white border border-[#782F40]/35 text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Preview Website</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingGoalId(null);
+                        setGoalTitle('');
+                        setGoalDescription('');
+                        setGoalCoupleNote('');
+                        setGoalFormOpen((prev) => !prev);
+                      }}
+                      className="px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Plus className="w-4 h-4 text-[#E4D5C3]" />
+                      <span>{goalFormOpen ? 'Close Goal Form' : 'Add New Wishlist Goal'}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* Premium Minimal Wishlist Appearance Controls */}
+                <WishlistAppearanceControls
+                  value={(activeDraft || activeWedding).themeConfig?.wishlistAppearance}
+                  onChange={(nextAppearance) => {
+                    if (!activeWedding.id) return;
+                    const baseConfig =
+                      (activeDraft || activeWedding).themeConfig || activeWedding.themeConfig;
+                    if (!baseConfig) return;
+                    saveDraftChanges(activeWedding.id, {
+                      themeConfig: {
+                        ...baseConfig,
+                        wishlistAppearance: nextAppearance,
+                      },
+                    });
+                  }}
+                  hideTargetAmountsPrivacy={Boolean(activeWedding.privacy?.hideTargetAmounts)}
+                  onToggleHideTargetAmountsPrivacy={(hide) => {
+                    if (!activeWedding.id) return;
+                    updatePrivacySettings(activeWedding.id, { hideTargetAmounts: hide });
+                  }}
+                />
 
                 {goalFormOpen && (
                   <form
@@ -2139,6 +2195,12 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
             />
           )}
       </main>
+
+      <FullScreenWebsitePreviewModal
+        isOpen={Boolean(dashboardPreviewWedding)}
+        onClose={() => setDashboardPreviewWedding(null)}
+        previewData={dashboardPreviewWedding || activeDraft || activeWedding}
+      />
 
       <UpgradeToPublishModal
         isOpen={upgradeModalOpen}

@@ -89,6 +89,8 @@ import { DemoWeddingView } from './DemoWeddingView';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import { HeroDesignPicker } from './HeroDesignPicker';
+import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
+import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
 import {
   resolveHeroDesignSpec,
   resolveHeroPhotoFrameSpec,
@@ -423,6 +425,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
   // Animation preview key
   const [animationTriggerKey, setAnimationTriggerKey] = useState(0);
+  const [isFullScreenPreviewOpen, setIsFullScreenPreviewOpen] = useState(false);
 
   // Reset studio state when switching active celebration
   useEffect(() => {
@@ -1122,9 +1125,19 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
             <button
               type="button"
+              onClick={() => setIsFullScreenPreviewOpen(true)}
+              data-testid="studio-top-preview-website-btn"
+              className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white border border-[#782F40]/35 text-[#782F40] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Preview Website</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleSaveDraft}
               disabled={entitlements.isReadOnlyExpired}
-              className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
               <Save className="w-3.5 h-3.5 text-[#782F40]" />
               <span>Save Draft</span>
@@ -1134,7 +1147,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
               type="button"
               onClick={handlePublishChanges}
               disabled={entitlements.isReadOnlyExpired}
-              className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
               <Globe className="w-3.5 h-3.5 text-[#E4D5C3]" />
               <span>
@@ -3748,6 +3761,27 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                   </button>
                 </div>
 
+                {/* Premium Minimal Wishlist Appearance Controls */}
+                <WishlistAppearanceControls
+                  value={snapshot.themeConfig.wishlistAppearance}
+                  onChange={(nextAppearance) =>
+                    commitSnapshotUpdate((prev) => ({
+                      ...prev,
+                      themeConfig: {
+                        ...prev.themeConfig,
+                        wishlistAppearance: nextAppearance,
+                      },
+                    }))
+                  }
+                  hideTargetAmountsPrivacy={Boolean(snapshot.privacy.hideTargetAmounts)}
+                  onToggleHideTargetAmountsPrivacy={(hide) =>
+                    commitSnapshotUpdate((prev) => ({
+                      ...prev,
+                      privacy: { ...prev.privacy, hideTargetAmounts: hide },
+                    }))
+                  }
+                />
+
                 {/* Public Wishlist Privacy Toggles */}
                 <div className="space-y-2">
                   <label className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between text-xs cursor-pointer">
@@ -4930,6 +4964,14 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                 <div className="space-y-2 pt-2">
                   <button
                     type="button"
+                    onClick={() => setIsFullScreenPreviewOpen(true)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white border border-[#782F40]/35 text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Preview Website (Full Screen)</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={handlePublishChanges}
                     disabled={entitlements.isReadOnlyExpired}
                     className="w-full py-2.5 px-4 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
@@ -5085,6 +5127,14 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           </div>
         </div>
       )}
+      <FullScreenWebsitePreviewModal
+        isOpen={isFullScreenPreviewOpen}
+        onClose={() => setIsFullScreenPreviewOpen(false)}
+        previewData={studioPreviewWedding}
+        device={viewport}
+        onChangeDevice={setViewport}
+      />
+
       <UpgradeToPublishModal
         isOpen={publishUpgradeOpen}
         wedding={activeWedding}

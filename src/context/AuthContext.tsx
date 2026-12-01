@@ -187,7 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore storage errors
     }
-    return import.meta.env.DEV ? DEFAULT_DEMO_COUPLE : null;
+    return import.meta.env?.DEV ? DEFAULT_DEMO_COUPLE : null;
   });
 
   const [isLoading, setIsLoading] = useState<boolean>(false);

@@ -14,6 +14,7 @@ import {
   WebsiteSectionId,
   WebsiteMusicTrackId,
   WebsiteIdentityConfig,
+  WishlistAppearanceConfig,
 } from '../data/shagunlyData';
 import {
   CelebrationCategorySlug,
@@ -40,7 +41,9 @@ import {
   type HeroPhotoFrameId,
 } from '../data/heroDesigns';
 import {
+  DEFAULT_WISHLIST_APPEARANCE,
   WEBSITE_SECTION_CATALOG,
+  normalizeWishlistAppearanceConfig,
   sanitizeStudioCopy,
 } from './websiteStudioEngine';
 import {
@@ -192,6 +195,7 @@ export interface WizardStudioDraft {
   // Step 5: Gift Wishlist
   wishlistEnabled: boolean;
   wishlistGoals: WishlistGoal[];
+  wishlistAppearance: WishlistAppearanceConfig;
 }
 
 export function buildEventsFromProfile(
@@ -357,6 +361,7 @@ export function buildInitialWizardDraft(
 
     wishlistEnabled: true,
     wishlistGoals: buildStarterWishlistFromProfile(prof, 1),
+    wishlistAppearance: { ...DEFAULT_WISHLIST_APPEARANCE },
   };
 }
 
@@ -495,6 +500,7 @@ export function convertWizardDraftToPreviewWeddingData(
       heroAnimatedDivider: draft.heroAnimatedDivider,
       heroPhotoPlacement: draft.heroPhotoPlacement,
       heroDecorIntensity: draft.heroDecorIntensity,
+      wishlistAppearance: normalizeWishlistAppearanceConfig(draft.wishlistAppearance),
       venueDirectionsNote: draft.venueDirectionsNote,
       venueMapQuery: draft.venueMapQuery,
       hideShagunShriBranding: draft.hideShagunShriBranding,

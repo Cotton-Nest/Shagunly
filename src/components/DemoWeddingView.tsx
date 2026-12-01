@@ -64,6 +64,8 @@ import {
   getCategoryAdaptedSectionCopy,
   resolveDirectSectionOpen,
   WEBSITE_SECTION_CATALOG,
+  normalizeWishlistAppearanceConfig,
+  resolveWishlistSectionHeadingText,
 } from '../utils/websiteStudioEngine';
 import {
   getImageObjectPositionCss,
@@ -92,6 +94,7 @@ import {
 import { renderWebsiteSectionTileIcon } from './CelebrationSectionTile';
 import { PremiumTabGridLayout } from './PremiumTabGridLayout';
 import { HeroDesignRenderer } from './HeroDesignRenderer';
+import { HeroDecorativeDivider } from './HeroSvgMotifs';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import {
   computeCelebrationInitials,
@@ -433,6 +436,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   );
 
   const [selectedGoal, setSelectedGoal] = useState<WishlistGoal | null>(null);
+  const [showAllWishes, setShowAllWishes] = useState<boolean>(false);
   const [isDirectUpiShagunModal, setIsDirectUpiShagunModal] = useState<boolean>(false);
   const [giftAmount, setGiftAmount] = useState<number>(2101);
   const [guestName, setGuestName] = useState<string>('');
@@ -916,9 +920,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     setWebhookSimulationBanner(null);
 
     if (isStudioPreview) {
-      setModalSecurityError(
-        'Studio Preview Mode — Interactive gifting & payment submissions are disabled while designing your website.'
-      );
+      setModalSecurityError(null);
       setIsVerifyingModalSecurity(false);
       return;
     }
@@ -964,6 +966,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const handleSimulateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isStudioPreview || !selectedGoal || isPaymentBlocked) return;
+    if (
+      !isDirectUpiShagunModal &&
+      (Boolean(selectedGoal.isFulfilled) ||
+        (selectedGoal.targetAmount > 0 && selectedGoal.raisedAmount >= selectedGoal.targetAmount))
+    ) {
+      return;
+    }
 
     setIsVerifyingModalSecurity(true);
     setModalSecurityError(null);
@@ -2653,203 +2662,262 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           </section>
         );
 
-      case 'wishlist':
+      case 'wishlist': {
         if (!orderedEnabledSections.some((s) => s.id === 'wishlist')) return null;
+        const wishlistAppearance = normalizeWishlistAppearanceConfig(
+          resolvedConfig.wishlistAppearance,
+          customHeading,
+          customSubtitle
+        );
+        const resolvedWishlistHeading = resolveWishlistSectionHeadingText(
+          wishlistAppearance,
+          guestLang
+        );
+        const resolvedSupportingMessage = wishlistAppearance.showSupportingMessage
+          ? wishlistAppearance.supportingMessage || 'Your presence is our greatest gift.'
+          : '';
+        const visibleWishes = showAllWishes
+          ? activeWishlist
+          : activeWishlist.slice(0, wishlistAppearance.initialVisibleCount);
+        const hasMoreWishes =
+          activeWishlist.length > wishlistAppearance.initialVisibleCount;
+
+        const aspectRatioClass =
+          wishlistAppearance.style === 'gallery'
+            ? wishlistAppearance.cardImageAspectRatio === '1:1'
+              ? 'aspect-square'
+              : 'aspect-3/4'
+            : wishlistAppearance.cardImageAspectRatio === '1:1'
+            ? 'aspect-square'
+            : wishlistAppearance.cardImageAspectRatio === '3:4'
+            ? 'aspect-3/4'
+            : 'aspect-4/3';
+
+        const gridColsClass = isCompactPreview
+          ? 'grid-cols-2 gap-3.5'
+          : activeWishlist.length <= 2
+          ? 'grid-cols-2 max-w-2xl mx-auto gap-4 sm:gap-6'
+          : activeWishlist.length === 3
+          ? 'grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6'
+          : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6';
+
         return (
           <section
             id="sec-wishlist-inner"
             key="wishlist"
+            data-testid="public-wishlist-section"
+            data-wishlist-style={wishlistAppearance.style}
             className={`${
               effectiveWebsiteLayout === 'premium-tab-grid'
-                ? 'max-w-4xl mx-auto px-4 sm:px-6'
+                ? 'max-w-5xl mx-auto px-4 sm:px-6'
                 : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-b'
             } ${sectionPadClass} ${animationEntranceClass}`}
             style={effectiveWebsiteLayout === 'premium-tab-grid' ? undefined : { borderColor }}
           >
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: primaryColor }}>
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>100% Shagun · 0% Commission · Direct UPI Gifting</span>
-                </div>
-                <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-bold`}>
-                  {customHeading || 'Dedicated Gift Wishlist & Direct UPI Shagun'}
-                </h2>
+            {/* Section 7: Elegant Wishlist Section Heading with Theme-Matching Decorative Divider */}
+            <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 space-y-2.5">
+              <div className="flex justify-center">
+                <HeroDecorativeDivider
+                  dividerId={resolvedConfig.heroDividerId || 'lotus-crest'}
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                  animated={Boolean(resolvedConfig.heroAnimatedDivider)}
+                  className="w-36 sm:w-44 h-6"
+                />
               </div>
-              <p className="text-xs opacity-75 max-w-md">
-                {customSubtitle ||
-                  `Send 100% Shagun directly to ${demoData.coupleNames} via UPI QR code with 0% commission.`}
-              </p>
+              <h2
+                className={`${headingFontClass} text-2xl sm:text-4xl font-bold tracking-tight`}
+                style={{ color: primaryColor }}
+              >
+                {resolvedWishlistHeading}
+              </h2>
+              {resolvedSupportingMessage && (
+                <p className="text-xs sm:text-sm opacity-75 leading-relaxed max-w-lg mx-auto">
+                  {resolvedSupportingMessage}
+                </p>
+              )}
             </div>
 
             {!directShagunSectionRendered && isPaymentBlocked && !isStudioPreview && (
-              <div className="mb-8 p-5 rounded-2xl border-2 border-red-300 bg-red-50 text-red-950 text-xs font-semibold flex items-center gap-3">
-                <Lock className="w-5 h-5 text-red-700 shrink-0" />
+              <div className="mb-8 p-4 rounded-2xl border border-red-300 bg-red-50/90 text-red-950 text-xs font-medium flex items-center justify-center gap-2.5 text-center">
+                <Lock className="w-4 h-4 text-red-700 shrink-0" />
                 <span>
-                  Digital Shagun &amp; Wishlist Payments Temporarily Paused ({secureQrState?.freezeReason || 'Secure QR Lock Active'}).
+                  Online contributions are currently paused ({secureQrState?.freezeReason || 'Secure QR Lock Active'}). You may still browse wishes below.
                 </span>
               </div>
             )}
 
-            <div
-              className={`grid gap-8 ${
-                isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
-              }`}
-            >
-              {activeWishlist.map((goal) => {
-                const percent =
-                  goal.targetAmount > 0
-                    ? Math.min(100, Math.round((goal.raisedAmount / goal.targetAmount) * 100))
-                    : 0;
-                const pendingAmt = goal.pendingReportedAmount || 0;
-                const isFulfilled = Boolean(goal.isFulfilled) || goal.raisedAmount >= goal.targetAmount;
-                const remainingAmt = Math.max(0, goal.targetAmount - goal.raisedAmount);
-                const hideTarget = privacy.hideTargetAmounts || goal.hideTargetPublicly;
-                const hideProgress = privacy.hideContributionProgress || goal.hideProgressPublicly;
+            {/* Section 8, 9, 11, 13: Minimal Wishlist Cards on the Main Website */}
+            <div className={`grid ${gridColsClass}`} data-testid="wishlist-cards-grid">
+              {visibleWishes.map((goal) => {
+                const isFulfilled =
+                  Boolean(goal.isFulfilled) ||
+                  (goal.targetAmount > 0 && goal.raisedAmount >= goal.targetAmount);
+                const hideTarget =
+                  privacy.hideTargetAmounts ||
+                  Boolean(goal.hideTargetPublicly) ||
+                  !wishlistAppearance.showTargetAmountOnCards ||
+                  wishlistAppearance.style === 'minimal';
+                const buttonLabel =
+                  wishlistAppearance.viewWishButtonLabel?.trim() || 'View Wish';
+                const fulfilledLabel =
+                  wishlistAppearance.fulfilledStatusLabel || 'Wish Fulfilled';
+
+                if (wishlistAppearance.style === 'gallery') {
+                  return (
+                    <article
+                      key={goal.id}
+                      data-testid={`wishlist-card-${goal.id}`}
+                      onClick={() => openContributionSimulator(goal, undefined, false)}
+                      className="group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 cursor-pointer"
+                      style={{
+                        ...cardVariantStyle,
+                        borderColor,
+                      }}
+                    >
+                      <div
+                        className={`relative ${aspectRatioClass} w-full overflow-hidden border-b`}
+                        style={{ borderColor }}
+                      >
+                        <OptimizedPicture
+                          src={goal.image}
+                          alt={goal.title}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                      <div className="p-3.5 sm:p-4 flex flex-col justify-between flex-1 gap-2.5 text-center">
+                        <div className="space-y-1">
+                          <h3
+                            className={`${headingFontClass} text-base sm:text-lg font-bold leading-snug line-clamp-2`}
+                          >
+                            {goal.title}
+                          </h3>
+                          {isFulfilled ? (
+                            <p
+                              className="text-[11px] font-medium tracking-wide opacity-75"
+                              style={{ color: primaryColor }}
+                            >
+                              {fulfilledLabel}
+                            </p>
+                          ) : (
+                            !hideTarget &&
+                            goal.targetAmount > 0 && (
+                              <p className="text-xs font-medium opacity-70 tabular-nums">
+                                ₹{formatInr(goal.targetAmount)}
+                              </p>
+                            )
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void openContributionSimulator(goal, undefined, false);
+                          }}
+                          className={`w-full py-2 px-3 border text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${buttonRadiusClass}`}
+                          style={{
+                            borderColor,
+                            color: primaryColor,
+                            backgroundColor: 'transparent',
+                          }}
+                        >
+                          <span>{buttonLabel}</span>
+                          <ChevronRight className="w-3.5 h-3.5 opacity-75" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                }
 
                 return (
                   <article
                     key={goal.id}
-                    className="rounded-2xl border overflow-hidden flex flex-col justify-between transition-all relative"
+                    data-testid={`wishlist-card-${goal.id}`}
+                    className="group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5"
                     style={{
                       ...cardVariantStyle,
-                      borderColor: isFulfilled ? '#10B981' : borderColor,
+                      borderColor,
                     }}
                   >
-                    <div>
-                      <div className="relative aspect-4/3 w-full overflow-hidden border-b" style={{ borderColor }}>
-                        <OptimizedPicture src={goal.image} alt={goal.title} className="w-full h-full object-cover" />
-                        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                          <span className="px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-semibold backdrop-blur-xs">
-                            0% Commission · Direct UPI
-                          </span>
-                          {isFulfilled && (
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Fulfilled Goal</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="p-6 space-y-3">
-                        <div className="flex items-center justify-between gap-2 text-xs opacity-75">
-                          <span className="font-semibold" style={{ color: primaryColor }}>
-                            {goal.category}
-                          </span>
-                          <span className="tabular-nums">{goal.contributorsCount} confirmed</span>
-                        </div>
-                        <div className="flex items-start justify-between gap-3">
-                          <h3 className={`${headingFontClass} text-2xl font-bold`}>{goal.title}</h3>
-                          {goal.externalProductUrl && (
-                            <a
-                              href={goal.externalProductUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 hover:opacity-80"
-                              style={{ borderColor, color: primaryColor }}
-                            >
-                              <span>Product Ref</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                        </div>
-                        <p className="text-sm opacity-80 leading-relaxed">{goal.description}</p>
-                        {goal.coupleNote && (
-                          <p className="text-xs italic pt-1" style={{ color: primaryColor }}>
-                            Note from {demoData.coupleNames}: “{goal.coupleNote}”
-                          </p>
-                        )}
-                      </div>
+                    <div
+                      onClick={() => openContributionSimulator(goal, undefined, false)}
+                      className={`relative ${aspectRatioClass} w-full overflow-hidden border-b cursor-pointer`}
+                      style={{ borderColor }}
+                    >
+                      <OptimizedPicture
+                        src={goal.image}
+                        alt={goal.title}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
                     </div>
 
-                    <div className="p-6 pt-0 space-y-4">
-                      {!hideProgress && (
-                        <div className="space-y-1.5">
-                          <div className="flex items-baseline justify-between text-xs tabular-nums">
-                            <div>
-                              <span className="font-bold text-sm" style={{ color: primaryColor }}>
-                                ₹{formatInr(goal.raisedAmount)} confirmed
-                              </span>
-                              {pendingAmt > 0 && (
-                                <span className="ml-2 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
-                                  + ₹{formatInr(pendingAmt)} pending
-                                </span>
-                              )}
-                            </div>
-                            {!hideTarget && (
-                              <span className="opacity-70">
-                                Target: ₹{formatInr(goal.targetAmount)} ({percent}%)
-                              </span>
-                            )}
-                          </div>
-                          <div className="w-full h-2.5 bg-black/10 rounded-full overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all duration-700"
-                              style={{
-                                width: `${percent}%`,
-                                backgroundColor: isFulfilled ? '#059669' : primaryColor,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {isPaymentBlocked ? (
-                        <button
-                          type="button"
-                          disabled
-                          className={`w-full py-3 px-4 text-xs sm:text-sm font-semibold bg-red-100 text-red-900 border border-red-300 flex items-center justify-center gap-2 cursor-not-allowed ${buttonRadiusClass}`}
+                    <div className="p-3.5 sm:p-5 flex flex-col justify-between flex-1 gap-3 text-center">
+                      <div className="space-y-1">
+                        <h3
+                          className={`${headingFontClass} text-base sm:text-xl font-bold leading-snug line-clamp-2`}
                         >
-                          <Lock className="w-4 h-4 text-red-700" />
-                          <span>Wishlist Contributions Paused (Secure QR Lock)</span>
-                        </button>
-                      ) : (
-                        <>
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            {PRESET_SHAGUN_AMOUNTS.map((amt) => (
-                              <button
-                                key={amt}
-                                type="button"
-                                onClick={() => openContributionSimulator(goal, amt, false)}
-                                className={`px-3 py-1.5 border text-xs font-semibold cursor-pointer tabular-nums ${buttonRadiusClass}`}
-                                style={{ borderColor, backgroundColor: canvasBg }}
-                              >
-                                + ₹{formatInr(amt)}
-                              </button>
-                            ))}
-                            {!isFulfilled && remainingAmt > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => openContributionSimulator(goal, remainingAmt, false)}
-                                className={`px-3 py-1.5 border text-xs font-bold cursor-pointer tabular-nums ${buttonRadiusClass}`}
-                                style={{ borderColor: primaryColor, color: primaryColor, backgroundColor: canvasBg }}
-                              >
-                                Fulfil Remaining (₹{formatInr(remainingAmt)})
-                              </button>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => openContributionSimulator(goal, undefined, false)}
-                            className={`w-full py-3 px-4 text-xs sm:text-sm font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer flex items-center justify-center gap-2 ${buttonRadiusClass}`}
-                            style={{ backgroundColor: isFulfilled ? '#059669' : primaryColor }}
+                          {goal.title}
+                        </h3>
+                        {isFulfilled ? (
+                          <p
+                            className="text-xs font-medium tracking-wide opacity-80"
+                            style={{ color: primaryColor }}
                           >
-                            <Gift className="w-4 h-4" style={{ color: accentColor }} />
-                            <span>
-                              {isFulfilled
-                                ? 'Goal Fulfilled · Send Additional UPI Blessing'
-                                : 'Contribute via Direct UPI (0% Commission)'}
-                            </span>
-                          </button>
-                        </>
-                      )}
+                            {fulfilledLabel}
+                          </p>
+                        ) : (
+                          !hideTarget &&
+                          goal.targetAmount > 0 && (
+                            <p className="text-xs sm:text-sm font-medium opacity-75 tabular-nums">
+                              ₹{formatInr(goal.targetAmount)}
+                            </p>
+                          )
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => openContributionSimulator(goal, undefined, false)}
+                        className={`w-full py-2 sm:py-2.5 px-3.5 border text-xs font-semibold transition-all hover:opacity-90 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${buttonRadiusClass}`}
+                        style={{
+                          borderColor: primaryColor,
+                          color: primaryColor,
+                          backgroundColor: 'transparent',
+                        }}
+                      >
+                        <span>{buttonLabel}</span>
+                      </button>
                     </div>
                   </article>
                 );
               })}
             </div>
+
+            {/* Section 12: Handling Large Wishlists */}
+            {hasMoreWishes && (
+              <div className="mt-8 text-center">
+                <button
+                  type="button"
+                  data-testid="toggle-view-all-wishes"
+                  onClick={() => setShowAllWishes((prev) => !prev)}
+                  className={`inline-flex items-center gap-2 px-6 py-2.5 border text-xs sm:text-sm font-semibold transition-all hover:opacity-90 cursor-pointer whitespace-nowrap ${buttonRadiusClass}`}
+                  style={{
+                    borderColor: primaryColor,
+                    color: primaryColor,
+                    backgroundColor: activeTheme.surfaceBg,
+                  }}
+                >
+                  <span>
+                    {showAllWishes
+                      ? 'Show Fewer Wishes'
+                      : `View All Wishes (${activeWishlist.length})`}
+                  </span>
+                </button>
+              </div>
+            )}
           </section>
         );
+      }
 
       case 'guestbook':
         return (
@@ -4323,34 +4391,170 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       )}
 
-      {/* PHASE 6: PROVIDER-INDEPENDENT DIGITAL GIFTING & WISHLIST CONTRIBUTION MODAL (0% Commission) */}
-      {selectedGoal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto">
-          <div className="relative w-full max-w-2xl rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] p-6 sm:p-8 shadow-2xl text-[#262626] my-8">
+      {/* SECTION 10: DEDICATED VIEW WISH DETAIL PANEL & PROVIDER-INDEPENDENT DIGITAL GIFTING MODAL */}
+      {selectedGoal && (() => {
+        const isSelectedGoalFulfilled =
+          !isDirectUpiShagunModal &&
+          (Boolean(selectedGoal.isFulfilled) ||
+            (selectedGoal.targetAmount > 0 &&
+              selectedGoal.raisedAmount >= selectedGoal.targetAmount));
+        const selectedGoalRemainingInr = Math.max(
+          0,
+          selectedGoal.targetAmount - selectedGoal.raisedAmount
+        );
+        const selectedGoalProgressPct =
+          selectedGoal.targetAmount > 0
+            ? Math.min(
+                100,
+                Math.round((selectedGoal.raisedAmount / selectedGoal.targetAmount) * 100)
+              )
+            : 0;
+        const hideDetailTarget =
+          privacy.hideTargetAmounts || Boolean(selectedGoal.hideTargetPublicly);
+        const hideDetailProgress =
+          privacy.hideContributionProgress || Boolean(selectedGoal.hideProgressPublicly);
+        const wishlistApp = normalizeWishlistAppearanceConfig(
+          resolvedConfig.wishlistAppearance
+        );
+
+        return (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedGoal.title}
+          data-testid="view-wish-detail-panel"
+        >
+          <div className="relative w-full h-full sm:h-auto sm:max-h-[92vh] max-w-2xl rounded-none sm:rounded-3xl bg-[#FAF7F2] border border-[#E4D5C3] p-5 sm:p-8 shadow-2xl text-[#262626] overflow-y-auto sm:my-6">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E4D5C3]">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>{tLabel(guestLang, 'hero_ZeroCommission')}</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 text-[10px] font-bold uppercase">
-                    Isolated Development Simulation · No Real Payment
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#782F40]">
+                    <Gift className="w-3.5 h-3.5 text-[#B89A5E]" />
+                    <span>
+                      {isDirectUpiShagunModal
+                        ? tLabel(guestLang, 'hero_ZeroCommission')
+                        : selectedGoal.category || 'Celebration Wish'}
+                    </span>
                   </span>
                 </div>
-                <h3 className="font-serif-luxury text-2xl font-bold text-[#262626] mt-1">
+                <h3 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#262626] mt-1">
                   {selectedGoal.title}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedGoal(null)}
-                className="p-1.5 rounded-lg text-[#262626]/60 hover:text-[#262626] hover:bg-[#E4D5C3]/40 transition-colors cursor-pointer"
-                aria-label="Close modal"
+                className="p-2 rounded-xl text-[#262626]/60 hover:text-[#262626] hover:bg-[#E4D5C3]/40 transition-colors cursor-pointer"
+                aria-label="Close wish detail panel"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Dedicated Wish Showcase Header (Larger Photograph, Full Description, Target, Confirmed Progress & Remaining Amount) */}
+            {!isDirectUpiShagunModal && (
+              <div className="pt-5 pb-4 border-b border-[#E4D5C3] space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+                  <div className="sm:col-span-5">
+                    <div className="aspect-4/3 w-full rounded-2xl overflow-hidden border border-[#E4D5C3] bg-white shadow-xs">
+                      <OptimizedPicture
+                        src={selectedGoal.image}
+                        alt={selectedGoal.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  </div>
+                  <div className="sm:col-span-7 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="font-serif-luxury text-xl font-bold text-[#262626]">
+                        About This Wish
+                      </h4>
+                      {selectedGoal.externalProductUrl && (
+                        <a
+                          href={selectedGoal.externalProductUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E4D5C3] bg-white text-[11px] font-semibold text-[#782F40] hover:opacity-80 shrink-0"
+                        >
+                          <span>Product Reference</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#262626]/85 leading-relaxed">
+                      {selectedGoal.description ||
+                        `A cherished wish selected by ${demoData.coupleNames} for their upcoming milestone.`}
+                    </p>
+                    {selectedGoal.coupleNote && (
+                      <p className="text-xs italic text-[#782F40] pt-0.5">
+                        Note from {demoData.coupleNames}: “{selectedGoal.coupleNote}”
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Confirmed Funding Summary (Excludes Pending/Unverified Reports) */}
+                {selectedGoal.targetAmount > 0 && (!hideDetailTarget || !hideDetailProgress) && (
+                  <div
+                    className="rounded-2xl bg-white border border-[#E4D5C3] p-4 space-y-3 tabular-nums"
+                    data-testid="wish-detail-funding-summary"
+                  >
+                    <div className="grid grid-cols-3 gap-3 text-center sm:text-left">
+                      {!hideDetailTarget && (
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                            Target Amount
+                          </div>
+                          <div className="text-sm sm:text-base font-bold text-stone-900 mt-0.5">
+                            ₹{formatInr(selectedGoal.targetAmount)}
+                          </div>
+                        </div>
+                      )}
+                      {!hideDetailProgress && (
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                            Confirmed Progress
+                          </div>
+                          <div className="text-sm sm:text-base font-bold text-[#782F40] mt-0.5">
+                            ₹{formatInr(selectedGoal.raisedAmount)} ({selectedGoalProgressPct}%)
+                          </div>
+                        </div>
+                      )}
+                      {!hideDetailTarget && !hideDetailProgress && (
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                            Remaining Amount
+                          </div>
+                          <div className="text-sm sm:text-base font-bold text-stone-800 mt-0.5">
+                            {isSelectedGoalFulfilled
+                              ? wishlistApp.fulfilledStatusLabel
+                              : `₹${formatInr(selectedGoalRemainingInr)}`}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {!hideDetailProgress && (
+                      <div className="space-y-1">
+                        <div className="w-full h-2 bg-stone-200/80 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${selectedGoalProgressPct}%`,
+                              backgroundColor: isSelectedGoalFulfilled ? '#059669' : '#782F40',
+                            }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-stone-500">
+                          Confirmed funding reflects verified contributions only. Unverified guest reports remain separate until confirmed.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {contributionReceipt ? (
               <div className="py-6 space-y-5 text-center">
@@ -4415,6 +4619,25 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   Return to {demoData.coupleNames}’s Celebration Page
                 </button>
               </div>
+            ) : isSelectedGoalFulfilled ? (
+              <div className="py-6 space-y-4 text-center" data-testid="wish-fulfilled-detail-state">
+                <div className="p-5 rounded-2xl bg-white border border-[#E4D5C3] space-y-2">
+                  <p className="text-sm font-bold text-[#782F40]">
+                    {wishlistApp.fulfilledStatusLabel}
+                  </p>
+                  <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
+                    This wish has been completely fulfilled with heartfelt gratitude from{' '}
+                    {demoData.coupleNames}. Further contributions to this specific item are closed.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedGoal(null)}
+                  className="w-full py-2.5 rounded-xl bg-[#782F40] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Return to Celebration Website
+                </button>
+              </div>
             ) : isVerifyingModalSecurity ? (
               <div className="py-10 text-center space-y-3">
                 <ShieldCheck className="w-8 h-8 text-[#782F40] mx-auto animate-pulse" />
@@ -4425,7 +4648,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   Fetching the latest payment security state before displaying recipient UPI details.
                 </p>
               </div>
-            ) : isPaymentBlocked || modalSecurityError ? (
+            ) : !isStudioPreview && (isPaymentBlocked || modalSecurityError) ? (
               <div className="py-6 space-y-4">
                 <div className="p-5 rounded-2xl bg-red-50 border-2 border-red-300 text-red-950 space-y-2.5">
                   <div className="flex items-center gap-2 text-sm font-bold text-red-900">
@@ -4454,14 +4677,26 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </div>
             ) : (
               <form onSubmit={handleSimulateSubmit} className="pt-4 space-y-4">
+                {isStudioPreview && (
+                  <div
+                    className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-center gap-2.5"
+                    data-testid="wish-detail-studio-preview-notice"
+                  >
+                    <Info className="w-4 h-4 text-[#782F40] shrink-0" />
+                    <span>
+                      <strong>Website Preview Mode:</strong> You can inspect wish details and full or partial contribution options below. Actual guest submissions and financial records are disabled during preview.
+                    </span>
+                  </div>
+                )}
+
                 {/* Phase 6: Two Independent Gifting Modes Selector (Development Sandbox) */}
                 <div className="p-3.5 rounded-xl bg-white border border-[#E4D5C3] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[#782F40]">
-                      Phase 6 Gifting Architecture Mode (Isolated Sandbox)
+                      Gifting Mode &amp; Applicable Instructions
                     </span>
                     <span className="text-[10px] font-mono text-[#262626]/70">
-                      Adapter: {paymentGovernanceConfig.selectedProviderAdapterId}
+                      0% ShagunShri Gift Commission
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -4508,16 +4743,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </div>
                 </div>
 
-                {/* Wishlist Partial vs Full Contribution Progress Preview (When contributing to a Wishlist Goal) */}
+                {/* Full or Partial Contribution Quick-Select Options */}
                 {!isDirectUpiShagunModal && selectedGoal.targetAmount > 0 && (
-                  <div className="p-3.5 rounded-xl bg-white border border-[#E4D5C3] space-y-2 text-xs">
+                  <div className="p-3.5 rounded-xl bg-white border border-[#E4D5C3] space-y-2.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-[#262626]">
-                        Wishlist Funding Preview ({selectedGoal.title})
+                        Full or Partial Contribution Options
                       </span>
-                      <span className="font-mono text-[11px] text-[#782F40] font-semibold">
-                        Confirmed: ₹{formatInr(selectedGoal.raisedAmount)} / ₹
-                        {formatInr(selectedGoal.targetAmount)}
+                      <span className="font-mono text-[11px] text-[#782F40] font-semibold tabular-nums">
+                        Remaining: ₹{formatInr(selectedGoalRemainingInr)}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -4525,42 +4759,27 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                         type="button"
                         onClick={() => {
                           setGiftAmount(
-                            Math.max(501, Math.round((selectedGoal.targetAmount - selectedGoal.raisedAmount) / 2))
+                            Math.max(501, Math.round(selectedGoalRemainingInr / 2))
                           );
                           setActivePaymentRequest(null);
                         }}
-                        className="px-2.5 py-1 rounded-md border border-[#E4D5C3] bg-[#FAF7F2] text-[11px] font-semibold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-[#E4D5C3] bg-[#FAF7F2] text-[11px] font-semibold cursor-pointer tabular-nums"
                       >
-                        Preview Partial Contribution (50% Remaining)
+                        Partial Contribution (50% · ₹
+                        {formatInr(Math.max(501, Math.round(selectedGoalRemainingInr / 2)))})
                       </button>
-                      {selectedGoal.targetAmount > selectedGoal.raisedAmount && (
+                      {selectedGoalRemainingInr > 0 && (
                         <button
                           type="button"
                           onClick={() => {
-                            setGiftAmount(selectedGoal.targetAmount - selectedGoal.raisedAmount);
+                            setGiftAmount(selectedGoalRemainingInr);
                             setActivePaymentRequest(null);
                           }}
-                          className="px-2.5 py-1 rounded-md border border-emerald-300 bg-emerald-50 text-emerald-900 text-[11px] font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg border border-[#782F40]/30 bg-[#782F40]/10 text-[#782F40] text-[11px] font-bold cursor-pointer tabular-nums"
                         >
-                          Preview Full Remaining Balance (₹
-                          {formatInr(selectedGoal.targetAmount - selectedGoal.raisedAmount)})
+                          Fulfil Full Remaining Amount (₹{formatInr(selectedGoalRemainingInr)})
                         </button>
                       )}
-                    </div>
-                    <div className="text-[11px] text-[#262626]/70">
-                      Projected confirmed progress after verification:{' '}
-                      <strong>
-                        ₹{formatInr(selectedGoal.raisedAmount + giftAmount)} (
-                        {Math.min(
-                          100,
-                          Math.round(
-                            ((selectedGoal.raisedAmount + giftAmount) / selectedGoal.targetAmount) *
-                              100
-                          )
-                        )}
-                        %)
-                      </strong>{' '}
-                      · Unverified guest reports remain separate until confirmed.
                     </div>
                   </div>
                 )}
@@ -4842,20 +5061,24 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     onClick={() => setSelectedGoal(null)}
                     className="px-4 py-2.5 rounded-lg border border-[#E4D5C3] text-xs font-semibold text-[#262626] hover:bg-white cursor-pointer"
                   >
-                    Cancel
+                    {isStudioPreview ? 'Close Wish Preview' : 'Cancel'}
                   </button>
                   <button
                     type="submit"
-                    className="px-6 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer tabular-nums"
+                    disabled={isStudioPreview}
+                    className="px-6 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] disabled:opacity-55 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer tabular-nums"
                   >
-                    I Have Paid · Report for Verification (₹{formatInr(giftAmount)})
+                    {isStudioPreview
+                      ? `Preview Only · Submissions Disabled (₹${formatInr(giftAmount)})`
+                      : `I Have Paid · Report for Verification (₹${formatInr(giftAmount)})`}
                   </button>
                 </div>
               </form>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Share Celebration Website Modal */}
       {shareModalOpen && (

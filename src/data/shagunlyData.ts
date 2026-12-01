@@ -505,6 +505,8 @@ export interface TenantThemeConfig {
   heroAnimatedDivider?: boolean;
   heroPhotoPlacement?: 'auto' | 'top' | 'left' | 'right' | 'background';
   heroDecorIntensity?: 'minimal' | 'balanced' | 'grand';
+  /** Premium Minimal Gift Wishlist Appearance Configuration */
+  wishlistAppearance?: WishlistAppearanceConfig;
   /** Phase 5: Multilingual, Timezone Countdown, Memories Book Moderation & Post-Celebration Mode */
   defaultLanguage?: 'en' | 'hi';
   allowGuestLanguageSwitch?: boolean;
@@ -533,6 +535,29 @@ export interface TenantThemeConfig {
     countdown?: boolean;
     digital_invitation?: boolean;
   };
+}
+
+export type WishlistVisualStyleId = 'minimal' | 'elegant' | 'gallery';
+
+export type WishlistHeadingPreset =
+  | 'Our Little Wishes'
+  | 'Our Gift Wishlist'
+  | 'Wishes for Our New Beginning'
+  | 'Gifts of Love'
+  | 'Our Dream Wishlist'
+  | 'custom';
+
+export interface WishlistAppearanceConfig {
+  headingPreset: WishlistHeadingPreset;
+  customHeading?: string;
+  supportingMessage?: string;
+  showSupportingMessage: boolean;
+  style: WishlistVisualStyleId;
+  showTargetAmountOnCards: boolean;
+  cardImageAspectRatio: '4:3' | '1:1' | '3:4';
+  viewWishButtonLabel: string;
+  initialVisibleCount: number;
+  fulfilledStatusLabel: 'Wish Fulfilled' | 'With Gratitude';
 }
 
 export interface TenantPrivacySettings {

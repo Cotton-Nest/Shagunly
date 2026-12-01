@@ -99,6 +99,8 @@ import {
   StudioLivePreviewPane,
   type StudioPreviewDevice,
 } from './studio/StudioLivePreviewPane';
+import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
+import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
 import { HeroDesignPicker } from './HeroDesignPicker';
 import { resolveHeroDesignSpec } from '../data/heroDesigns';
 import {
@@ -1144,6 +1146,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         heroAnimatedDivider: draft.heroAnimatedDivider,
         heroPhotoPlacement: draft.heroPhotoPlacement,
         heroDecorIntensity: draft.heroDecorIntensity,
+        wishlistAppearance: draft.wishlistAppearance,
         venueDirectionsNote: draft.venueDirectionsNote,
         venueMapQuery: draft.venueMapQuery,
         hideShagunShriBranding: draft.hideShagunShriBranding,
@@ -1218,6 +1221,23 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   };
 
   const handleCloseMobilePreview = () => {
+    setIsMobilePreviewOpen(false);
+    requestAnimationFrame(() => {
+      if (editorScrollRef.current) {
+        editorScrollRef.current.scrollTop = savedEditorScrollTopRef.current;
+      }
+    });
+  };
+
+  const handleOpenFullScreenPreview = () => {
+    if (editorScrollRef.current) {
+      savedEditorScrollTopRef.current = editorScrollRef.current.scrollTop;
+    }
+    setIsDesktopPreviewExpanded(true);
+  };
+
+  const handleCloseFullScreenPreview = () => {
+    setIsDesktopPreviewExpanded(false);
     setIsMobilePreviewOpen(false);
     requestAnimationFrame(() => {
       if (editorScrollRef.current) {
@@ -1378,6 +1398,16 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               <Redo2 className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleOpenFullScreenPreview}
+            data-testid="wizard-top-preview-website-btn"
+            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white text-[#782F40] border border-[#782F40]/35 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Preview Website</span>
+          </button>
 
           <button
             type="button"
@@ -3613,6 +3643,19 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   </label>
                 </div>
 
+                {/* Wishlist Appearance & Minimal Collection Settings */}
+                <WishlistAppearanceControls
+                  value={draft.wishlistAppearance}
+                  onChange={(nextAppearance) => {
+                    updateDraft({ wishlistAppearance: nextAppearance });
+                    dispatchPreviewCommand('scroll_to_wishlist');
+                  }}
+                  hideTargetAmountsPrivacy={draft.hideTargetAmounts}
+                  onToggleHideTargetAmountsPrivacy={(hide) =>
+                    updateDraft({ hideTargetAmounts: hide })
+                  }
+                />
+
                 {/* Add Gift Item Form */}
                 <form
                   onSubmit={handleAddGoalInWizard}
@@ -3904,17 +3947,11 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-                        setIsDesktopPreviewExpanded(true);
-                      } else {
-                        handleOpenMobilePreview();
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] hover:border-[#782F40] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={handleOpenFullScreenPreview}
+                    className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] hover:border-[#782F40] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>Full-Screen Preview</span>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Preview Website</span>
                   </button>
                 </div>
 
@@ -3982,7 +4019,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handlePublishNewWedding(false)}
-                      className="flex-1 min-w-[200px] py-3 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-2"
+                      className="flex-1 min-w-[200px] py-3 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap"
                     >
                       <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
                       <span>
@@ -3994,8 +4031,17 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
 
                     <button
                       type="button"
+                      onClick={handleOpenFullScreenPreview}
+                      className="py-3 px-4 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Eye className="w-4 h-4 text-[#B89A5E]" />
+                      <span>Preview Website</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => handlePublishNewWedding(true)}
-                      className="py-3 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-[#FAF7F2] text-xs font-semibold cursor-pointer"
+                      className="py-3 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-[#FAF7F2] text-xs font-semibold cursor-pointer whitespace-nowrap"
                     >
                       Save Draft Privately
                     </button>
@@ -4003,7 +4049,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => goToStep(1)}
-                      className="py-3 px-4 rounded-lg border border-white/20 hover:bg-white/10 text-[#FAF7F2] text-xs font-semibold cursor-pointer"
+                      className="py-3 px-4 rounded-lg border border-white/20 hover:bg-white/10 text-[#FAF7F2] text-xs font-semibold cursor-pointer whitespace-nowrap"
                     >
                       Edit Details
                     </button>
@@ -4029,39 +4075,41 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               <span>Back</span>
             </button>
 
-            {/* Mobile & Narrow Tablet (<1024px) Live Preview Switch Button */}
-            <button
-              type="button"
-              onClick={handleOpenMobilePreview}
-              className="lg:hidden px-3.5 py-2 rounded-lg bg-[#262626] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Eye className="w-3.5 h-3.5 text-[#B89A5E]" />
-              <span>Live Preview</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleOpenFullScreenPreview}
+                data-testid="wizard-bottom-preview-website-btn"
+                className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#782F40] border border-[#782F40]/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Eye className="w-3.5 h-3.5 text-[#782F40]" />
+                <span>Preview Website</span>
+              </button>
 
-            {currentStep < 6 ? (
-              <button
-                type="button"
-                onClick={() => goToStep(currentStep + 1)}
-                className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <span>Continue</span>
-                <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handlePublishNewWedding(false)}
-                className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
-                <span>
-                  {activeAccountUsageSummary.celebrationsRemaining > 0
-                    ? 'Publish Website'
-                    : 'Upgrade & Publish'}
-                </span>
-              </button>
-            )}
+              {currentStep < 6 ? (
+                <button
+                  type="button"
+                  onClick={() => goToStep(currentStep + 1)}
+                  className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <span>Continue</span>
+                  <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handlePublishNewWedding(false)}
+                  className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
+                  <span>
+                    {activeAccountUsageSummary.celebrationsRemaining > 0
+                      ? 'Publish Website'
+                      : 'Upgrade & Publish'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -4075,7 +4123,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             device={previewDevice}
             onChangeDevice={setPreviewDevice}
             isExpandedModal={false}
-            onToggleExpand={() => setIsDesktopPreviewExpanded(true)}
+            onToggleExpand={handleOpenFullScreenPreview}
             studioCommand={studioCommand}
             onStudioSectionSelect={handlePreviewSectionClicked}
             themeName={activeThemeSpec.name}
@@ -4084,49 +4132,15 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         </aside>
       </div>
 
-      {/* EXPANDED FULLSCREEN PREVIEW OVERLAY (Desktop Expand Button) */}
-      {isDesktopPreviewExpanded && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Expanded Live Website Preview"
-          className="fixed inset-0 z-50 bg-black/75 flex flex-col"
-        >
-          <StudioLivePreviewPane
-            previewData={previewWeddingData}
-            device={previewDevice}
-            onChangeDevice={setPreviewDevice}
-            isExpandedModal={true}
-            onToggleExpand={() => setIsDesktopPreviewExpanded(false)}
-            studioCommand={studioCommand}
-            onStudioSectionSelect={handlePreviewSectionClicked}
-            themeName={activeThemeSpec.name}
-            urlSlugDisplay={`shagunshri.in/${urlPrefix}/${slugValidation.normalizedSlug}`}
-          />
-        </div>
-      )}
-
-      {/* MOBILE & NARROW TABLET FULL-SCREEN INTERACTIVE PREVIEW OVERLAY */}
-      {isMobilePreviewOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mobile Full-Screen Live Preview"
-          className="fixed inset-0 z-50 bg-[#EFE9DF] flex flex-col lg:hidden"
-        >
-          <StudioLivePreviewPane
-            previewData={previewWeddingData}
-            device={previewDevice}
-            onChangeDevice={setPreviewDevice}
-            isExpandedModal={true}
-            mobileBackToEditor={handleCloseMobilePreview}
-            studioCommand={studioCommand}
-            onStudioSectionSelect={handlePreviewSectionClicked}
-            themeName={activeThemeSpec.name}
-            urlSlugDisplay={`shagunshri.in/${urlPrefix}/${slugValidation.normalizedSlug}`}
-          />
-        </div>
-      )}
+      {/* FULL-SCREEN WEBSITE PREVIEW OVERLAY */}
+      <FullScreenWebsitePreviewModal
+        isOpen={isDesktopPreviewExpanded || isMobilePreviewOpen}
+        onClose={handleCloseFullScreenPreview}
+        previewData={previewWeddingData}
+        device={previewDevice}
+        onChangeDevice={setPreviewDevice}
+        studioCommand={studioCommand}
+      />
 
       {/* UNSAVED CHANGES CONFIRMATION PROMPT */}
       {leaveConfirmTarget && (
