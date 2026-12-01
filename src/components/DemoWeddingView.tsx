@@ -136,6 +136,7 @@ interface DemoWeddingViewProps {
   onStudioSectionSelect?: (sectionId: WebsiteSectionId | 'hero') => void;
   hideStudioStatusStrip?: boolean;
   studioScrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  onOverlayOpenChange?: (isOpen: boolean) => void;
 }
 
 /**
@@ -350,6 +351,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   onStudioSectionSelect,
   hideStudioStatusStrip = false,
   studioScrollContainerRef,
+  onOverlayOpenChange,
 }) => {
   const {
     weddingCards,
@@ -1576,6 +1578,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
 
     if (studioCommand.type === 'close_section') {
       setActiveTileSection(null);
+      setSelectedGoal(null);
+      setLightboxPhoto(null);
+      setGuestbookModalOpen(false);
+      setMemoryModalOpen(false);
+      setReportModalOpen(false);
+      setShareModalOpen(false);
       if (studioScrollContainerRef?.current) {
         studioScrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -1754,22 +1762,79 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   }, [isStudioPreview, isModularLayout, modularTileSections]);
 
   useEffect(() => {
-    if (!activeTileSection || typeof window === 'undefined') return;
+    const hasInnerOverlay = Boolean(
+      activeTileSection ||
+        lightboxPhoto ||
+        guestbookModalOpen ||
+        memoryModalOpen ||
+        selectedGoal ||
+        reportModalOpen ||
+        shareModalOpen
+    );
+    onOverlayOpenChange?.(hasInnerOverlay);
+  }, [
+    activeTileSection,
+    lightboxPhoto,
+    guestbookModalOpen,
+    memoryModalOpen,
+    selectedGoal,
+    reportModalOpen,
+    shareModalOpen,
+    onOverlayOpenChange,
+  ]);
+
+  useEffect(() => {
+    if (
+      !activeTileSection &&
+      !lightboxPhoto &&
+      !guestbookModalOpen &&
+      !memoryModalOpen &&
+      !selectedGoal &&
+      !reportModalOpen &&
+      !shareModalOpen
+    ) {
+      return;
+    }
+    if (typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === 'Escape' &&
-        !lightboxPhoto &&
-        !guestbookModalOpen &&
-        !memoryModalOpen &&
-        !selectedGoal &&
-        !reportModalOpen &&
-        !shareModalOpen
-      ) {
+      if (e.key !== 'Escape') return;
+      if (lightboxPhoto) {
+        e.stopPropagation();
+        setLightboxPhoto(null);
+        return;
+      }
+      if (shareModalOpen) {
+        e.stopPropagation();
+        setShareModalOpen(false);
+        return;
+      }
+      if (reportModalOpen) {
+        e.stopPropagation();
+        setReportModalOpen(false);
+        return;
+      }
+      if (guestbookModalOpen) {
+        e.stopPropagation();
+        setGuestbookModalOpen(false);
+        return;
+      }
+      if (memoryModalOpen) {
+        e.stopPropagation();
+        setMemoryModalOpen(false);
+        return;
+      }
+      if (selectedGoal) {
+        e.stopPropagation();
+        setSelectedGoal(null);
+        return;
+      }
+      if (activeTileSection) {
+        e.stopPropagation();
         handleCloseSectionTile(false);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [
     activeTileSection,
     lightboxPhoto,
@@ -3458,25 +3523,37 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 Only you can preview /{routePrefix}/{demoData.slug}. Activate a Membership Plan (from ₹499) or add a Website Publication Credit (₹399) to publish live and enable Direct Shagun &amp; guest sharing.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (demoData.id) {
-                  const res = publishWeddingChanges(demoData.id);
-                  if (!res.success && res.requiresUpgrade) {
-                    setUpgradeReason(res.error);
+            <div className="flex items-center gap-2 shrink-0">
+              {onOpenDashboard && (
+                <button
+                  type="button"
+                  onClick={onOpenDashboard}
+                  className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#E4D5C3]/30 border border-[#E4D5C3] text-[#262626] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-[#782F40]" />
+                  <span>Back to Editor</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (demoData.id) {
+                    const res = publishWeddingChanges(demoData.id);
+                    if (!res.success && res.requiresUpgrade) {
+                      setUpgradeReason(res.error);
+                      setUpgradeModalOpen(true);
+                    } else if (res.success && onSwitchCoupleSlug) {
+                      onSwitchCoupleSlug(res.wedding?.slug || demoData.slug);
+                    }
+                  } else {
                     setUpgradeModalOpen(true);
-                  } else if (res.success && onSwitchCoupleSlug) {
-                    onSwitchCoupleSlug(res.wedding?.slug || demoData.slug);
                   }
-                } else {
-                  setUpgradeModalOpen(true);
-                }
-              }}
-              className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer shrink-0"
-            >
-              Upgrade &amp; Publish Website
-            </button>
+                }}
+                className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
+              >
+                Upgrade &amp; Publish Website
+              </button>
+            </div>
           </div>
         </div>
       )}

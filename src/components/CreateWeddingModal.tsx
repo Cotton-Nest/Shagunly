@@ -4140,6 +4140,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         device={previewDevice}
         onChangeDevice={setPreviewDevice}
         studioCommand={studioCommand}
+        previewModeLabel="Private Draft Preview"
       />
 
       {/* UNSAVED CHANGES CONFIRMATION PROMPT */}
