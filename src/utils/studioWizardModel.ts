@@ -28,6 +28,10 @@ import {
 } from '../data/celebrationProfiles';
 import {
   ALL_WEBSITE_THEMES,
+  WEBSITE_ANIMATIONS,
+  WEBSITE_BACKGROUND_PRESETS,
+  WEBSITE_COVER_LAYOUTS,
+  resolveWebsiteThemeSpec,
   type WebsiteAnimationId,
   type WebsiteBackgroundPresetId,
   type WebsiteThemeExtendedSpec,
@@ -40,6 +44,21 @@ import {
   type HeroDividerId,
   type HeroPhotoFrameId,
 } from '../data/heroDesigns';
+import {
+  ALL_WEBSITE_DESIGN_PRESETS,
+  resolveWebsiteDesignPresetSpec,
+  type WebsiteDesignPresetSpec,
+} from '../data/websiteDesignPresets';
+import {
+  DEFAULT_MEMBERSHIP_PLANS,
+  evaluateWebsiteStudioEntitlements,
+  isHeroDesignEntitled,
+  isHeroDividerEntitled,
+  isHeroPhotoFrameEntitled,
+  validateHeroCustomisationForPublish,
+  type MembershipPlanSpec,
+  type UserMembershipSnapshot,
+} from '../data/membershipArchitecture';
 import {
   DEFAULT_WISHLIST_APPEARANCE,
   WEBSITE_SECTION_CATALOG,
@@ -629,8 +648,20 @@ export function evaluateStudioReadiness(params: {
     wishlistCapLimit >= 999 ||
     draft.wishlistGoals.length <= wishlistCapLimit;
 
+  const activeDesignPreset = draft.designPresetId
+    ? ALL_WEBSITE_DESIGN_PRESETS.find((p) => p.id === draft.designPresetId)
+    : undefined;
+  const presetRequiresHigherTier = Boolean(
+    activeDesignPreset && activeDesignPreset.minTierOrder > entitlements.tierOrder
+  );
+  const presetCoversTheme = Boolean(
+    activeDesignPreset &&
+      !presetRequiresHigherTier &&
+      activeDesignPreset.recommendedThemeId === activeTheme.id
+  );
   const themeRequiresHigherTier =
-    activeTheme.minTierOrder > entitlements.tierOrder;
+    !presetCoversTheme && activeTheme.minTierOrder > entitlements.tierOrder;
+
   const heroSpec = resolveHeroDesignSpec(draft.heroDesignId, draft.celebrationCategory);
   const frameSpec =
     HERO_PHOTO_FRAMES.find((f) => f.id === draft.heroPhotoFrameId) || HERO_PHOTO_FRAMES[0];
@@ -641,12 +672,95 @@ export function evaluateStudioReadiness(params: {
     !heroSpec.isShahiExclusive &&
     entitlements.tierOrder >= 1 &&
     (entitlements.unlockedHeroDesignIds || []).includes(heroSpec.id);
+  const presetCoversHero = Boolean(
+    activeDesignPreset &&
+      !presetRequiresHigherTier &&
+      activeDesignPreset.heroDesignId === heroSpec.id
+  );
+  const presetCoversFrame = Boolean(
+    activeDesignPreset &&
+      !presetRequiresHigherTier &&
+      activeDesignPreset.heroPhotoFrameId === frameSpec.id
+  );
+  const presetCoversDivider = Boolean(
+    activeDesignPreset &&
+      !presetRequiresHigherTier &&
+      activeDesignPreset.heroDividerId === dividerSpec.id
+  );
   const heroDesignNeedsUpgrade =
-    heroSpec.minTierOrder > entitlements.tierOrder && !heroDesignUnlockedViaAddon;
-  const heroFrameNeedsUpgrade = frameSpec.minTierOrder > entitlements.tierOrder;
-  const heroDividerNeedsUpgrade = dividerSpec.minTierOrder > entitlements.tierOrder;
-  const heroStylingNeedsUpgrade =
-    heroDesignNeedsUpgrade || heroFrameNeedsUpgrade || heroDividerNeedsUpgrade;
+    !presetCoversHero &&
+    heroSpec.minTierOrder > entitlements.tierOrder &&
+    !heroDesignUnlockedViaAddon;
+  const heroFrameNeedsUpgrade =
+    !presetCoversFrame && frameSpec.minTierOrder > entitlements.tierOrder;
+  const heroDividerNeedsUpgrade =
+    !presetCoversDivider && dividerSpec.minTierOrder > entitlements.tierOrder;
+
+  const bgPresetSpec = WEBSITE_BACKGROUND_PRESETS.find(
+    (b) => b.id === draft.backgroundPresetId
+  );
+  const presetCoversBg = Boolean(
+    activeDesignPreset &&
+      !presetRequiresHigherTier &&
+      activeDesignPreset.backgroundConfig.presetId === draft.backgroundPresetId
+  );
+  const themeCoversBg = Boolean(
+    activeTheme.minTierOrder <= entitlements.tierOrder &&
+      activeTheme.defaultBackgroundPreset === draft.backgroundPresetId
+  );
+  const bgNeedsUpgrade =
+    (Boolean(draft.customBackgroundImageUrl?.trim()) &&
+      draft.backgroundStyleType === 'custom_image' &&
+      !entitlements.canUseCustomBackgroundUpload) ||
+    (!presetCoversBg &&
+      !themeCoversBg &&
+      Boolean(bgPresetSpec && bgPresetSpec.minTierOrder > entitlements.tierOrder && !entitlements.canUseCustomBackgrounds));
+
+  const animSpec = WEBSITE_ANIMATIONS.find((a) => a.id === draft.animationId);
+  const presetCoversAnim = Boolean(
+    activeDesignPreset &&
+      !presetRequiresHigherTier &&
+      activeDesignPreset.animationId === draft.animationId
+  );
+  const themeCoversAnim = Boolean(
+    activeTheme.minTierOrder <= entitlements.tierOrder &&
+      activeTheme.defaultAnimationId === draft.animationId
+  );
+  const animNeedsUpgrade =
+    Boolean(draft.animationsEnabled) &&
+    draft.animationId !== 'none' &&
+    !presetCoversAnim &&
+    !themeCoversAnim &&
+    Boolean(animSpec && animSpec.minTierOrder > entitlements.tierOrder);
+
+  const designOrComponentNeedsUpgrade =
+    presetRequiresHigherTier ||
+    themeRequiresHigherTier ||
+    heroDesignNeedsUpgrade ||
+    heroFrameNeedsUpgrade ||
+    heroDividerNeedsUpgrade ||
+    bgNeedsUpgrade ||
+    animNeedsUpgrade;
+
+  const requiredUpgradeTiers: number[] = [];
+  if (presetRequiresHigherTier && activeDesignPreset) {
+    requiredUpgradeTiers.push(activeDesignPreset.minTierOrder);
+  }
+  if (themeRequiresHigherTier) requiredUpgradeTiers.push(activeTheme.minTierOrder);
+  if (heroDesignNeedsUpgrade) requiredUpgradeTiers.push(heroSpec.minTierOrder);
+  if (heroFrameNeedsUpgrade) requiredUpgradeTiers.push(frameSpec.minTierOrder);
+  if (heroDividerNeedsUpgrade) requiredUpgradeTiers.push(dividerSpec.minTierOrder);
+  if (bgNeedsUpgrade) requiredUpgradeTiers.push(bgPresetSpec?.minTierOrder ?? 4);
+  if (animNeedsUpgrade && animSpec) requiredUpgradeTiers.push(animSpec.minTierOrder);
+
+  const highestRequiredTierOrder = requiredUpgradeTiers.length
+    ? Math.max(...requiredUpgradeTiers)
+    : 0;
+  const highestRequiredPlanName =
+    DEFAULT_MEMBERSHIP_PLANS.find((p) => p.tierOrder >= highestRequiredTierOrder)?.name ||
+    activeDesignPreset?.tierLabel ||
+    'a higher plan';
+
   const hasCredit = usageSummary.celebrationsRemaining > 0;
 
   const normalizedIdentity = normalizeWebsiteIdentityConfig(draft.websiteIdentity);
@@ -670,6 +784,10 @@ export function evaluateStudioReadiness(params: {
     normalizedIdentity.customInitials
   );
 
+  const designDisplayLabel = activeDesignPreset
+    ? `${activeDesignPreset.name} · ${activeTheme.name}`
+    : `Custom Canvas · ${activeTheme.name}`;
+
   const items: StudioReadinessItem[] = [
     {
       id: 'details',
@@ -690,28 +808,13 @@ export function evaluateStudioReadiness(params: {
       jumpStep: 1,
     },
     {
-      id: 'theme',
-      label: `Theme: ${activeTheme.name}`,
-      detail: themeRequiresHigherTier
-        ? `Previewing a Tier ${activeTheme.minTierOrder}+ theme (${activeTheme.tierCategory}). Publishing unlocks automatically when upgrading plan.`
-        : `Included cleanly in your ${entitlements.planName} tier.`,
-      status: themeRequiresHigherTier ? 'upgrade_required' : 'ready',
+      id: 'website_design',
+      label: `Website Design: ${designDisplayLabel}`,
+      detail: designOrComponentNeedsUpgrade
+        ? `Previewing "${activeDesignPreset?.name || heroSpec.name}" (${highestRequiredPlanName}). Private draft previews are free — upgrade to ${highestRequiredPlanName} when ready to publish live.`
+        : `Complete website template & ${activeTheme.name} palette included cleanly on your ${entitlements.planName} plan.`,
+      status: designOrComponentNeedsUpgrade ? 'upgrade_required' : 'ready',
       jumpStep: 2,
-    },
-    {
-      id: 'hero_design',
-      label: `Header & Hero: ${heroSpec.name}`,
-      detail: heroDesignNeedsUpgrade
-        ? heroSpec.isShahiExclusive
-          ? `${heroSpec.name} is Shahi Exclusive — upgrade to Shahi to publish.`
-          : `Previewing "${heroSpec.name}" (${heroSpec.tierName}). Unlock for ₹99 on any paid plan or upgrade to ${heroSpec.tierName}.`
-        : heroFrameNeedsUpgrade
-        ? `Photo frame "${frameSpec.name}" requires ${frameSpec.tierName} before publishing.`
-        : heroDividerNeedsUpgrade
-        ? `Decorative divider "${dividerSpec.name}" requires ${dividerSpec.tierName} before publishing.`
-        : `Hero layout, "${frameSpec.name}" frame & "${dividerSpec.name}" divider ready.`,
-      status: heroStylingNeedsUpgrade ? 'upgrade_required' : 'ready',
-      jumpStep: 3,
     },
     {
       id: 'cover',
@@ -762,7 +865,7 @@ export function evaluateStudioReadiness(params: {
         ? `Your ${entitlements.planName} plan includes up to ${wishlistCapLimit} wishlist items (currently ${draft.wishlistGoals.length}). Upgrade plan or trim items before publishing.`
         : draft.wishlistEnabled
         ? `${draft.wishlistGoals.length} goal(s) active · 0% gift commission`
-        : 'Hidden from main landing page per your Step 5 toggle.',
+        : 'Skipped or hidden from landing page — Direct Shagun stays ready.',
       status: wishlistWithinPlan ? 'ready' : 'upgrade_required',
       jumpStep: 5,
     },
@@ -781,8 +884,7 @@ export function evaluateStudioReadiness(params: {
   const hasPublishBlockers = !hasDetails || !hasHonoree;
   const requiresUpgradeForPublish =
     !hasCredit ||
-    themeRequiresHigherTier ||
-    heroStylingNeedsUpgrade ||
+    designOrComponentNeedsUpgrade ||
     !wishlistWithinPlan ||
     identityNeedsUpgrade;
 
@@ -793,3 +895,227 @@ export function evaluateStudioReadiness(params: {
     requiresUpgradeForPublish,
   };
 }
+
+export function validateWebsiteDesignForPublish(params: {
+  designPresetId?: string;
+  themeId?: string;
+  coverLayout?: string;
+  animationId?: string;
+  animationsEnabled?: boolean;
+  backgroundPresetId?: string;
+  customBackgroundImageUrl?: string;
+  backgroundStyleType?: string;
+  heroDesignId?: string;
+  heroPhotoFrameId?: string;
+  heroDividerId?: string;
+  heroAnimatedDivider?: boolean;
+  heroPhotoPlacement?: string;
+  heroDecorIntensity?: string;
+  previousPublishedConfig?: {
+    designPresetId?: string;
+    themeId?: string;
+    coverLayout?: string;
+    animationId?: string;
+    backgroundPresetId?: string;
+    heroDesignId?: string;
+    heroPhotoFrameId?: string;
+    heroDividerId?: string;
+  };
+  membership: UserMembershipSnapshot;
+  weddingId?: string;
+  plans?: MembershipPlanSpec[];
+}): { valid: boolean; error?: string; requiredTierOrder?: number; requiredTierName?: string } {
+  const {
+    designPresetId,
+    themeId,
+    coverLayout,
+    animationId,
+    animationsEnabled,
+    backgroundPresetId,
+    customBackgroundImageUrl,
+    backgroundStyleType,
+    heroDesignId,
+    heroPhotoFrameId,
+    heroDividerId,
+    previousPublishedConfig,
+    membership,
+    weddingId,
+    plans = DEFAULT_MEMBERSHIP_PLANS,
+  } = params;
+
+  const entitlements = evaluateWebsiteStudioEntitlements(membership, plans, weddingId);
+  const preset: WebsiteDesignPresetSpec | undefined = designPresetId
+    ? ALL_WEBSITE_DESIGN_PRESETS.find((p) => p.id === designPresetId)
+    : undefined;
+
+  if (
+    preset &&
+    preset.id !== previousPublishedConfig?.designPresetId &&
+    preset.minTierOrder > entitlements.tierOrder
+  ) {
+    return {
+      valid: false,
+      requiredTierOrder: preset.minTierOrder,
+      requiredTierName: preset.tierLabel,
+      error: `The "${preset.name}" complete website template requires ${preset.tierLabel} membership or higher before publishing. Continue previewing privately in drafts or upgrade cleanly to publish.`,
+    };
+  }
+
+  const presetEntitled = Boolean(preset && preset.minTierOrder <= entitlements.tierOrder);
+  const themeSpec = themeId ? resolveWebsiteThemeSpec(themeId) : undefined;
+  const presetCoversTheme = Boolean(
+    presetEntitled && preset?.recommendedThemeId === themeSpec?.id
+  );
+  if (
+    themeSpec &&
+    !presetCoversTheme &&
+    themeSpec.id !== previousPublishedConfig?.themeId
+  ) {
+    const isExclusive = themeSpec.tierCategory === 'exclusive' || themeSpec.minTierOrder >= 6;
+    if (isExclusive && !entitlements.canUseExclusiveShahiThemes) {
+      return {
+        valid: false,
+        requiredTierOrder: 6,
+        requiredTierName: 'Shahi',
+        error: `"${themeSpec.name}" is a Shahi Exclusive colour theme. Upgrade to Shahi before publishing.`,
+      };
+    }
+    if (themeSpec.minTierOrder > entitlements.tierOrder) {
+      const reqPlan =
+        plans.find((p) => p.tierOrder >= themeSpec.minTierOrder)?.name || 'a higher plan';
+      return {
+        valid: false,
+        requiredTierOrder: themeSpec.minTierOrder,
+        requiredTierName: reqPlan,
+        error: `"${themeSpec.name}" colour theme requires ${reqPlan} membership before publishing.`,
+      };
+    }
+  }
+
+  const heroCoveredByPreset = Boolean(
+    presetEntitled &&
+      (!heroDesignId || preset?.heroDesignId === heroDesignId) &&
+      (!heroPhotoFrameId || preset?.heroPhotoFrameId === heroPhotoFrameId) &&
+      (!heroDividerId || preset?.heroDividerId === heroDividerId)
+  );
+  if (!heroCoveredByPreset) {
+    const heroCheck = validateHeroCustomisationForPublish({
+      heroDesignId:
+        presetEntitled && heroDesignId === preset?.heroDesignId ? undefined : heroDesignId,
+      heroPhotoFrameId:
+        presetEntitled && heroPhotoFrameId === preset?.heroPhotoFrameId
+          ? undefined
+          : heroPhotoFrameId,
+      heroDividerId:
+        presetEntitled && heroDividerId === preset?.heroDividerId ? undefined : heroDividerId,
+      heroAnimatedDivider: params.heroAnimatedDivider,
+      heroPhotoPlacement: params.heroPhotoPlacement,
+      heroDecorIntensity: params.heroDecorIntensity,
+      previousPublishedConfig,
+      membership,
+      weddingId,
+      plans,
+    });
+    if (!heroCheck.valid) {
+      return { valid: false, error: heroCheck.error };
+    }
+  }
+
+  if (
+    customBackgroundImageUrl?.trim() &&
+    backgroundStyleType === 'custom_image' &&
+    !entitlements.canUseCustomBackgroundUpload
+  ) {
+    return {
+      valid: false,
+      requiredTierOrder: 4,
+      requiredTierName: 'Maharaja',
+      error:
+        'Custom backdrop images require Maharaja membership or higher before publishing.',
+    };
+  }
+
+  const bgSpec = backgroundPresetId
+    ? WEBSITE_BACKGROUND_PRESETS.find((b) => b.id === backgroundPresetId)
+    : undefined;
+  const bgCovered = Boolean(
+    (presetEntitled && preset?.backgroundConfig.presetId === backgroundPresetId) ||
+      (themeSpec &&
+        themeSpec.minTierOrder <= entitlements.tierOrder &&
+        themeSpec.defaultBackgroundPreset === backgroundPresetId)
+  );
+  if (
+    bgSpec &&
+    !bgCovered &&
+    backgroundPresetId !== previousPublishedConfig?.backgroundPresetId &&
+    bgSpec.minTierOrder > entitlements.tierOrder &&
+    !entitlements.canUseCustomBackgrounds
+  ) {
+    const reqPlan = plans.find((p) => p.tierOrder >= bgSpec.minTierOrder)?.name || 'Maharaja';
+    return {
+      valid: false,
+      requiredTierOrder: bgSpec.minTierOrder,
+      requiredTierName: reqPlan,
+      error: `Backdrop texture "${bgSpec.label}" requires ${reqPlan} membership before publishing.`,
+    };
+  }
+
+  const animSpec = animationId
+    ? WEBSITE_ANIMATIONS.find((a) => a.id === animationId)
+    : undefined;
+  const animCovered = Boolean(
+    (presetEntitled && preset?.animationId === animationId) ||
+      (themeSpec &&
+        themeSpec.minTierOrder <= entitlements.tierOrder &&
+        themeSpec.defaultAnimationId === animationId)
+  );
+  if (
+    animationsEnabled !== false &&
+    animationId &&
+    animationId !== 'none' &&
+    animSpec &&
+    !animCovered &&
+    animationId !== previousPublishedConfig?.animationId &&
+    animSpec.minTierOrder > entitlements.tierOrder
+  ) {
+    const reqPlan = plans.find((p) => p.tierOrder >= animSpec.minTierOrder)?.name || 'Utsav';
+    return {
+      valid: false,
+      requiredTierOrder: animSpec.minTierOrder,
+      requiredTierName: reqPlan,
+      error: `Entrance animation "${animSpec.label}" requires ${reqPlan} membership before publishing.`,
+    };
+  }
+
+  const coverSpec = coverLayout
+    ? WEBSITE_COVER_LAYOUTS.find((c) => c.id === coverLayout)
+    : undefined;
+  const coverCovered = Boolean(presetEntitled && preset?.coverLayout === coverLayout);
+  if (
+    coverSpec &&
+    !coverCovered &&
+    coverLayout !== previousPublishedConfig?.coverLayout &&
+    coverSpec.minTierOrder > entitlements.tierOrder &&
+    !entitlements.canUseCustomLayouts
+  ) {
+    const reqPlan = plans.find((p) => p.tierOrder >= coverSpec.minTierOrder)?.name || 'Rajsi';
+    return {
+      valid: false,
+      requiredTierOrder: coverSpec.minTierOrder,
+      requiredTierName: reqPlan,
+      error: `Cover architecture "${coverSpec.label}" requires ${reqPlan} membership before publishing.`,
+    };
+  }
+
+  return { valid: true };
+}
+
+export function isHeroDesignUnlockedQuickHelper(
+  designId: HeroDesignId,
+  membership: UserMembershipSnapshot,
+  weddingId?: string
+): boolean {
+  return isHeroDesignEntitled(designId, membership, weddingId);
+}
+export { isHeroPhotoFrameEntitled, isHeroDividerEntitled, resolveWebsiteDesignPresetSpec };
+

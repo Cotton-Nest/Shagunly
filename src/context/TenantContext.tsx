@@ -86,8 +86,8 @@ import {
   getGuestInvitedAttendees,
   normalizeGuestRecord,
   normalizeGuestRsvpForDisplay,
-  validateHeroCustomisationForPublish,
 } from '../data/membershipArchitecture';
+import { validateWebsiteDesignForPublish } from '../utils/studioWizardModel';
 import { HERO_DESIGNS_CATALOG } from '../data/heroDesigns';
 import {
   type HostConsumedLedger,
@@ -2069,7 +2069,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
-    const heroValidation = validateHeroCustomisationForPublish({
+    const designValidation = validateWebsiteDesignForPublish({
+      designPresetId: merged.themeConfig?.designPresetId,
+      themeId: merged.themeConfig?.themeId || merged.themeId,
+      coverLayout: merged.themeConfig?.coverLayout,
+      animationId: merged.themeConfig?.animationId,
+      animationsEnabled: merged.themeConfig?.animationsEnabled,
+      backgroundPresetId: merged.themeConfig?.backgroundConfig?.presetId,
+      customBackgroundImageUrl: merged.themeConfig?.backgroundConfig?.customImageUrl,
+      backgroundStyleType: merged.themeConfig?.backgroundConfig?.styleType,
       heroDesignId: merged.themeConfig?.heroDesignId,
       heroPhotoFrameId: merged.themeConfig?.heroPhotoFrameId,
       heroDividerId: merged.themeConfig?.heroDividerId,
@@ -2079,6 +2087,11 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       previousPublishedConfig:
         base.publicationStatus === 'published'
           ? {
+              designPresetId: base.themeConfig?.designPresetId,
+              themeId: base.themeConfig?.themeId || base.themeId,
+              coverLayout: base.themeConfig?.coverLayout,
+              animationId: base.themeConfig?.animationId,
+              backgroundPresetId: base.themeConfig?.backgroundConfig?.presetId,
               heroDesignId: base.themeConfig?.heroDesignId,
               heroPhotoFrameId: base.themeConfig?.heroPhotoFrameId,
               heroDividerId: base.themeConfig?.heroDividerId,
@@ -2088,14 +2101,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       weddingId,
       plans: membershipPlans,
     });
-    if (!heroValidation.valid) {
+    if (!designValidation.valid) {
       if (changes && Object.keys(safeChanges).length > 0) {
         saveDraftChanges(weddingId, safeChanges);
       }
       return {
         success: false,
         requiresUpgrade: true,
-        error: heroValidation.error,
+        error: designValidation.error,
       };
     }
 
@@ -4147,13 +4160,29 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           upgradePolicy,
         }).summary;
 
-        const heroCheckPostUpgrade = validateHeroCustomisationForPublish({
+        const heroCheckPostUpgrade = validateWebsiteDesignForPublish({
+          designPresetId: mergedDraft.themeConfig?.designPresetId,
+          themeId: mergedDraft.themeConfig?.themeId || mergedDraft.themeId,
+          coverLayout: mergedDraft.themeConfig?.coverLayout,
+          animationId: mergedDraft.themeConfig?.animationId,
+          animationsEnabled: mergedDraft.themeConfig?.animationsEnabled,
+          backgroundPresetId: mergedDraft.themeConfig?.backgroundConfig?.presetId,
+          backgroundStyleType: mergedDraft.themeConfig?.backgroundConfig?.styleType,
+          customBackgroundImageUrl: mergedDraft.themeConfig?.backgroundConfig?.customImageUrl,
           heroDesignId: mergedDraft.themeConfig?.heroDesignId,
           heroPhotoFrameId: mergedDraft.themeConfig?.heroPhotoFrameId,
           heroDividerId: mergedDraft.themeConfig?.heroDividerId,
+          heroAnimatedDivider: mergedDraft.themeConfig?.heroAnimatedDivider,
+          heroPhotoPlacement: mergedDraft.themeConfig?.heroPhotoPlacement,
+          heroDecorIntensity: mergedDraft.themeConfig?.heroDecorIntensity,
           previousPublishedConfig:
             draftToPublish.publicationStatus === 'published'
               ? {
+                  designPresetId: draftToPublish.themeConfig?.designPresetId,
+                  themeId: draftToPublish.themeConfig?.themeId || draftToPublish.themeId,
+                  coverLayout: draftToPublish.themeConfig?.coverLayout,
+                  animationId: draftToPublish.themeConfig?.animationId,
+                  backgroundPresetId: draftToPublish.themeConfig?.backgroundConfig?.presetId,
                   heroDesignId: draftToPublish.themeConfig?.heroDesignId,
                   heroPhotoFrameId: draftToPublish.themeConfig?.heroPhotoFrameId,
                   heroDividerId: draftToPublish.themeConfig?.heroDividerId,

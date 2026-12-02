@@ -48,12 +48,15 @@ import {
   type DemoWeddingData,
   type WebsiteSectionId,
   type WebsiteLayoutStyleId,
+  type WebsiteCoverLayoutId,
+  type WebsiteMusicTrackId,
   type MonogramStyleId,
 } from '../../data/shagunlyData';
 import {
   ALL_WEBSITE_THEMES,
   WEBSITE_ANIMATIONS,
   WEBSITE_BACKGROUND_PRESETS,
+  WEBSITE_COVER_LAYOUTS,
   WEBSITE_FONT_PAIRINGS,
   type WebsiteFontPairingId,
   type WebsiteAnimationId,
@@ -118,6 +121,7 @@ import {
   CURATED_STUDIO_GALLERY_ASSETS,
   uploadStudioImage,
 } from '../../services/cloudinary';
+import { WEBSITE_MUSIC_TRACKS } from '../../utils/websiteMusicEngine';
 import { DemoWeddingView, type DemoWeddingStudioCommand } from '../DemoWeddingView';
 import {
   CanvasInteractionProvider,
@@ -460,7 +464,6 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       accentColor: found.accentColor,
       secondaryAccentColor: found.secondaryAccentColor,
       canvasBg: found.canvasBg,
-      fontPairing: found.defaultFontPairing as WizardStudioDraft['fontPairing'],
       creativeStudio: {
         ...prev.creativeStudio,
         lastEditedMode: 'creative_studio',
@@ -469,7 +472,9 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
         manualStartOption: 'customise_current',
       },
     }));
-    showTransientNotice(`Applied ${found.name} colour theme while keeping your manual customisations.`);
+    showTransientNotice(
+      `Updated palette colours to ${found.name} while preserving typography & manual customisations.`
+    );
   };
 
   const applyNewTemplateResettingDefaults = (themeId: string) => {
@@ -1786,10 +1791,93 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             )}
 
             {designSubTab === 'heroes' && (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <p className="text-[11px] text-[#262626]/70">
-                  Choose from 30 distinctive Header &amp; Hero architectures. All designs can be previewed freely in Manual Mode.
+                  Choose from 30 distinctive Header &amp; Hero architectures and fine-tune tagline, photo placement &amp; ornament intensity.
                 </p>
+
+                {/* Hero Fine-Tuning Controls */}
+                <div className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#782F40] mb-1">
+                      Hero Tagline
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="manual-hero-tagline-input"
+                      value={draft.heroTagline || ''}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          heroTagline: e.target.value.slice(0, 140),
+                        }))
+                      }
+                      placeholder="Short ceremonial welcome tagline"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4D5C3] bg-white text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#1C1412] mb-1">
+                        Hero Photo Placement
+                      </label>
+                      <select
+                        aria-label="Hero photo placement"
+                        data-testid="manual-hero-placement-select"
+                        value={draft.heroPhotoPlacement || 'auto'}
+                        onChange={(e) =>
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            heroPhotoPlacement: e.target.value as WizardStudioDraft['heroPhotoPlacement'],
+                          }))
+                        }
+                        className="w-full px-2 py-1 rounded-lg border border-[#E4D5C3] bg-white text-[11px]"
+                      >
+                        <option value="auto">Auto (By Design)</option>
+                        <option value="top">Top Framed</option>
+                        <option value="left">Left Split</option>
+                        <option value="right">Right Split</option>
+                        <option value="center">Center Medallion</option>
+                        <option value="background">Full Backdrop</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-[#1C1412] mb-1">
+                        Decor Intensity
+                      </label>
+                      <select
+                        aria-label="Hero decor intensity"
+                        data-testid="manual-hero-decor-select"
+                        value={draft.heroDecorIntensity || 'balanced'}
+                        onChange={(e) =>
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            heroDecorIntensity: e.target.value as WizardStudioDraft['heroDecorIntensity'],
+                          }))
+                        }
+                        className="w-full px-2 py-1 rounded-lg border border-[#E4D5C3] bg-white text-[11px]"
+                      >
+                        <option value="minimal">Minimal</option>
+                        <option value="balanced">Balanced</option>
+                        <option value="ornate">Ornate</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label className="flex items-center justify-between text-[11px] font-semibold pt-0.5 cursor-pointer">
+                    <span>Animated Hero Divider</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(draft.heroAnimatedDivider)}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          heroAnimatedDivider: e.target.checked,
+                        }))
+                      }
+                      className="accent-[#782F40]"
+                    />
+                  </label>
+                </div>
                 <div className="grid grid-cols-1 gap-3">
                   {HERO_DESIGNS_CATALOG.map((hero, heroIdx) => {
                     const isSelected = draft.heroDesignId === hero.id;
@@ -2214,6 +2302,24 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   <div className="text-[11px] font-bold text-[#1C1412]">Honoree Portrait</div>
                 </button>
               </div>
+              <button
+                type="button"
+                data-testid="manual-open-photo-inspector-btn"
+                onClick={() => {
+                  setSelectedElement({
+                    kind: 'photo',
+                    elementId: 'photo:heroImage',
+                    photoFieldKey: 'heroImage',
+                    sectionId: 'welcome',
+                    label: 'Hero Cover Photograph',
+                  });
+                  setMobileSheetMode('properties');
+                }}
+                className="w-full py-2 px-3 rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#782F40] text-[11px] font-semibold text-[#782F40] text-left cursor-pointer flex items-center justify-between"
+              >
+                <span>Open Cover Architecture, Framing &amp; 15 Photo Frames</span>
+                <span>→</span>
+              </button>
             </div>
 
             <div className="space-y-2 pt-2 border-t border-[#E4D5C3]">
@@ -2456,6 +2562,33 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             </div>
 
             <div className="space-y-2 pt-2 border-t border-[#E4D5C3]">
+              <div className="text-xs font-bold text-[#1C1412]">Typography Scale</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'compact', label: 'Compact' },
+                    { id: 'balanced', label: 'Balanced' },
+                    { id: 'editorial', label: 'Grand Editorial' },
+                  ] as const
+                ).map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    data-testid={`manual-font-scale-${sc.id}`}
+                    onClick={() => onUpdateDraft((prev) => ({ ...prev, fontScale: sc.id }))}
+                    className={`py-1.5 px-2 rounded-lg border text-[10px] font-semibold cursor-pointer ${
+                      (draft.fontScale || 'balanced') === sc.id
+                        ? 'border-[#782F40] bg-[#782F40] text-white'
+                        : 'border-[#E4D5C3] bg-white'
+                    }`}
+                  >
+                    {sc.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-[#E4D5C3]">
               <div className="text-xs font-bold text-[#1C1412]">Buttons, Cards &amp; Spacing</div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['rounded', 'soft-pill', 'sharp'] as const).map((bs) => (
@@ -2470,6 +2603,29 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                     }`}
                   >
                     {bs}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'elevated', label: 'Elevated' },
+                    { id: 'bordered', label: 'Bordered' },
+                    { id: 'soft-tinted', label: 'Soft Tint' },
+                  ] as const
+                ).map((cs) => (
+                  <button
+                    key={cs.id}
+                    type="button"
+                    data-testid={`manual-card-finish-${cs.id}`}
+                    onClick={() => onUpdateDraft((prev) => ({ ...prev, cardStyle: cs.id }))}
+                    className={`py-1.5 px-2 rounded-lg border text-[10px] font-semibold cursor-pointer ${
+                      (draft.cardStyle || 'elevated') === cs.id
+                        ? 'border-[#782F40] bg-[#782F40] text-white'
+                        : 'border-[#E4D5C3] bg-white'
+                    }`}
+                  >
+                    {cs.label}
                   </button>
                 ))}
               </div>
@@ -2489,6 +2645,72 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-[#E4D5C3]">
+              <button
+                type="button"
+                data-testid="manual-open-canvas-surface-btn"
+                onClick={() => {
+                  setSelectedElement({
+                    kind: 'background',
+                    elementId: 'background:canvas',
+                    label: 'Canvas Background & Animations',
+                  });
+                  setMobileSheetMode('properties');
+                }}
+                className="w-full py-2 px-3 rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#782F40] text-xs font-bold text-[#782F40] text-left cursor-pointer flex items-center justify-between"
+              >
+                <span>Canvas Surface, Textures &amp; Wash</span>
+                <span>→</span>
+              </button>
+              <button
+                type="button"
+                data-testid="manual-open-animations-tool-btn"
+                onClick={() => setActiveLeftTool('animations')}
+                className="w-full py-2 px-3 rounded-xl border border-[#E4D5C3] bg-white hover:border-[#782F40] text-xs font-semibold text-[#1C1412] text-left cursor-pointer flex items-center justify-between"
+              >
+                <span>Entrance Animations &amp; Motion</span>
+                <span>→</span>
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
+              <label className="flex items-center justify-between text-xs font-bold text-[#1C1412] cursor-pointer">
+                <span>Optional Ambient Music</span>
+                <input
+                  type="checkbox"
+                  data-testid="manual-ambient-music-toggle"
+                  checked={Boolean(draft.musicEnabled)}
+                  onChange={(e) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      musicEnabled: e.target.checked,
+                    }))
+                  }
+                  className="accent-[#782F40]"
+                />
+              </label>
+              {draft.musicEnabled && (
+                <select
+                  aria-label="Ambient music track"
+                  data-testid="manual-ambient-music-select"
+                  value={draft.musicTrackId || 'shehnai-morning'}
+                  onChange={(e) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      musicTrackId: e.target.value as WebsiteMusicTrackId,
+                    }))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4D5C3] bg-white text-xs font-medium"
+                >
+                  {WEBSITE_MUSIC_TRACKS.map((track) => (
+                    <option key={track.id} value={track.id}>
+                      {track.title} · {track.mood}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
         );
@@ -3567,6 +3789,33 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               className="w-full px-3 py-1.5 rounded-lg border border-[#E4D5C3] bg-white text-xs"
             />
           </div>
+
+          {isHero && (
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-[#1C1412]">
+                Cover Architecture (6 Styles)
+              </label>
+              <select
+                aria-label="Cover architecture style"
+                data-testid="manual-cover-architecture-select"
+                value={draft.coverLayout}
+                onChange={(e) =>
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    coverLayout: e.target.value as WebsiteCoverLayoutId,
+                    heroPhotoPlacement: 'auto',
+                  }))
+                }
+                className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4D5C3] bg-white text-xs"
+              >
+                {WEBSITE_COVER_LAYOUTS.map((cl) => (
+                  <option key={cl.id} value={cl.id}>
+                    {cl.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Focal Point & Frame */}
           <div className="grid grid-cols-2 gap-2">

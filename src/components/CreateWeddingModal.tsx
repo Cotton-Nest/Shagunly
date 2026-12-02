@@ -21,7 +21,6 @@ import {
   Eye,
   Undo2,
   Redo2,
-  SlidersHorizontal,
   Palette,
   Users,
   Check,
@@ -34,9 +33,7 @@ import {
   BookOpen,
   Images,
   Edit3,
-  Music2,
   X,
-  Crown,
   Wand2,
   LayoutTemplate,
   FilePlus2,
@@ -51,12 +48,7 @@ import {
   FontPairingStyle,
   WebsiteLayoutStyleId,
   WebsiteSectionId,
-  WebsiteBackgroundStyleType,
   WeddingEventItem,
-  WebsiteMusicTrackId,
-  HeaderIdentityMode,
-  MonogramStyleId,
-  WebsiteIdentityConfig,
   formatInr,
 } from '../data/shagunlyData';
 import {
@@ -72,22 +64,16 @@ import {
 } from '../data/celebrationProfiles';
 import {
   ALL_WEBSITE_THEMES,
-  WEBSITE_COVER_LAYOUTS,
-  WEBSITE_FONT_PAIRINGS,
-  WEBSITE_ANIMATIONS,
-  WEBSITE_BACKGROUND_PRESETS,
-  type WebsiteAnimationId,
   type WebsiteBackgroundPresetId,
   type WebsiteThemeExtendedSpec,
 } from '../data/websiteThemes';
 import {
   ALL_WEBSITE_DESIGN_PRESETS,
-  COMPOSITION_DESCRIPTIONS,
   WebsiteDesignThumbnail,
+  type WebsiteCompositionType,
   type WebsiteDesignPresetSpec,
 } from '../data/websiteDesignPresets';
-import { WEBSITE_LAYOUT_OPTIONS, WEBSITE_SECTION_CATALOG } from '../utils/websiteStudioEngine';
-import { WEBSITE_MUSIC_TRACKS } from '../utils/websiteMusicEngine';
+import { WEBSITE_SECTION_CATALOG } from '../utils/websiteStudioEngine';
 import {
   CURATED_STUDIO_GALLERY_ASSETS,
   uploadStudioImage,
@@ -104,7 +90,6 @@ import {
 import { OptimizedPicture } from './OptimizedPicture';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { ShagunShriSimplifiedIcon } from './ShagunShriLogo';
-import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import type { DemoWeddingStudioCommand } from './DemoWeddingView';
 import {
   StudioLivePreviewPane,
@@ -112,15 +97,8 @@ import {
 } from './studio/StudioLivePreviewPane';
 import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
 import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
-import { HeroDesignPicker } from './HeroDesignPicker';
 import { resolveHeroDesignSpec } from '../data/heroDesigns';
-import {
-  HEADER_IDENTITY_MODES,
-  MONOGRAM_STYLES,
-  computeCelebrationInitials,
-  normalizeWebsiteIdentityConfig,
-  resolveCelebrationBrowserMetadata,
-} from '../utils/celebrationBrandingEngine';
+import { normalizeWebsiteIdentityConfig } from '../utils/celebrationBrandingEngine';
 import {
   WizardStudioDraft,
   SUGGESTED_COLOUR_PALETTES,
@@ -156,7 +134,7 @@ type DraftSaveStatus = 'saved' | 'unsaved' | 'saving' | 'error';
 
 const WIZARD_STEPS = [
   { step: 1, title: 'Celebration Details', short: 'Details' },
-  { step: 2, title: 'Choose Your Theme', short: 'Theme' },
+  { step: 2, title: 'Choose Your Design', short: 'Design' },
   { step: 3, title: 'Personalise Website', short: 'Personalise' },
   { step: 4, title: 'Itinerary & Venue', short: 'Itinerary' },
   { step: 5, title: 'Gift Wishlist', short: 'Wishlist' },
@@ -181,7 +159,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     checkSlugAvailability,
     createOrRegisterCoupleTenant,
     publishWeddingChanges,
-    purchaseHeroDesignAddOnTestMode,
     setActiveWeddingById,
   } = useTenant();
 
@@ -224,14 +201,16 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 
-  // Step 2 UI filter
-  const [step2DesignTab, setStep2DesignTab] = useState<'presets' | 'themes'>('presets');
-  const [designPresetFilter, setDesignPresetFilter] = useState<'all' | MembershipTierSlug>('all');
-  const [themeFilter, setThemeFilter] = useState<'all' | 'standard' | 'premium' | 'exclusive'>('all');
+  // Step 2 UI filters
+  const [designCollectionFilter, setDesignCollectionFilter] = useState<
+    'all' | 'royal_traditional' | 'editorial_minimal' | 'visual_story'
+  >('all');
+  const [designPresetFilter, setDesignPresetFilter] = useState<
+    'all' | 'unlocked' | MembershipTierSlug
+  >('all');
 
   // Step 3 UI state
-  const [showIdentitySettings, setShowIdentitySettings] = useState<boolean>(false);
-  const [showAdvancedStyling, setShowAdvancedStyling] = useState<boolean>(false);
+  const [showPrivacySettings, setShowPrivacySettings] = useState<boolean>(false);
   const [newGalleryCaption, setNewGalleryCaption] = useState<string>('');
   const [newGalleryTag, setNewGalleryTag] = useState<string>('Celebration');
   const [newGalleryUrl, setNewGalleryUrl] = useState<string>('');
@@ -264,8 +243,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
   const [publishedTenant, setPublishedTenant] = useState<DemoWeddingData | null>(null);
   const [leaveConfirmTarget, setLeaveConfirmTarget] = useState<'home' | 'dashboard' | null>(null);
-  const [pendingTemplateSwitch, setPendingTemplateSwitch] =
-    useState<WebsiteThemeExtendedSpec | null>(null);
   const [pendingDesignPreset, setPendingDesignPreset] =
     useState<WebsiteDesignPresetSpec | null>(null);
   const [blankCanvasConfirmOpen, setBlankCanvasConfirmOpen] = useState<boolean>(false);
@@ -608,13 +585,33 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     ]
   );
 
-  const filteredThemes = useMemo(() => {
-    if (themeFilter === 'all') return ALL_WEBSITE_THEMES;
-    return ALL_WEBSITE_THEMES.filter((t) => t.tierCategory === themeFilter);
-  }, [themeFilter]);
-
   const filteredDesignPresets = useMemo(() => {
-    if (designPresetFilter === 'all') return ALL_WEBSITE_DESIGN_PRESETS;
+    const matchesCollection = (comp: WebsiteCompositionType): boolean => {
+      if (designCollectionFilter === 'all') return true;
+      if (designCollectionFilter === 'royal_traditional') {
+        return (
+          comp === 'centered-invitation' ||
+          comp === 'royal-architectural' ||
+          comp === 'traditional-decorative'
+        );
+      }
+      if (designCollectionFilter === 'editorial_minimal') {
+        return (
+          comp === 'editorial-magazine' ||
+          comp === 'minimal-typography' ||
+          comp === 'split-screen' ||
+          comp === 'asymmetric-content'
+        );
+      }
+      return (
+        comp === 'full-width-cinematic' ||
+        comp === 'multi-photo-collage' ||
+        comp === 'gallery-first' ||
+        comp === 'timeline-celebration' ||
+        comp === 'modular-card'
+      );
+    };
+
     const tierOrderMap: Record<MembershipTierSlug, number> = {
       shubh: 1,
       samriddhi: 2,
@@ -624,83 +621,22 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       rajsi: 6,
       shahi: 7,
     };
-    const targetOrder = tierOrderMap[designPresetFilter] || 7;
-    return ALL_WEBSITE_DESIGN_PRESETS.filter((p) => p.minTierOrder <= targetOrder);
-  }, [designPresetFilter]);
+
+    return ALL_WEBSITE_DESIGN_PRESETS.filter((preset) => {
+      if (!matchesCollection(preset.compositionType)) return false;
+      if (designPresetFilter === 'all') return true;
+      if (designPresetFilter === 'unlocked') {
+        return preset.minTierOrder <= hostEntitlements.tierOrder;
+      }
+      const targetOrder = tierOrderMap[designPresetFilter] || 7;
+      return preset.minTierOrder <= targetOrder;
+    });
+  }, [designCollectionFilter, designPresetFilter, hostEntitlements.tierOrder]);
 
   const displayHonorees = formatHonoreeDisplayNames(
     draft.partnerOne.trim() || 'Your Celebration',
     draft.partnerTwo.trim(),
     draft.celebrationCategory
-  );
-
-  const normalizedWizardIdentity: WebsiteIdentityConfig = useMemo(
-    () => normalizeWebsiteIdentityConfig(draft.websiteIdentity),
-    [draft.websiteIdentity]
-  );
-
-  const wizardInitials = useMemo(
-    () =>
-      computeCelebrationInitials(
-        draft.partnerOne,
-        draft.partnerTwo,
-        normalizedWizardIdentity.customInitials,
-        displayHonorees
-      ),
-    [
-      draft.partnerOne,
-      draft.partnerTwo,
-      normalizedWizardIdentity.customInitials,
-      displayHonorees,
-    ]
-  );
-
-  const wizardBrowserMeta = useMemo(
-    () =>
-      resolveCelebrationBrowserMetadata({
-        coupleNames: displayHonorees,
-        partnerOne: draft.partnerOne,
-        partnerTwo: draft.partnerTwo,
-        celebrationCategory: draft.celebrationCategory,
-        celebrationTitle: draft.celebrationTitle,
-        weddingDate: draft.weddingDate,
-        city: draft.city,
-        venue: draft.venue,
-        welcomeNote: draft.welcomeNote,
-        heroImage: draft.heroImage,
-        slug: slugValidation.normalizedSlug || draft.customSlug,
-        routePrefix: urlPrefix,
-        visibility: draft.visibility,
-        publicationStatus: 'draft',
-        hideVenue: draft.hideVenue,
-        themePrimaryColor: draft.primaryColor || activeThemeSpec.primaryColor,
-        themeAccentColor: draft.accentColor || activeThemeSpec.accentColor,
-        themeSurfaceBg: activeThemeSpec.surfaceBg,
-        isDarkTheme: activeThemeSpec.isDarkTheme,
-        websiteIdentity: normalizedWizardIdentity,
-        canUseCustomHeaderLogo: hostEntitlements.canUseCustomHeaderLogo,
-        canUseCoutureMonogramStyles: hostEntitlements.canUseCoutureMonogramStyles,
-      }),
-    [
-      displayHonorees,
-      draft,
-      slugValidation.normalizedSlug,
-      urlPrefix,
-      activeThemeSpec,
-      normalizedWizardIdentity,
-      hostEntitlements.canUseCustomHeaderLogo,
-      hostEntitlements.canUseCoutureMonogramStyles,
-    ]
-  );
-
-  const updateWizardIdentity = useCallback(
-    (updater: (prev: WebsiteIdentityConfig) => WebsiteIdentityConfig) => {
-      updateDraft((prev) => ({
-        ...prev,
-        websiteIdentity: updater(normalizeWebsiteIdentityConfig(prev.websiteIdentity)),
-      }));
-    },
-    [updateDraft]
   );
 
   // Contextual Step Preview Orchestration (on step changes only, never on typing)
@@ -802,7 +738,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
 
   const applyThemeSpecWithPolicy = (
     theme: WebsiteThemeExtendedSpec,
-    keepCustomisations: boolean
+    keepCustomisations = true
   ) => {
     updateDraft((prev) => ({
       ...prev,
@@ -811,10 +747,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       accentColor: theme.accentColor,
       secondaryAccentColor: theme.secondaryAccentColor,
       canvasBg: theme.canvasBg,
-      coverLayout: (theme.defaultCoverLayout as CoverLayoutStyle) || prev.coverLayout,
-      fontPairing: (theme.defaultFontPairing as FontPairingStyle) || prev.fontPairing,
-      animationId: theme.defaultAnimationId || prev.animationId,
-      backgroundPresetId: theme.defaultBackgroundPreset || prev.backgroundPresetId,
       creativeStudio: keepCustomisations
         ? normalizeCreativeStudioConfig(prev.creativeStudio)
         : {
@@ -824,9 +756,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           },
     }));
     setStatusFeedback(
-      keepCustomisations
-        ? `Applied "${theme.name}" template while preserving your custom edits.`
-        : `Reset design cleanly to "${theme.name}" template defaults.`
+      `Applied "${theme.name}" colour theme without altering your website template layout.`
     );
     window.setTimeout(() => setStatusFeedback(null), 3500);
   };
@@ -974,13 +904,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   };
 
   const handleSelectThemeSpec = (theme: WebsiteThemeExtendedSpec) => {
-    if (
-      theme.id !== draft.selectedThemeId &&
-      hasManualCustomisations(draft.creativeStudio)
-    ) {
-      setPendingTemplateSwitch(theme);
-      return;
-    }
     applyThemeSpecWithPolicy(theme, true);
   };
 
@@ -1015,7 +938,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
 
   const handleImageFileUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    target: 'hero' | 'couple' | 'gallery' | 'wishlist-new' | 'logo' | string
+    target: 'hero' | 'couple' | 'gallery' | 'wishlist-new' | string
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1028,7 +951,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         category:
           target === 'hero'
             ? 'hero'
-            : target === 'couple' || target === 'logo'
+            : target === 'couple'
             ? 'portrait'
             : 'gallery',
       });
@@ -1036,12 +959,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         updateDraft({ heroImage: res.url });
       } else if (target === 'couple') {
         updateDraft({ coupleImage: res.url });
-      } else if (target === 'logo') {
-        updateWizardIdentity((prev) => ({
-          ...prev,
-          headerMode: 'custom_logo',
-          customLogoUrl: res.url,
-        }));
       } else if (target === 'gallery') {
         setNewGalleryUrl(res.url);
       } else if (target === 'wishlist-new') {
@@ -1169,20 +1086,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       return {
         ...prev,
         gallery: copy.map((g, i) => ({ ...g, orderIndex: i })),
-      };
-    });
-  };
-
-  const handleMoveSectionOrder = (index: number, direction: -1 | 1) => {
-    updateDraft((prev) => {
-      const targetIdx = index + direction;
-      if (targetIdx < 0 || targetIdx >= prev.sections.length) return prev;
-      const copy = [...prev.sections];
-      const [item] = copy.splice(index, 1);
-      copy.splice(targetIdx, 0, item);
-      return {
-        ...prev,
-        sections: copy.map((s, i) => ({ ...s, orderIndex: i })),
       };
     });
   };
@@ -1482,22 +1385,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     setPublishedTenant(created);
   };
 
-  const handleOpenMobilePreview = () => {
-    if (editorScrollRef.current) {
-      savedEditorScrollTopRef.current = editorScrollRef.current.scrollTop;
-    }
-    setIsMobilePreviewOpen(true);
-  };
-
-  const handleCloseMobilePreview = () => {
-    setIsMobilePreviewOpen(false);
-    requestAnimationFrame(() => {
-      if (editorScrollRef.current) {
-        editorScrollRef.current.scrollTop = savedEditorScrollTopRef.current;
-      }
-    });
-  };
-
   const handleOpenFullScreenPreview = () => {
     if (editorScrollRef.current) {
       savedEditorScrollTopRef.current = editorScrollRef.current.scrollTop;
@@ -1514,17 +1401,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       }
     });
   };
-
-  const focalPointObjectPosition =
-    draft.heroImageTransform.focalPoint === 'top'
-      ? 'center top'
-      : draft.heroImageTransform.focalPoint === 'bottom'
-      ? 'center bottom'
-      : draft.heroImageTransform.focalPoint === 'left'
-      ? 'left center'
-      : draft.heroImageTransform.focalPoint === 'right'
-      ? 'right center'
-      : 'center center';
 
   // Post-Publish / Post-Save Completion Screen
   if (publishedTenant) {
@@ -1624,56 +1500,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
 
   const renderTemplateSwitchModal = () => (
     <>
-      {pendingTemplateSwitch && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-testid="template-switch-confirmation-modal"
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-              Switch to &ldquo;{pendingTemplateSwitch.name}&rdquo; Theme?
-            </h3>
-            <p className="text-xs text-[#262626]/75 leading-relaxed">
-              You have manual visual customisations in this design. Choose whether to apply the new colour theme while keeping your custom edits, or reset cleanly to the theme defaults.
-            </p>
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                data-testid="template-keep-customisations-btn"
-                onClick={() => {
-                  const chosen = pendingTemplateSwitch;
-                  setPendingTemplateSwitch(null);
-                  applyThemeSpecWithPolicy(chosen, true);
-                }}
-                className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
-              >
-                Keep Customisations
-              </button>
-              <button
-                type="button"
-                data-testid="template-reset-defaults-btn"
-                onClick={() => {
-                  const chosen = pendingTemplateSwitch;
-                  setPendingTemplateSwitch(null);
-                  applyThemeSpecWithPolicy(chosen, false);
-                }}
-                className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer text-center"
-              >
-                Reset to Auto Design Defaults
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingTemplateSwitch(null)}
-                className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {pendingDesignPreset && (
         <div
@@ -2603,278 +2429,143 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             )}
 
             {/* ============================================================ */}
-            {/* STEP 2: AUTO DESIGNS (30) & COLOUR THEMES (23)               */}
+            {/* STEP 2: COMPLETE WEBSITE TEMPLATES (30)                      */}
             {/* ============================================================ */}
             {currentStep === 2 && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
-                  <div>
-                    <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                      2. Choose Complete Website Design ({ALL_WEBSITE_DESIGN_PRESETS.length} Auto Designs)
-                    </h1>
-                    <p className="text-xs text-[#262626]/70">
-                      Each Auto Design configures a distinct structural layout, hero composition, typography scale, photo frames, backdrop, navigation, and section flow.
-                    </p>
+              <div className="space-y-4" data-testid="wizard-step2-designs-panel">
+                <div className="border-b border-[#E4D5C3] pb-3">
+                  <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                    2. Choose Your Design
+                  </h1>
+                  <p className="text-xs text-[#262626]/70 mt-0.5">
+                    Select a complete ready-made website template. Every design configures your layout, typography, colours, hero, and section flow automatically.
+                  </p>
+                </div>
+
+                {/* Collection Filter */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: 'All Styles' },
+                        { id: 'royal_traditional', label: 'Royal & Traditional' },
+                        { id: 'editorial_minimal', label: 'Editorial & Minimal' },
+                        { id: 'visual_story', label: 'Visual & Story' },
+                      ] as const
+                    ).map((col) => (
+                      <button
+                        key={col.id}
+                        type="button"
+                        data-testid={`wizard-collection-filter-${col.id}`}
+                        onClick={() => setDesignCollectionFilter(col.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          designCollectionFilter === col.id
+                            ? 'bg-[#262626] text-white border-[#262626]'
+                            : 'bg-white text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
+                        }`}
+                      >
+                        {col.label}
+                      </button>
+                    ))}
                   </div>
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]">
-                    <button
-                      type="button"
-                      onClick={() => setStep2DesignTab('presets')}
-                      data-testid="wizard-step2-tab-presets"
-                      className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                        step2DesignTab === 'presets'
-                          ? 'bg-[#782F40] text-white'
-                          : 'text-[#262626]/75 hover:text-[#782F40]'
-                      }`}
-                    >
-                      Auto Designs ({ALL_WEBSITE_DESIGN_PRESETS.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStep2DesignTab('themes')}
-                      data-testid="wizard-step2-tab-themes"
-                      className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                        step2DesignTab === 'themes'
-                          ? 'bg-[#782F40] text-white'
-                          : 'text-[#262626]/75 hover:text-[#782F40]'
-                      }`}
-                    >
-                      Colour Themes ({ALL_WEBSITE_THEMES.length})
-                    </button>
+
+                  {/* Membership Eligibility Filter */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: `All (${ALL_WEBSITE_DESIGN_PRESETS.length})` },
+                        { id: 'unlocked', label: 'Unlocked on Plan' },
+                        { id: 'shubh', label: 'Shubh' },
+                        { id: 'samriddhi', label: 'Samriddhi' },
+                        { id: 'saubhagya', label: 'Saubhagya' },
+                        { id: 'utsav', label: 'Utsav' },
+                        { id: 'maharaja', label: 'Maharaja' },
+                        { id: 'rajsi', label: 'Rajsi' },
+                        { id: 'shahi', label: 'Shahi' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        data-testid={`wizard-tier-filter-${tab.id}`}
+                        onClick={() => setDesignPresetFilter(tab.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          designPresetFilter === tab.id
+                            ? 'bg-[#782F40] text-white border-[#782F40]'
+                            : 'bg-[#FAF7F2] text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {step2DesignTab === 'presets' ? (
-                  <>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(
-                        [
-                          { id: 'all', label: `All (${ALL_WEBSITE_DESIGN_PRESETS.length})` },
-                          { id: 'shubh', label: 'Shubh (3)' },
-                          { id: 'samriddhi', label: 'Samriddhi (6)' },
-                          { id: 'saubhagya', label: 'Saubhagya (12)' },
-                          { id: 'utsav', label: 'Utsav (18)' },
-                          { id: 'maharaja', label: 'Maharaja (24)' },
-                          { id: 'rajsi', label: 'Rajsi (27)' },
-                          { id: 'shahi', label: 'Shahi (30)' },
-                        ] as const
-                      ).map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setDesignPresetFilter(tab.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                            designPresetFilter === tab.id
-                              ? 'bg-[#782F40] text-white border-[#782F40]'
-                              : 'bg-[#FAF7F2] text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {filteredDesignPresets.map((preset) => {
+                    const isSelected =
+                      (draft.designPresetId || draft.creativeStudio?.designPresetId) ===
+                      preset.id;
+                    const isUnlocked = preset.minTierOrder <= hostEntitlements.tierOrder;
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {filteredDesignPresets.map((preset) => {
-                        const isSelected =
-                          (draft.designPresetId || draft.creativeStudio?.designPresetId) ===
-                          preset.id;
-                        const requiresHigherPlan =
-                          preset.minTierOrder > hostEntitlements.tierOrder;
-                        const compDesc = COMPOSITION_DESCRIPTIONS[preset.compositionType];
-
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            data-testid={`wizard-design-preset-card-${preset.id}`}
-                            onClick={() => handleSelectDesignPreset(preset)}
-                            className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between text-left transition-all cursor-pointer bg-white ${
-                              isSelected
-                                ? 'border-[#782F40] ring-2 ring-[#782F40]/30 shadow-md'
-                                : 'border-[#E4D5C3] hover:border-[#782F40]/60'
-                            }`}
-                          >
-                            <div className="p-2.5 pb-0">
-                              <WebsiteDesignThumbnail preset={preset} selected={isSelected} />
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`wizard-design-preset-card-${preset.id}`}
+                        onClick={() => handleSelectDesignPreset(preset)}
+                        className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between text-left transition-all cursor-pointer bg-white ${
+                          isSelected
+                            ? 'border-[#782F40] ring-2 ring-[#782F40]/30 shadow-md'
+                            : 'border-[#E4D5C3] hover:border-[#782F40]/60'
+                        }`}
+                      >
+                        <div className="p-2.5 pb-0">
+                          <WebsiteDesignThumbnail preset={preset} selected={isSelected} />
+                        </div>
+                        <div className="px-3 py-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-[#262626] truncate">
+                              {preset.orderIndex}. {preset.name}
                             </div>
-                            <div className="p-3 space-y-1.5">
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <div className="text-sm font-bold text-[#262626] leading-snug">
-                                    {preset.orderIndex}. {preset.name}
-                                  </div>
-                                  <div className="text-[10px] font-semibold text-[#782F40]">
-                                    {compDesc?.label || preset.compositionLabel}
-                                  </div>
-                                </div>
-                                <span className="px-2 py-0.5 rounded bg-[#FAF7F2] border border-[#E4D5C3] text-[10px] font-semibold text-[#782F40] shrink-0">
-                                  {preset.tierLabel}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-[#262626]/70 line-clamp-2">
-                                {preset.description}
-                              </p>
-                              <div className="pt-1 flex items-center justify-between text-[10px] font-semibold">
-                                <span className="text-[#262626]/60">
-                                  {preset.navStyle.replace('-', ' ')} · {preset.fontScale}
-                                </span>
-                                <span className="text-[#782F40]">
-                                  {isSelected
-                                    ? 'Active ✓'
-                                    : requiresHigherPlan
-                                    ? `Free Draft Preview · Tier ${preset.minTierOrder}+`
-                                    : 'Included'}
-                                </span>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {[
-                        { id: 'all' as const, label: `All (${ALL_WEBSITE_THEMES.length})` },
-                        { id: 'standard' as const, label: 'Standard' },
-                        { id: 'premium' as const, label: 'Premium' },
-                        { id: 'exclusive' as const, label: 'Shahi Exclusive' },
-                      ].map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setThemeFilter(tab.id)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                            themeFilter === tab.id
-                              ? 'bg-[#782F40] text-white border-[#782F40]'
-                              : 'bg-[#FAF7F2] text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {filteredThemes.map((theme) => {
-                        const isSelected = draft.selectedThemeId === theme.id;
-                        const requiresHigherPlan =
-                          theme.minTierOrder > hostEntitlements.tierOrder;
-
-                        return (
-                          <button
-                            key={theme.id}
-                            type="button"
-                            onClick={() => handleSelectThemeSpec(theme)}
-                            className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between text-left transition-all cursor-pointer ${
-                              isSelected
-                                ? 'ring-2 ring-[#782F40]/40 shadow-md'
-                                : 'hover:shadow-sm'
-                            }`}
-                            style={{
-                              backgroundColor: theme.canvasBg,
-                              borderColor: isSelected ? theme.primaryColor : theme.borderColor,
-                              color: theme.textColor,
-                            }}
-                          >
-                            <div>
-                              <div className="relative h-24 overflow-hidden">
-                                <OptimizedPicture
-                                  src={theme.previewImage}
-                                  alt={theme.name}
-                                  className="w-full h-full object-cover"
-                                />
-                                <div
-                                  className="absolute inset-0"
-                                  style={{
-                                    background: `linear-gradient(to top, ${theme.canvasBg} 5%, transparent 65%)`,
-                                  }}
-                                />
-                                <span
-                                  className="absolute top-2 right-2 px-2 py-0.5 rounded text-[10px] font-bold"
-                                  style={{
-                                    backgroundColor: theme.badgeBg,
-                                    color: theme.primaryColor,
-                                  }}
-                                >
-                                  {theme.tierCategory === 'exclusive'
-                                    ? 'Shahi Exclusive'
-                                    : theme.tierCategory === 'premium'
-                                    ? 'Premium'
-                                    : 'Standard'}
-                                </span>
-                              </div>
-
-                              <div className="p-3.5 pt-1.5 space-y-1">
-                                <div className="flex items-center justify-between gap-2">
-                                  <h3 className="font-serif-luxury text-lg font-bold leading-snug truncate">
-                                    {theme.name}
-                                  </h3>
-                                  {isSelected && (
-                                    <CheckCircle2
-                                      className="w-4 h-4 shrink-0"
-                                      style={{ color: theme.primaryColor }}
-                                    />
-                                  )}
-                                </div>
-                                <p className="text-[11px] opacity-80 line-clamp-2">
-                                  {theme.tagline}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div
-                              className="px-3.5 py-2 border-t flex items-center justify-between text-[11px]"
-                              style={{
-                                borderColor: theme.borderColor,
-                                backgroundColor: theme.surfaceBg,
-                              }}
-                            >
-                              <div className="flex items-center gap-1">
-                                {[
-                                  theme.primaryColor,
-                                  theme.accentColor,
-                                  theme.secondaryAccentColor,
-                                  theme.canvasBg,
-                                ].map((hex, i) => (
-                                  <span
-                                    key={i}
-                                    className="w-3 h-3 rounded-full border border-black/20"
-                                    style={{ backgroundColor: hex }}
-                                  />
-                                ))}
-                              </div>
-                              <span className="font-semibold" style={{ color: theme.primaryColor }}>
-                                {requiresHigherPlan
-                                  ? `Preview · Unlocks Tier ${theme.minTierOrder}+`
-                                  : isSelected
-                                  ? 'Active ✓'
-                                  : 'Included'}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isSelected && (
+                              <span className="text-[11px] font-bold text-[#782F40] inline-flex items-center gap-0.5">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Selected</span>
                               </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
+                            )}
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                                isUnlocked
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-[#FAF7F2] text-[#782F40] border-[#E4D5C3]'
+                              }`}
+                            >
+                              {isUnlocked ? 'Included' : preset.tierLabel}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
             {/* ============================================================ */}
-            {/* STEP 3: PERSONALISE YOUR WEBSITE                             */}
+            {/* STEP 3: PERSONALISE YOUR WEBSITE (BEGINNER-FRIENDLY)         */}
             {/* ============================================================ */}
             {currentStep === 3 && (
-              <div className="space-y-5">
+              <div className="space-y-5" data-testid="wizard-step3-personalise-panel">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
                   <div>
                     <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                      3. Personalise Your Website
+                      3. Personalise Website
                     </h1>
                     <p className="text-xs text-[#262626]/70">
-                      Choose layout, colours, font pairing, photos, story &amp; section visibility.
+                      Choose a colour palette, add photographs, write your story, and choose which sections to display.
                     </p>
                   </div>
                   <button
@@ -2883,178 +2574,104 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#782F40] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset to Theme Defaults</span>
+                    <span>Restore Default Design</span>
                   </button>
                 </div>
 
-                {/* Layout Selector */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-[#782F40]">
-                    Website Layout Structure
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {WEBSITE_LAYOUT_OPTIONS.map((opt) => {
-                      const active = draft.websiteLayout === opt.id;
+                {/* Colour Themes (23) & Quick Colour Swatches — Updates Palette Only */}
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
+                      <Palette className="w-3.5 h-3.5 text-[#B89A5E]" />
+                      <span>Colour Themes ({ALL_WEBSITE_THEMES.length})</span>
+                    </div>
+                    <span className="text-[11px] text-[#262626]/65">
+                      Changes palette colours without altering your layout
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {SUGGESTED_COLOUR_PALETTES.map((pal) => {
+                      const active =
+                        draft.primaryColor === pal.primaryColor &&
+                        draft.accentColor === pal.accentColor &&
+                        draft.canvasBg === pal.canvasBg;
                       return (
                         <button
-                          key={opt.id}
+                          key={pal.id}
                           type="button"
-                          onClick={() => updateDraft({ websiteLayout: opt.id })}
-                          className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                          onClick={() =>
+                            updateDraft({
+                              primaryColor: pal.primaryColor,
+                              accentColor: pal.accentColor,
+                              canvasBg: pal.canvasBg,
+                            })
+                          }
+                          className={`p-2 rounded-lg border text-left cursor-pointer flex items-center gap-2 ${
                             active
-                              ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
-                              : 'border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#B89A5E]'
+                              ? 'border-[#782F40] bg-white ring-1 ring-[#782F40]'
+                              : 'border-[#E4D5C3] bg-white/80 hover:border-[#782F40]/50'
                           }`}
                         >
-                          <div className="text-[10px] font-bold text-[#782F40]">{opt.badge}</div>
-                          <div className="text-xs font-bold text-[#262626] mt-0.5">{opt.label}</div>
-                          <p className="text-[11px] text-[#262626]/70 line-clamp-2 mt-0.5">
-                            {opt.description}
-                          </p>
+                          <div className="flex items-center -space-x-1 shrink-0">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white"
+                              style={{ backgroundColor: pal.primaryColor }}
+                            />
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white"
+                              style={{ backgroundColor: pal.accentColor }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-semibold truncate">{pal.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1 pt-1">
+                    {ALL_WEBSITE_THEMES.map((theme) => {
+                      const isSelected = draft.selectedThemeId === theme.id;
+                      const isUnlocked = theme.minTierOrder <= hostEntitlements.tierOrder;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          data-testid={`wizard-colour-theme-${theme.id}`}
+                          onClick={() => handleSelectThemeSpec(theme)}
+                          className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all flex items-center justify-between gap-2 ${
+                            isSelected
+                              ? 'border-[#782F40] ring-2 ring-[#782F40]/30 shadow-xs'
+                              : 'border-[#E4D5C3] hover:border-[#782F40]/60'
+                          }`}
+                          style={{
+                            backgroundColor: theme.canvasBg,
+                            color: theme.textColor,
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold truncate">{theme.name}</div>
+                            <div className="text-[10px] opacity-75">
+                              {isSelected ? 'Selected ✓' : isUnlocked ? 'Included' : 'Premium'}
+                            </div>
+                          </div>
+                          <div className="flex items-center -space-x-1 shrink-0">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-black/20"
+                              style={{ backgroundColor: theme.primaryColor }}
+                            />
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-black/20"
+                              style={{ backgroundColor: theme.accentColor }}
+                            />
+                          </div>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Header & Hero Design Collection (30 Designs · 15 Frames · 25 Dividers) */}
-                <div className="pt-2 border-t border-[#E4D5C3]">
-                  <HeroDesignPicker
-                    celebrationCategory={draft.celebrationCategory}
-                    honoreeSample={displayHonorees}
-                    occasionSample={draft.celebrationTitle || activeProfile.shortTag}
-                    primaryColor={draft.primaryColor}
-                    accentColor={draft.accentColor}
-                    canvasBg={draft.canvasBg}
-                    secondaryAccentColor={draft.secondaryAccentColor}
-                    selectedHeroDesignId={draft.heroDesignId}
-                    selectedFrameId={draft.heroPhotoFrameId}
-                    selectedDividerId={draft.heroDividerId}
-                    heroTagline={draft.heroTagline}
-                    heroAnimatedDivider={draft.heroAnimatedDivider}
-                    heroPhotoPlacement={draft.heroPhotoPlacement}
-                    heroDecorIntensity={draft.heroDecorIntensity}
-                    entitlements={hostEntitlements}
-                    compact={true}
-                    onSelectHeroDesign={(designId, recFrameId, recDividerId) =>
-                      updateDraft((prev) => ({
-                        ...prev,
-                        heroDesignId: designId,
-                        heroPhotoFrameId: recFrameId || prev.heroPhotoFrameId,
-                        heroDividerId: recDividerId || prev.heroDividerId,
-                      }))
-                    }
-                    onSelectPhotoFrame={(frameId) =>
-                      updateDraft({ heroPhotoFrameId: frameId })
-                    }
-                    onSelectDivider={(dividerId) =>
-                      updateDraft({ heroDividerId: dividerId })
-                    }
-                    onChangeHeroTagline={(tagline) =>
-                      updateDraft({ heroTagline: tagline })
-                    }
-                    onToggleAnimatedDivider={(enabled) =>
-                      updateDraft({ heroAnimatedDivider: enabled })
-                    }
-                    onChangePhotoPlacement={(placement) =>
-                      updateDraft({ heroPhotoPlacement: placement })
-                    }
-                    onChangeDecorIntensity={(intensity) =>
-                      updateDraft({ heroDecorIntensity: intensity })
-                    }
-                    onPurchaseHeroDesignAddOn={(designId) =>
-                      purchaseHeroDesignAddOnTestMode({
-                        weddingId: weddings[0]?.id,
-                        heroDesignId: designId,
-                      })
-                    }
-                    onRequestUpgrade={(tierName, reason) => {
-                      setUpgradeReason(
-                        `${reason} unlocks on ${tierName} (or via the ₹99 single-design add-on for paid members).`
-                      );
-                      setUpgradePublishTarget(previewWeddingData);
-                    }}
-                  />
-                </div>
-
-                {/* Colour Palette & Font Pairing */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E4D5C3]">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
-                      <Palette className="w-3.5 h-3.5 text-[#B89A5E]" />
-                      <span>Colour Palette</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {SUGGESTED_COLOUR_PALETTES.map((pal) => {
-                        const active =
-                          draft.primaryColor === pal.primaryColor &&
-                          draft.accentColor === pal.accentColor &&
-                          draft.canvasBg === pal.canvasBg;
-                        return (
-                          <button
-                            key={pal.id}
-                            type="button"
-                            onClick={() =>
-                              updateDraft({
-                                primaryColor: pal.primaryColor,
-                                accentColor: pal.accentColor,
-                                canvasBg: pal.canvasBg,
-                              })
-                            }
-                            className={`p-2 rounded-lg border text-left cursor-pointer flex items-center gap-2 ${
-                              active
-                                ? 'border-[#782F40] bg-[#782F40]/5'
-                                : 'border-[#E4D5C3] bg-[#FAF7F2]'
-                            }`}
-                          >
-                            <div className="flex items-center -space-x-1 shrink-0">
-                              <span
-                                className="w-3.5 h-3.5 rounded-full border border-white"
-                                style={{ backgroundColor: pal.primaryColor }}
-                              />
-                              <span
-                                className="w-3.5 h-3.5 rounded-full border border-white"
-                                style={{ backgroundColor: pal.accentColor }}
-                              />
-                            </div>
-                            <span className="text-[11px] font-semibold truncate">{pal.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-[#782F40]">
-                      Typography Font Pairing
-                    </label>
-                    <select
-                      value={draft.fontPairing}
-                      onChange={(e) =>
-                        updateDraft({ fontPairing: e.target.value as FontPairingStyle })
-                      }
-                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-medium text-[#262626]"
-                    >
-                      {WEBSITE_FONT_PAIRINGS.map((fp) => (
-                        <option key={fp.id} value={fp.id}>
-                          {fp.label}
-                        </option>
-                      ))}
-                    </select>
-                    <label className="block text-[11px] font-semibold text-[#262626] pt-1">
-                      Welcome Message
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={draft.welcomeNote}
-                      onFocus={() => dispatchPreviewCommand('scroll_to_top')}
-                      onChange={(e) => updateDraft({ welcomeNote: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs text-[#262626]"
-                    />
-                  </div>
-                </div>
-
-                {/* Cover Photo Framing & Positioning */}
+                {/* Cover & Honoree Photographs */}
                 <div
                   ref={step3HeroSectionRef}
                   className={`p-4 rounded-xl border space-y-3 transition-colors ${
@@ -3069,12 +2686,12 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                       onClick={() => dispatchPreviewCommand('scroll_to_top')}
                       className="text-xs font-bold text-[#782F40] hover:underline cursor-pointer"
                     >
-                      Cover &amp; Honoree Photo Positioning
+                      Cover &amp; Honoree Photographs
                     </button>
                     <div className="flex flex-wrap items-center gap-2">
                       <label className="px-2.5 py-1 rounded-lg bg-[#782F40] text-white text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
                         <Upload className="w-3 h-3" />
-                        <span>Cover</span>
+                        <span>Upload Cover</span>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp"
@@ -3085,7 +2702,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                       </label>
                       <label className="px-2.5 py-1 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
                         <Upload className="w-3 h-3 text-[#782F40]" />
-                        <span>Portrait</span>
+                        <span>Upload Portrait</span>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp"
@@ -3098,314 +2715,85 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                    <div className="relative h-28 rounded-xl overflow-hidden border border-[#E4D5C3]">
-                      {draft.heroImage ? (
-                        <img
-                          src={draft.heroImage}
-                          alt="Cover preview"
-                          className="w-full h-full object-cover"
-                          style={{
-                            objectPosition: focalPointObjectPosition,
-                            transform: `scale(${draft.heroImageTransform.zoomPct / 100})`,
-                          }}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-white text-xs text-[#262626]/55">
-                          No cover image
-                        </div>
-                      )}
-                      <div
-                        className="absolute inset-0 pointer-events-none"
-                        style={{
-                          backgroundColor: `rgba(20, 12, 14, ${
-                            draft.heroImageTransform.overlayOpacityPct / 100
-                          })`,
-                        }}
-                      />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="relative h-24 rounded-xl overflow-hidden border border-[#E4D5C3] bg-white">
+                        {draft.heroImage ? (
+                          <img
+                            src={draft.heroImage}
+                            alt="Cover preview"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[11px] text-[#262626]/55">
+                            No cover image
+                          </div>
+                        )}
+                      </div>
+                      <div className="relative h-24 rounded-xl overflow-hidden border border-[#E4D5C3] bg-white">
+                        {draft.coupleImage ? (
+                          <img
+                            src={draft.coupleImage}
+                            alt="Portrait preview"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[11px] text-[#262626]/55">
+                            No portrait image
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="space-y-2">
-                      <div className="grid grid-cols-5 gap-1">
-                        {(['center', 'top', 'bottom', 'left', 'right'] as const).map((fp) => (
-                          <button
-                            key={fp}
-                            type="button"
-                            onClick={() =>
-                              updateDraft((prev) => ({
-                                ...prev,
-                                heroImageTransform: {
-                                  ...prev.heroImageTransform,
-                                  focalPoint: fp,
-                                },
-                              }))
-                            }
-                            className={`py-1 rounded text-[10px] font-semibold capitalize border cursor-pointer ${
-                              draft.heroImageTransform.focalPoint === fp
-                                ? 'bg-[#782F40] text-white border-[#782F40]'
-                                : 'bg-white border-[#E4D5C3]'
-                            }`}
-                          >
-                            {fp}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px]">
-                        <span className="w-12 shrink-0">Zoom</span>
-                        <input
-                          type="range"
-                          min={100}
-                          max={135}
-                          value={draft.heroImageTransform.zoomPct}
-                          onChange={(e) =>
-                            updateDraft((prev) => ({
-                              ...prev,
-                              heroImageTransform: {
-                                ...prev.heroImageTransform,
-                                zoomPct: Number(e.target.value),
-                              },
-                            }))
-                          }
-                          className="flex-1 accent-[#782F40]"
-                        />
-                        <span className="tabular-nums w-9 text-right">
-                          {draft.heroImageTransform.zoomPct}%
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px]">
-                        <span className="w-12 shrink-0">Shade</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={75}
-                          value={draft.heroImageTransform.overlayOpacityPct}
-                          onChange={(e) =>
-                            updateDraft((prev) => ({
-                              ...prev,
-                              heroImageTransform: {
-                                ...prev.heroImageTransform,
-                                overlayOpacityPct: Number(e.target.value),
-                              },
-                            }))
-                          }
-                          className="flex-1 accent-[#782F40]"
-                        />
-                        <span className="tabular-nums w-9 text-right">
-                          {draft.heroImageTransform.overlayOpacityPct}%
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <select
-                          aria-label="Cover Aspect Ratio"
-                          value={draft.heroImageTransform.aspectRatio}
-                          onChange={(e) =>
-                            updateDraft((prev) => ({
-                              ...prev,
-                              heroImageTransform: {
-                                ...prev.heroImageTransform,
-                                aspectRatio: e.target.value as '16:9' | '4:3' | '1:1' | '3:4',
-                              },
-                            }))
-                          }
-                          className="px-2 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
-                        >
-                          <option value="16:9">16:9 Wide</option>
-                          <option value="4:3">4:3 Classic</option>
-                          <option value="1:1">1:1 Square</option>
-                          <option value="3:4">3:4 Portrait</option>
-                        </select>
-                        <select
-                          aria-label="Cover Layout Style"
-                          value={draft.coverLayout}
-                          onChange={(e) =>
-                            updateDraft({
-                              coverLayout: e.target.value as CoverLayoutStyle,
-                              heroPhotoPlacement: 'auto',
-                            })
-                          }
-                          className="px-2 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
-                        >
-                          {WEBSITE_COVER_LAYOUTS.map((cl) => (
-                            <option key={cl.id} value={cl.id}>
-                              {cl.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
                       <div className="flex gap-1.5">
                         <input
                           type="url"
                           value={coverUrlInput}
                           onChange={(e) => setCoverUrlInput(e.target.value)}
                           placeholder="Paste HTTPS cover URL..."
-                          className="flex-1 px-2.5 py-1 rounded bg-white border border-[#E4D5C3] text-[11px]"
+                          className="flex-1 px-2.5 py-1.5 rounded bg-white border border-[#E4D5C3] text-[11px]"
                         />
                         <button
                           type="button"
                           onClick={handleApplyCoverUrl}
-                          className="px-2.5 py-1 rounded bg-[#262626] text-white text-[11px] font-semibold cursor-pointer"
+                          className="px-3 py-1.5 rounded bg-[#262626] text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Use
                         </button>
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Quick Curated Cover Photography Presets & Backdrop + Motion Bar */}
-                  <div className="pt-2 border-t border-[#E4D5C3] space-y-2">
-                    <div className="text-[11px] font-semibold text-[#262626]/75">
-                      Quick Cover Presets &amp; Immediate Backdrop / Motion
-                    </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                      {CURATED_STUDIO_GALLERY_ASSETS.slice(0, 6).map((asset) => (
-                        <button
-                          key={asset.id}
-                          type="button"
-                          onClick={() => updateDraft({ heroImage: asset.url })}
-                          className={`px-2 py-1 rounded border text-[10px] font-semibold truncate cursor-pointer ${
-                            draft.heroImage === asset.url
-                              ? 'border-[#782F40] bg-[#782F40] text-white'
-                              : 'border-[#E4D5C3] bg-white text-[#262626]'
-                          }`}
-                          title={asset.label}
-                        >
-                          {asset.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-1">
-                        {(
-                          [
-                            { id: 'solid', label: 'Solid' },
-                            { id: 'gradient', label: 'Gradient' },
-                            { id: 'pattern', label: 'Pattern' },
-                            { id: 'texture', label: 'Texture' },
-                            { id: 'custom_image', label: 'Custom Image' },
-                          ] as const
-                        ).map((mode) => {
-                          const currentStyle = draft.backgroundStyleType || 'pattern';
-                          const active = currentStyle === mode.id;
-                          return (
-                            <button
-                              key={mode.id}
-                              type="button"
-                              onClick={() =>
-                                updateDraft({
-                                  backgroundStyleType: mode.id as WebsiteBackgroundStyleType,
-                                  backgroundGradientCss:
-                                    mode.id === 'gradient' && !draft.backgroundGradientCss
-                                      ? `linear-gradient(135deg, ${draft.canvasBg} 0%, ${draft.accentColor}22 55%, ${draft.canvasBg} 100%)`
-                                      : draft.backgroundGradientCss,
-                                })
-                              }
-                              className={`px-2 py-1 rounded text-[10px] font-semibold border cursor-pointer ${
-                                active
-                                  ? 'bg-[#782F40] text-white border-[#782F40]'
-                                  : 'bg-white text-[#262626] border-[#E4D5C3]'
-                              }`}
-                            >
-                              {mode.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div>
-                          <label className="block text-[10px] font-semibold text-[#262626]/75 mb-0.5">
-                            Canvas Texture / Backdrop
-                          </label>
-                          <select
-                            aria-label="Quick Canvas Backdrop"
-                            value={draft.backgroundPresetId}
-                            onChange={(e) =>
-                              updateDraft({
-                                backgroundPresetId: e.target.value as WebsiteBackgroundPresetId,
-                                backgroundStyleType:
-                                  e.target.value === 'clean-ivory'
-                                    ? draft.backgroundStyleType || 'solid'
-                                    : draft.backgroundStyleType === 'solid' ||
-                                      !draft.backgroundStyleType
-                                    ? 'pattern'
-                                    : draft.backgroundStyleType,
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-medium"
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {CURATED_STUDIO_GALLERY_ASSETS.slice(0, 6).map((asset) => (
+                          <button
+                            key={asset.id}
+                            type="button"
+                            onClick={() => updateDraft({ heroImage: asset.url })}
+                            className={`px-2 py-1 rounded border text-[10px] font-semibold truncate cursor-pointer ${
+                              draft.heroImage === asset.url
+                                ? 'border-[#782F40] bg-[#782F40] text-white'
+                                : 'border-[#E4D5C3] bg-white text-[#262626]'
+                            }`}
+                            title={asset.label}
                           >
-                            {WEBSITE_BACKGROUND_PRESETS.map((bp) => (
-                              <option key={bp.id} value={bp.id}>
-                                {bp.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-semibold text-[#262626]/75 mb-0.5">
-                            Ceremonial Entrance Motion
-                          </label>
-                          <select
-                            aria-label="Quick Motion Preset"
-                            value={draft.animationsEnabled ? draft.animationId : 'none'}
-                            onChange={(e) => {
-                              const val = e.target.value as WebsiteAnimationId;
-                              updateDraft({
-                                animationsEnabled: val !== 'none',
-                                animationId: val,
-                              });
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-medium"
-                          >
-                            {WEBSITE_ANIMATIONS.map((an) => (
-                              <option key={an.id} value={an.id}>
-                                {an.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="text-[10px] font-semibold text-[#262626]/75 space-y-0.5">
-                          <span className="flex justify-between">
-                            <span>Pattern Scale</span>
-                            <span>{draft.backgroundPatternScalePct ?? 100}%</span>
-                          </span>
-                          <input
-                            type="range"
-                            min={60}
-                            max={180}
-                            step={5}
-                            value={draft.backgroundPatternScalePct ?? 100}
-                            onChange={(e) =>
-                              updateDraft({
-                                backgroundPatternScalePct: Number(e.target.value),
-                              })
-                            }
-                            className="w-full accent-[#782F40]"
-                          />
-                        </label>
-                        <label className="text-[10px] font-semibold text-[#262626]/75 space-y-0.5">
-                          <span className="flex justify-between">
-                            <span>Backdrop Opacity</span>
-                            <span>{draft.backgroundOpacityPct ?? 100}%</span>
-                          </span>
-                          <input
-                            type="range"
-                            min={25}
-                            max={100}
-                            step={5}
-                            value={draft.backgroundOpacityPct ?? 100}
-                            onChange={(e) =>
-                              updateDraft({
-                                backgroundOpacityPct: Number(e.target.value),
-                              })
-                            }
-                            className="w-full accent-[#782F40]"
-                          />
-                        </label>
+                            {asset.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
                   </div>
+                </div>
+
+                {/* Welcome Message */}
+                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
+                  <label className="block text-xs font-bold text-[#782F40]">
+                    Welcome Message
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draft.welcomeNote}
+                    onFocus={() => dispatchPreviewCommand('scroll_to_top')}
+                    onChange={(e) => updateDraft({ welcomeNote: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-[#E4D5C3] text-xs text-[#262626]"
+                  />
                 </div>
 
                 {/* Our Moments & Story + Thank-You Copy */}
@@ -3735,601 +3123,100 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   </div>
                 </div>
 
-                {/* COLLAPSED BY DEFAULT: Website Identity, Monogram & Browser Preview */}
+                {/* Website Visibility & Privacy (Non-Visual Operational Settings) */}
                 <div className="rounded-xl border border-[#E4D5C3] overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => setShowIdentitySettings((prev) => !prev)}
+                    onClick={() => setShowPrivacySettings((prev) => !prev)}
                     className="w-full px-4 py-3 bg-[#FAF7F2] flex items-center justify-between text-left cursor-pointer hover:bg-[#E4D5C3]/25 transition-colors"
                   >
                     <div className="flex items-center gap-2">
-                      <Crown className="w-4 h-4 text-[#782F40]" />
+                      <Lock className="w-4 h-4 text-[#782F40]" />
                       <div>
                         <div className="text-xs font-bold text-[#262626]">
-                          Website Identity, Monogram &amp; Browser Preview
+                          Website Visibility &amp; Guest Privacy Controls
                         </div>
                         <div className="text-[11px] text-[#262626]/65">
-                          Header identity ({normalizedWizardIdentity.headerMode} · {wizardInitials}), monogram crest, dynamic favicon &amp; WhatsApp card preview.
+                          Currently {draft.visibility} · Control venue, gift amounts, and guestbook privacy.
                         </div>
                       </div>
                     </div>
-                    {showIdentitySettings ? (
+                    {showPrivacySettings ? (
                       <ChevronUp className="w-4 h-4 text-[#782F40]" />
                     ) : (
                       <ChevronDown className="w-4 h-4 text-[#782F40]" />
                     )}
                   </button>
 
-                  {showIdentitySettings && (
-                    <div className="p-4 bg-white border-t border-[#E4D5C3] space-y-4 text-xs">
-                      <p className="text-[11px] text-[#262626]/75">
-                        Published websites never show ShagunShri branding in the header on any plan. Choose how your own celebration identity appears:
-                      </p>
-
-                      {/* Header Identity Mode */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {HEADER_IDENTITY_MODES.map((opt) => {
-                          const active = normalizedWizardIdentity.headerMode === opt.id;
-                          const locked = Boolean(
-                            opt.requiresLogoEntitlement && !hostEntitlements.canUseCustomHeaderLogo
-                          );
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() =>
-                                updateWizardIdentity((prev) => ({
-                                  ...prev,
-                                  headerMode: opt.id as HeaderIdentityMode,
-                                }))
-                              }
-                              className={`p-2.5 rounded-lg border text-left cursor-pointer transition-colors ${
-                                active
-                                  ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
-                                  : 'border-[#E4D5C3] bg-[#FAF7F2]'
-                              }`}
-                            >
-                              <div className="font-bold text-[#262626] flex items-center justify-between gap-1">
-                                <span>{opt.label}</span>
-                                {locked && <Lock className="w-3 h-3 text-[#782F40]" />}
-                              </div>
-                              <div className="text-[10px] text-[#262626]/70 mt-0.5">
-                                {opt.description}
-                              </div>
-                            </button>
-                          );
-                        })}
+                  {showPrivacySettings && (
+                    <div className="p-4 bg-white border-t border-[#E4D5C3] space-y-3 text-xs">
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { id: 'public' as WebsiteVisibilityType, title: 'Public', icon: Globe },
+                          { id: 'unlisted' as WebsiteVisibilityType, title: 'Unlisted', icon: EyeOff },
+                          { id: 'private' as WebsiteVisibilityType, title: 'Private', icon: Lock },
+                        ].map(({ id, title, icon: Icon }) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => updateDraft({ visibility: id })}
+                            className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 font-semibold cursor-pointer ${
+                              draft.visibility === id
+                                ? 'border-[#782F40] bg-[#782F40]/5 text-[#782F40]'
+                                : 'border-[#E4D5C3] bg-[#FAF7F2]'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" />
+                            <span>{title}</span>
+                          </button>
+                        ))}
                       </div>
-
-                      {/* Initials + Monogram Style */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Custom Initials (Auto: {wizardInitials})
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={14}
-                            value={normalizedWizardIdentity.customInitials || ''}
-                            onChange={(e) =>
-                              updateWizardIdentity((prev) => ({
-                                ...prev,
-                                customInitials: e.target.value,
-                              }))
-                            }
-                            placeholder={wizardInitials}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-                          />
-                        </div>
-                        <div className="flex items-end">
-                          <label className="w-full flex items-center justify-between p-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] cursor-pointer">
-                            <span>Show Share button in header</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {[
+                          {
+                            label: 'Hide venue publicly',
+                            val: draft.hideVenue,
+                            set: (v: boolean) => updateDraft({ hideVenue: v }),
+                          },
+                          {
+                            label: 'Hide wishlist target amounts',
+                            val: draft.hideTargetAmounts,
+                            set: (v: boolean) => updateDraft({ hideTargetAmounts: v }),
+                          },
+                          {
+                            label: 'Hide contribution progress bars',
+                            val: draft.hideContributionProgress,
+                            set: (v: boolean) => updateDraft({ hideContributionProgress: v }),
+                          },
+                          {
+                            label: 'Hide contributor names publicly',
+                            val: draft.hideContributorNamesPublicly,
+                            set: (v: boolean) => updateDraft({ hideContributorNamesPublicly: v }),
+                          },
+                          {
+                            label: 'Moderate guestbook before publish',
+                            val: draft.guestbookModerationEnabled,
+                            set: (v: boolean) => updateDraft({ guestbookModerationEnabled: v }),
+                          },
+                          {
+                            label: 'Disable public digital guestbook',
+                            val: draft.disableGuestbook,
+                            set: (v: boolean) => updateDraft({ disableGuestbook: v }),
+                          },
+                        ].map((chk) => (
+                          <label
+                            key={chk.label}
+                            className="flex items-center justify-between p-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] cursor-pointer"
+                          >
+                            <span>{chk.label}</span>
                             <input
                               type="checkbox"
-                              checked={normalizedWizardIdentity.showShareButton !== false}
-                              onChange={(e) =>
-                                updateWizardIdentity((prev) => ({
-                                  ...prev,
-                                  showShareButton: e.target.checked,
-                                }))
-                              }
+                              checked={chk.val}
+                              onChange={(e) => chk.set(e.target.checked)}
+                              className="rounded border-[#E4D5C3] text-[#782F40]"
                             />
                           </label>
-                        </div>
-                      </div>
-
-                      {/* 5 Monogram Styles */}
-                      <div className="space-y-1.5">
-                        <div className="text-[11px] font-bold text-[#782F40]">
-                          Monogram Crest Style
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          {MONOGRAM_STYLES.map((styleMeta) => {
-                            const active = normalizedWizardIdentity.monogramStyle === styleMeta.id;
-                            const locked =
-                              styleMeta.isCouture && !hostEntitlements.canUseCoutureMonogramStyles;
-                            return (
-                              <button
-                                key={styleMeta.id}
-                                type="button"
-                                onClick={() =>
-                                  updateWizardIdentity((prev) => ({
-                                    ...prev,
-                                    headerMode: 'monogram',
-                                    monogramStyle: styleMeta.id as MonogramStyleId,
-                                  }))
-                                }
-                                className={`p-2 rounded-lg border flex items-center gap-2 text-left cursor-pointer ${
-                                  active
-                                    ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
-                                    : 'border-[#E4D5C3] bg-white'
-                                }`}
-                              >
-                                <CelebrationMonogramBadge
-                                  mode="monogram"
-                                  initials={wizardInitials}
-                                  celebrationDisplayName={displayHonorees}
-                                  monogramStyle={styleMeta.id}
-                                  primaryColor={draft.primaryColor || activeThemeSpec.primaryColor}
-                                  accentColor={draft.accentColor || activeThemeSpec.accentColor}
-                                  surfaceBg={activeThemeSpec.surfaceBg}
-                                  isDarkTheme={Boolean(activeThemeSpec.isDarkTheme)}
-                                  size="sm"
-                                  showSecondaryTitleWithMonogram={false}
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-[11px] font-bold truncate flex items-center gap-1">
-                                    <span>{styleMeta.label}</span>
-                                    {locked && <Lock className="w-2.5 h-2.5 text-[#782F40]" />}
-                                  </div>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Custom Logo Upload */}
-                      <div className="p-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex flex-wrap items-center gap-2">
-                        <label className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1">
-                          <Upload className="w-3 h-3 text-[#782F40]" />
-                          <span>Upload Custom Logo</span>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            className="hidden"
-                            disabled={uploadingImage}
-                            onChange={(e) => handleImageFileUpload(e, 'logo')}
-                          />
-                        </label>
-                        <input
-                          type="url"
-                          value={normalizedWizardIdentity.customLogoUrl || ''}
-                          onChange={(e) =>
-                            updateWizardIdentity((prev) => ({
-                              ...prev,
-                              headerMode: 'custom_logo',
-                              customLogoUrl: e.target.value,
-                            }))
-                          }
-                          placeholder="Or HTTPS URL for custom logo (Maharaja+ / ₹299 Add-On)"
-                          className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px]"
-                        />
-                      </div>
-
-                      {/* Live Browser Tab & WhatsApp Card Preview */}
-                      <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5">
-                        <div className="text-[11px] font-bold text-[#782F40]">
-                          Live Browser Tab &amp; WhatsApp Share Preview
-                        </div>
-                        <div className="rounded-lg border border-[#E4D5C3] bg-white px-2.5 py-1.5 flex items-center gap-2">
-                          <img
-                            src={wizardBrowserMeta.faviconHref}
-                            alt="Favicon preview"
-                            className="w-4 h-4 rounded-xs shrink-0"
-                          />
-                          <span className="font-semibold text-[11px] truncate flex-1">
-                            {wizardBrowserMeta.title}
-                          </span>
-                        </div>
-                        <input
-                          type="text"
-                          maxLength={110}
-                          value={normalizedWizardIdentity.browserTitle || ''}
-                          onChange={(e) =>
-                            updateWizardIdentity((prev) => ({
-                              ...prev,
-                              browserTitle: e.target.value,
-                            }))
-                          }
-                          placeholder={`Browser title: ${wizardBrowserMeta.title}`}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#E4D5C3] text-[11px]"
-                        />
-                        <div className="p-2.5 rounded-lg bg-white border border-emerald-200 space-y-0.5 text-[11px]">
-                          <div className="text-[10px] font-bold text-emerald-800 uppercase">
-                            WhatsApp Preview {wizardBrowserMeta.privacyRedacted ? '(Private Redacted)' : ''}
-                          </div>
-                          <div className="font-bold text-[#262626] truncate">
-                            {wizardBrowserMeta.whatsappPreview.title}
-                          </div>
-                          <div className="text-[#262626]/70 line-clamp-2">
-                            {wizardBrowserMeta.whatsappPreview.description}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Footer Branding Toggle */}
-                      <label className="flex items-center justify-between p-2.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] cursor-pointer">
-                        <div>
-                          <div className="font-semibold text-[#262626] flex items-center gap-1.5">
-                            <span>Remove Optional Footer Branding (Powered by ShagunShri)</span>
-                            {!hostEntitlements.canRemoveBranding && (
-                              <Lock className="w-3 h-3 text-[#782F40]" />
-                            )}
-                          </div>
-                          <div className="text-[10px] text-[#262626]/65">
-                            Header branding removal is already free on every plan. Footer removal unlocks on Rajsi+ or ₹299 Add-On.
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={draft.hideShagunShriBranding}
-                          onChange={(e) =>
-                            updateDraft({ hideShagunShriBranding: e.target.checked })
-                          }
-                          className="rounded border-[#E4D5C3] text-[#782F40] shrink-0"
-                        />
-                      </label>
-                    </div>
-                  )}
-                </div>
-
-                {/* COLLAPSED BY DEFAULT: Advanced Customisation Settings */}
-                <div className="rounded-xl border border-[#E4D5C3] overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setShowAdvancedStyling((prev) => !prev)}
-                    className="w-full px-4 py-3 bg-[#FAF7F2] flex items-center justify-between text-left cursor-pointer hover:bg-[#E4D5C3]/25 transition-colors"
-                  >
-                    <div className="flex items-center gap-2">
-                      <SlidersHorizontal className="w-4 h-4 text-[#782F40]" />
-                      <div>
-                        <div className="text-xs font-bold text-[#262626]">
-                          Advanced Customisation Settings
-                        </div>
-                        <div className="text-[11px] text-[#262626]/65">
-                          Custom hex colours, cover frame, button/card styles, background textures, animations, music &amp; privacy.
-                        </div>
-                      </div>
-                    </div>
-                    {showAdvancedStyling ? (
-                      <ChevronUp className="w-4 h-4 text-[#782F40]" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-[#782F40]" />
-                    )}
-                  </button>
-
-                  {showAdvancedStyling && (
-                    <div className="p-4 bg-white border-t border-[#E4D5C3] space-y-5 text-xs">
-                      {/* Custom Hex Colours */}
-                      <div className="grid grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Primary Hex
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="color"
-                              value={draft.primaryColor}
-                              onChange={(e) => updateDraft({ primaryColor: e.target.value })}
-                              className="w-7 h-7 rounded border border-[#E4D5C3] cursor-pointer"
-                            />
-                            <span className="font-mono text-[11px]">{draft.primaryColor}</span>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Accent Hex
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="color"
-                              value={draft.accentColor}
-                              onChange={(e) => updateDraft({ accentColor: e.target.value })}
-                              className="w-7 h-7 rounded border border-[#E4D5C3] cursor-pointer"
-                            />
-                            <span className="font-mono text-[11px]">{draft.accentColor}</span>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Canvas Bg
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="color"
-                              value={draft.canvasBg}
-                              onChange={(e) => updateDraft({ canvasBg: e.target.value })}
-                              className="w-7 h-7 rounded border border-[#E4D5C3] cursor-pointer"
-                            />
-                            <span className="font-mono text-[11px]">{draft.canvasBg}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Cover Architecture, Animations & Background Texture */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Cover Frame
-                          </label>
-                          <select
-                            value={draft.coverLayout}
-                            onChange={(e) =>
-                              updateDraft({ coverLayout: e.target.value as CoverLayoutStyle })
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-                          >
-                            {WEBSITE_COVER_LAYOUTS.map((cl) => (
-                              <option key={cl.id} value={cl.id}>
-                                {cl.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Liquid &amp; Motion Preset
-                          </label>
-                          <select
-                            value={draft.animationsEnabled ? draft.animationId : 'none'}
-                            onChange={(e) => {
-                              const val = e.target.value as WebsiteAnimationId;
-                              updateDraft({
-                                animationsEnabled: val !== 'none',
-                                animationId: val,
-                              });
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-                          >
-                            {WEBSITE_ANIMATIONS.map((an) => (
-                              <option key={an.id} value={an.id}>
-                                {an.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Background Texture
-                          </label>
-                          <select
-                            value={draft.backgroundPresetId}
-                            onChange={(e) =>
-                              updateDraft({
-                                backgroundPresetId: e.target.value as WebsiteBackgroundPresetId,
-                                backgroundStyleType:
-                                  e.target.value === 'clean-ivory'
-                                    ? draft.backgroundStyleType || 'solid'
-                                    : draft.backgroundStyleType === 'solid' ||
-                                      !draft.backgroundStyleType
-                                    ? 'pattern'
-                                    : draft.backgroundStyleType,
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-                          >
-                            {WEBSITE_BACKGROUND_PRESETS.map((bp) => (
-                              <option key={bp.id} value={bp.id}>
-                                {bp.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Button Style, Card Style & Section Spacing */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Button Corners
-                          </label>
-                          <select
-                            value={draft.buttonStyle}
-                            onChange={(e) =>
-                              updateDraft({
-                                buttonStyle: e.target.value as 'rounded' | 'sharp' | 'soft-pill',
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-                          >
-                            <option value="rounded">Soft Rounded</option>
-                            <option value="sharp">Editorial Sharp</option>
-                            <option value="soft-pill">Pill Corners</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Card Finish
-                          </label>
-                          <select
-                            value={draft.cardStyle}
-                            onChange={(e) =>
-                              updateDraft({
-                                cardStyle: e.target.value as 'elevated' | 'bordered' | 'soft-tinted',
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-                          >
-                            <option value="elevated">Soft Shadow Elevated</option>
-                            <option value="bordered">Heritage Bordered</option>
-                            <option value="soft-tinted">Soft Tinted Wash</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">
-                            Section Spacing
-                          </label>
-                          <select
-                            value={draft.sectionSpacing}
-                            onChange={(e) =>
-                              updateDraft({
-                                sectionSpacing: e.target.value as 'cozy' | 'balanced' | 'airy',
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-                          >
-                            <option value="cozy">Compact Cozy</option>
-                            <option value="balanced">Balanced</option>
-                            <option value="airy">Airy Editorial</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Background Music Toggle */}
-                      <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex flex-wrap items-center justify-between gap-3">
-                        <label className="flex items-center gap-2 font-semibold cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={draft.musicEnabled}
-                            onChange={(e) => updateDraft({ musicEnabled: e.target.checked })}
-                            className="rounded border-[#E4D5C3] text-[#782F40]"
-                          />
-                          <Music2 className="w-3.5 h-3.5 text-[#782F40]" />
-                          <span>Consent-Based Ambient Music</span>
-                        </label>
-                        {draft.musicEnabled && (
-                          <select
-                            value={draft.musicTrackId}
-                            onChange={(e) =>
-                              updateDraft({ musicTrackId: e.target.value as WebsiteMusicTrackId })
-                            }
-                            className="px-2.5 py-1 rounded bg-white border border-[#E4D5C3]"
-                          >
-                            {WEBSITE_MUSIC_TRACKS.map((trk) => (
-                              <option key={trk.id} value={trk.id}>
-                                {trk.title}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
-
-                      {/* Section Reordering */}
-                      <div className="space-y-2">
-                        <div className="text-[11px] font-bold text-[#782F40]">
-                          Reorder Sections (Applies to Classic Scroll &amp; Tile Sequence)
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
-                          {draft.sections.map((sec, idx) => {
-                            const meta = WEBSITE_SECTION_CATALOG.find((m) => m.id === sec.id);
-                            return (
-                              <div
-                                key={sec.id}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2"
-                              >
-                                <span className="truncate font-medium">
-                                  {idx + 1}. {meta?.label || sec.id}
-                                </span>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMoveSectionOrder(idx, -1)}
-                                    disabled={idx === 0}
-                                    className="p-0.5 disabled:opacity-30 cursor-pointer"
-                                  >
-                                    <ArrowUp className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMoveSectionOrder(idx, 1)}
-                                    disabled={idx === draft.sections.length - 1}
-                                    className="p-0.5 disabled:opacity-30 cursor-pointer"
-                                  >
-                                    <ArrowDown className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Privacy & Visibility Settings */}
-                      <div className="space-y-2.5 pt-2 border-t border-[#E4D5C3]">
-                        <div className="font-bold text-[#782F40]">
-                          Website Visibility &amp; Privacy Controls
-                        </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          {[
-                            { id: 'public' as WebsiteVisibilityType, title: 'Public', icon: Globe },
-                            { id: 'unlisted' as WebsiteVisibilityType, title: 'Unlisted', icon: EyeOff },
-                            { id: 'private' as WebsiteVisibilityType, title: 'Private', icon: Lock },
-                          ].map(({ id, title, icon: Icon }) => (
-                            <button
-                              key={id}
-                              type="button"
-                              onClick={() => updateDraft({ visibility: id })}
-                              className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 font-semibold cursor-pointer ${
-                                draft.visibility === id
-                                  ? 'border-[#782F40] bg-[#782F40]/5 text-[#782F40]'
-                                  : 'border-[#E4D5C3] bg-[#FAF7F2]'
-                              }`}
-                            >
-                              <Icon className="w-3.5 h-3.5" />
-                              <span>{title}</span>
-                            </button>
-                          ))}
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {[
-                            {
-                              label: 'Hide venue publicly',
-                              val: draft.hideVenue,
-                              set: (v: boolean) => updateDraft({ hideVenue: v }),
-                            },
-                            {
-                              label: 'Hide wishlist target amounts',
-                              val: draft.hideTargetAmounts,
-                              set: (v: boolean) => updateDraft({ hideTargetAmounts: v }),
-                            },
-                            {
-                              label: 'Hide contribution progress bars',
-                              val: draft.hideContributionProgress,
-                              set: (v: boolean) => updateDraft({ hideContributionProgress: v }),
-                            },
-                            {
-                              label: 'Hide contributor names publicly',
-                              val: draft.hideContributorNamesPublicly,
-                              set: (v: boolean) => updateDraft({ hideContributorNamesPublicly: v }),
-                            },
-                            {
-                              label: 'Moderate guestbook before publish',
-                              val: draft.guestbookModerationEnabled,
-                              set: (v: boolean) => updateDraft({ guestbookModerationEnabled: v }),
-                            },
-                            {
-                              label: 'Disable public digital guestbook',
-                              val: draft.disableGuestbook,
-                              set: (v: boolean) => updateDraft({ disableGuestbook: v }),
-                            },
-                          ].map((chk) => (
-                            <label
-                              key={chk.label}
-                              className="flex items-center justify-between p-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] cursor-pointer"
-                            >
-                              <span>{chk.label}</span>
-                              <input
-                                type="checkbox"
-                                checked={chk.val}
-                                onChange={(e) => chk.set(e.target.checked)}
-                                className="rounded border-[#E4D5C3] text-[#782F40]"
-                              />
-                            </label>
-                          ))}
-                        </div>
+                        ))}
                       </div>
                     </div>
                   )}
@@ -4683,24 +3570,40 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
                   <div>
                     <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                      5. Gift Wishlist (0% Commission)
+                      5. Gift Wishlist (Optional · 0% Commission)
                     </h1>
                     <p className="text-xs text-[#262626]/70">
-                      Wishlist items appear prominently on your main celebration website below Block A.
+                      Add optional dream gifts or skip cleanly — Direct Shagun remains ready once verified.
                     </p>
                   </div>
-                  <label className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center gap-2 text-xs font-bold text-[#782F40] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.wishlistEnabled}
-                      onChange={(e) => {
-                        updateDraft({ wishlistEnabled: e.target.checked });
-                        dispatchPreviewCommand('scroll_to_wishlist');
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3 py-1.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] flex items-center gap-2 text-xs font-bold text-[#782F40] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draft.wishlistEnabled}
+                        onChange={(e) => {
+                          updateDraft({ wishlistEnabled: e.target.checked });
+                          dispatchPreviewCommand('scroll_to_wishlist');
+                        }}
+                        className="rounded border-[#E4D5C3] text-[#782F40]"
+                      />
+                      <span>Show Wishlist on Website</span>
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="wizard-skip-wishlist-btn"
+                      onClick={() => {
+                        updateDraft({ wishlistEnabled: false });
+                        setStatusFeedback(
+                          'Skipped Gift Wishlist — you can enable or add items anytime later.'
+                        );
+                        goToStep(6);
                       }}
-                      className="rounded border-[#E4D5C3] text-[#782F40]"
-                    />
-                    <span>Show Wishlist on Website</span>
-                  </label>
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer whitespace-nowrap"
+                    >
+                      Skip Gift Wishlist →
+                    </button>
+                  </div>
                 </div>
 
                 {/* Wishlist Appearance & Minimal Collection Settings */}
