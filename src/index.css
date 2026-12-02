@@ -393,6 +393,37 @@ body {
   .shagun-stagger-4 {
     animation-delay: 280ms;
   }
+
+  @keyframes shagunJourneyLineDraw {
+    0% {
+      opacity: 0.2;
+      transform: scaleX(0);
+    }
+    100% {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes shagunJourneyStepFadeIn {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .shagun-journey-line {
+    transform-origin: left center;
+    animation: shagunJourneyLineDraw 1.05s cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  }
+
+  .shagun-journey-step {
+    animation: shagunJourneyStepFadeIn 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -412,6 +443,8 @@ body {
   .shagun-anim-liquid-gold-shimmer,
   .shagun-liquid-sheen-ambient::after,
   .shagun-liquid-ripple-ring,
+  .shagun-journey-line,
+  .shagun-journey-step,
   .animate-palace-rise,
   .animate-floral-float,
   .animate-golden-pulse,

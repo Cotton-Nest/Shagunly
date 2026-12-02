@@ -4,14 +4,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Sparkles,
 } from 'lucide-react';
 import {
   DemoWeddingData,
-  SHAGUNLY_FAQS,
   WEDDING_THEMES,
-  calculateShagunBreakdown,
-  formatInr,
 } from '../data/shagunlyData';
 import {
   CELEBRATION_CATEGORIES,
@@ -28,24 +24,24 @@ export const HowItWorksSection: React.FC<{
   const steps = [
     {
       num: '01',
-      title: 'Choose Your Celebration & Create Your Page',
+      title: 'Design Your Celebration Website',
       description:
-        'Whether it’s a Wedding, Engagement, Griha Pravesh, Birthday, Anniversary, or Baby Shower—launch your personalised celebration website & digital invitation card on our Free Shubh (₹0) plan.',
+        'Whether it’s a Wedding, Engagement, Griha Pravesh, Birthday, Anniversary, or Baby Shower—craft your story, itinerary, and gallery with timeless Indian aesthetics.',
       outcome: 'Supports all 13 Indian celebration categories',
     },
     {
       num: '02',
-      title: 'Curate Your Gift Wishlist & Direct UPI QR',
+      title: 'Curate an Optional Wishlist',
       description:
-        'Add meaningful wishlist goals with photos, target amounts, and external product links alongside your demonstration Direct UPI QR code.',
-      outcome: 'Supports both Direct Shagun & Wishlist Item contributions',
+        'If you wish, gently share meaningful keepsakes, home essentials, or life milestones you are building together—kept entirely optional and voluntary.',
+      outcome: 'Personalised stories first · Voluntary gifting',
     },
     {
       num: '03',
-      title: '100% Shagun via Direct UPI · Verify in Digital Bahi-Khata',
+      title: 'Share Joy & Receive Warm Blessings',
       description:
-        'Guests send 100% Shagun directly to your UPI account with 0% commission and report their blessing. You verify and confirm receipts in your Digital Bahi-Khata.',
-      outcome: '100% Shagun. 0% Commission. Zero platform deductions.',
+        'Invite loved ones near and far with one graceful celebration link, welcome heartfelt guestbook wishes, and celebrate affection steeped in Indian tradition.',
+      outcome: 'Built around warmth, generosity, and family',
     },
   ];
 
@@ -58,16 +54,16 @@ export const HowItWorksSection: React.FC<{
         <LiquidReveal>
           <div className="max-w-2xl mb-12 space-y-3">
             <div className="text-xs font-semibold text-[#782F40]">
-              How ShagunShri V2.0 Works · Every Occasion. Every Celebration.
+              Thoughtful Celebrations · Every Occasion. Every Family.
             </div>
             <h2
               className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626] tracking-tight"
               style={{ textWrap: 'balance' }}
             >
-              100% Shagun Direct to Your Family. 0% Commission.
+              Rooted in Indian Tradition, Warmth &amp; Generosity.
             </h2>
             <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
-              Designed around the warmth of Indian hospitality—combining Direct UPI gifting, a Dedicated Gift Wishlist, and your Digital Bahi-Khata ledger.
+              Designed around the grace of Indian hospitality—putting your story, ceremonies, and loved ones at the centre of every celebration.
             </p>
           </div>
         </LiquidReveal>
@@ -107,7 +103,7 @@ export const HowItWorksSection: React.FC<{
             onClick={onCreatePage}
             className="shagun-liquid-sheen-target inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-[#FAF7F2] text-xs sm:text-sm font-semibold shadow-[0_10px_22px_-10px_rgba(120,47,64,0.45)] transition-all duration-300 hover:-translate-y-0.5 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <span>Start Your Free Celebration Page</span>
+            <span>Start Designing</span>
             <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
           </button>
           <button
@@ -147,7 +143,7 @@ export const CelebrationCategoriesShowcaseSection: React.FC<{
                 Built for Every Milestone in Indian Family Life
               </h2>
               <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
-                Pick any celebration category below to launch a tailored website, digital invitation card, gift wishlist, and 0% commission Direct UPI ledger.
+                Pick any celebration category below to craft a personalised website, digital invitation card, and optional curated wishlist.
               </p>
             </div>
 
@@ -192,7 +188,7 @@ export const CelebrationCategoriesShowcaseSection: React.FC<{
 
                   <div className="pt-3 border-t border-[#E4D5C3] flex items-center justify-between gap-2 text-xs">
                     <span className="text-[#262626]/60 truncate">
-                      Direct UPI · Wishlist
+                      Website · Optional Wishlist
                     </span>
                     <button
                       type="button"
@@ -225,28 +221,28 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                   Benefits for Celebration Hosts
                 </div>
                 <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#262626]">
-                  Celebrate Milestones With Gifts You Truly Treasure
+                  Celebrate Milestones With Thoughtful Keepsakes
                 </h2>
                 <p className="text-sm text-[#262626]/75 leading-relaxed">
-                  No more storing twenty identical dinner sets or losing track of physical shagun lifafas during busy family gatherings.
+                  Share your family story warmly while giving loved ones gentle clarity—with zero expectations or awkward obligations.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
                 <div className="p-4 rounded-xl bg-[#FAF7F2]/85 border border-[#E4D5C3]/80 space-y-1.5 transition-colors hover:border-[#B89A5E]">
                   <h3 className="text-sm font-semibold text-[#782F40]">
-                    01. Zero Duplicate Physical Gifts
+                    01. Thoughtful Keepsake Wishes
                   </h3>
                   <p className="text-xs text-[#262626]/75 leading-relaxed">
-                    Direct family generosity toward your first home setup, milestone celebration trips, baby nursery essentials, or bespoke furniture.
+                    Curate homeware, cherished experiences, or family heirloom inspirations so loved ones know what you genuinely treasure.
                   </p>
                 </div>
                 <div className="p-4 rounded-xl bg-[#FAF7F2]/85 border border-[#E4D5C3]/80 space-y-1.5 transition-colors hover:border-[#B89A5E]">
                   <h3 className="text-sm font-semibold text-[#782F40]">
-                    02. Permanent Digital Bahi-Khata Archive
+                    02. Keepsake Blessings Archive
                   </h3>
                   <p className="text-xs text-[#262626]/75 leading-relaxed">
-                    Every blessing saves the guest’s name, relationship, milestone blessed, and personal note in one verified Digital Bahi-Khata ledger.
+                    Every guest note, warm wish, and thoughtful remembrance stays neatly preserved in one celebratory family archive.
                   </p>
                 </div>
                 <div className="p-4 rounded-xl bg-[#FAF7F2]/85 border border-[#E4D5C3]/80 space-y-1.5 transition-colors hover:border-[#B89A5E]">
@@ -254,15 +250,15 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                     03. Culturally Graceful &amp; Dignified
                   </h3>
                   <p className="text-xs text-[#262626]/75 leading-relaxed">
-                    Framed with warm Indian hospitality and storytelling rather than transactional e-commerce checkout carts.
+                    Framed with warm Indian hospitality and storytelling rather than transactional storefronts or gift pressure.
                   </p>
                 </div>
                 <div className="p-4 rounded-xl bg-[#FAF7F2]/85 border border-[#E4D5C3]/80 space-y-1.5 transition-colors hover:border-[#B89A5E]">
                   <h3 className="text-sm font-semibold text-[#782F40]">
-                    04. One Link for Invitations &amp; WhatsApp
+                    04. One Link for Invitations &amp; Family
                   </h3>
                   <p className="text-xs text-[#262626]/75 leading-relaxed">
-                    Include your personalised ShagunShri link and scannable QR code on your digital invitation card so guests near and far can bless you.
+                    Include your personalised ShagunShri celebration link on digital invitation cards so family near and far feel close.
                   </p>
                 </div>
               </div>
@@ -285,10 +281,10 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                   Benefits for Celebration Guests
                 </div>
                 <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-white">
-                  Give a Blessing Your Loved Ones Truly Remember
+                  Offer a Blessing Your Loved Ones Truly Remember
                 </h2>
                 <p className="text-sm text-[#FAF7F2]/80 leading-relaxed">
-                  Whether attending in person or sending blessings from abroad, guests enjoy complete clarity and emotional connection.
+                  Whether attending in person or sending blessings from afar, guests enjoy warmth, story, and emotional connection first.
                 </p>
               </div>
 
@@ -298,23 +294,23 @@ export const BenefitsForCouplesAndGuestsSection: React.FC = () => {
                     Meaningful Milestone Selection
                   </div>
                   <p className="text-[#FAF7F2]/75 mt-0.5 leading-relaxed">
-                    Know the exact memory you helped create—from setting up a new Griha Pravesh dining table to blessing a child’s milestone fund.
+                    Explore the personal dreams and home milestones your loved ones are building—from welcoming a new home to celebrating a joyful union.
                   </p>
                 </div>
                 <div>
                   <div className="font-semibold text-[#E4D5C3]">
-                    Auspicious Shagun Denominations
+                    Rooted in Affection &amp; Tradition
                   </div>
                   <p className="text-[#FAF7F2]/75 mt-0.5 leading-relaxed">
-                    One-tap traditional shagun amounts (₹501, ₹1,001, ₹2,101, ₹5,001) or any custom contribution directly via UPI.
+                    Honour timeless Indian Shagun traditions—where heartfelt wishes, blessings, and presence are always treasured above all.
                   </p>
                 </div>
                 <div>
                   <div className="font-semibold text-[#E4D5C3]">
-                    100% Direct UPI · 0% Commission Transparency
+                    Completely Voluntary &amp; Optional
                   </div>
                   <p className="text-[#FAF7F2]/75 mt-0.5 leading-relaxed">
-                    No hidden deductions or compulsory guest fees. 100% of your intended Shagun goes directly to the celebration host via UPI.
+                    Guests are welcomed to explore ceremony schedules, leave warm notes, and browse wishlist ideas with zero financial expectation.
                   </p>
                 </div>
               </div>
@@ -336,10 +332,6 @@ export const InteractiveHomepagePreviewSection: React.FC<{
   const activeTheme = WEDDING_THEMES.find((t) => t.id === demoData.themeId) || WEDDING_THEMES[0];
   const activeProfile = getCelebrationProfile(demoData.celebrationCategory);
   const previewPrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
-  const percent =
-    activeGoal && activeGoal.targetAmount > 0
-      ? Math.min(100, Math.round((activeGoal.raisedAmount / activeGoal.targetAmount) * 100))
-      : 0;
 
   return (
     <section className="bg-white border-b border-[#E4D5C3] py-16 sm:py-22">
@@ -354,7 +346,7 @@ export const InteractiveHomepagePreviewSection: React.FC<{
                 Experience {demoData.coupleNames}’s Celebration Page
               </h2>
               <p className="text-sm text-[#262626]/75">
-                Switch themes or inspect live dream wishlist milestones below, then launch the full demonstration website to test simulated guest contributions.
+                Switch themes or inspect curated keepsake inspirations below, then open the full interactive celebration website.
               </p>
             </div>
 
@@ -509,21 +501,8 @@ export const InteractiveHomepagePreviewSection: React.FC<{
                       </div>
 
                       <div className="space-y-3">
-                        <div className="space-y-1.5 tabular-nums text-xs">
-                          <div className="flex justify-between">
-                            <span className="font-bold text-[#782F40]">
-                              ₹{formatInr(activeGoal.raisedAmount)} blessed
-                            </span>
-                            <span className="text-[#262626]/65">
-                              of ₹{formatInr(activeGoal.targetAmount)} ({percent}%)
-                            </span>
-                          </div>
-                          <div className="w-full h-2.5 bg-[#E4D5C3] rounded-full overflow-hidden">
-                            <div
-                              className="shagun-liquid-sheen-ambient relative h-full bg-gradient-to-r from-[#782F40] to-[#B89A5E] rounded-full transition-all duration-700"
-                              style={{ width: `${percent}%` }}
-                            />
-                          </div>
+                        <div className="pt-3 border-t border-[#E4D5C3] text-xs text-[#262626]/70">
+                          Optional celebration wishlist item — shared gracefully with loved ones without obligation.
                         </div>
 
                         <button
@@ -531,7 +510,7 @@ export const InteractiveHomepagePreviewSection: React.FC<{
                           onClick={onOpenFullDemo}
                           className="shagun-liquid-sheen-target w-full py-2.5 px-4 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
-                          Simulate Shagun Contribution →
+                          Explore Full Celebration Demo →
                         </button>
                       </div>
                     </div>
@@ -726,13 +705,84 @@ export const WeddingThemeShowcaseSection: React.FC<{
   );
 };
 
+const HOMEPAGE_JOURNEY_FAQS = [
+  {
+    id: 'home-faq-1',
+    category: 'Design & Publishing',
+    question: 'Can I design and preview my celebration website before publishing?',
+    answer:
+      'Yes. ShagunShri follows a Free to Design · Pay to Publish philosophy. You can explore templates, customise layouts, write your story, and preview across desktop, tablet, and mobile privately before choosing a publishing membership.',
+  },
+  {
+    id: 'home-faq-2',
+    category: 'For Celebration Hosts',
+    question: 'Which occasions and celebrations does ShagunShri support?',
+    answer:
+      'ShagunShri supports every joyful Indian milestone—including Weddings, Engagements, Birthdays, Anniversaries, Housewarming / Griha Pravesh, Naming Ceremonies, Baby Showers, Farewells, Graduations, Retirements, Business Inaugurations, Religious Celebrations, and Custom Celebrations.',
+  },
+  {
+    id: 'home-faq-3',
+    category: 'For Guests',
+    question: 'Is the Gift Wishlist mandatory on every celebration website?',
+    answer:
+      'No. Wishlist-based gifting is completely optional and entirely voluntary. Hosts may enable a curated wishlist alongside their story and ceremony schedule, or publish a celebration website purely to share invitations, photographs, and warm wishes.',
+  },
+  {
+    id: 'home-faq-4',
+    category: 'For Celebration Hosts',
+    question: 'How does ShagunShri honour traditional Indian gifting etiquette?',
+    answer:
+      'ShagunShri celebrates Indian traditions where affection, family presence, and heartfelt blessings come first. Wishlists and thoughtful Shagun are presented gently as voluntary inspirations rather than expectations.',
+  },
+] as const;
+
+const STUDIO_EXPERIENCE_PILLARS = [
+  {
+    id: 'story',
+    label: 'Website & Story',
+    title: 'Craft Your Celebration Narrative',
+    summary:
+      'Design an inviting digital home for your ceremony schedule, venue guide, photo gallery, and family welcome message.',
+    highlights: [
+      '30 complete website designs & 23 heritage themes',
+      'Effortless Auto Mode & creative Manual Mode',
+      'Full-screen mobile, tablet & desktop preview',
+    ],
+  },
+  {
+    id: 'share',
+    label: 'Invitations & Wishes',
+    title: 'Share Joy Across Generations',
+    summary:
+      'Deliver warm digital invitations, gather RSVPs calmly, and treasure heartfelt guestbook blessings in one family archive.',
+    highlights: [
+      'Personalised celebration web link & digital card',
+      'Thoughtful bilingual invitation support',
+      'Private or family-only visibility options',
+    ],
+  },
+  {
+    id: 'wishlist',
+    label: 'Optional Wishlist',
+    title: 'Thoughtful & Entirely Voluntary',
+    summary:
+      'When enabled by the host, share gentle keepsake ideas and family milestones rooted in warmth—never pressure.',
+    highlights: [
+      'Optional module — toggle off anytime',
+      'Keepsakes, experiences & cherished wishes',
+      'Centred on blessings, affection & gratitude',
+    ],
+  },
+] as const;
+
 export const TransparentServiceFeeSection: React.FC<{
   onExploreDemo: () => void;
   onExplorePricing?: () => void;
 }> = ({ onExploreDemo, onExplorePricing }) => {
-  const [sampleGift, setSampleGift] = useState<number>(5100);
-  const presets = [501, 1001, 2101, 5001, 11000, 21000];
-  const breakdown = calculateShagunBreakdown(sampleGift, 0);
+  const [selectedPillarId, setSelectedPillarId] = useState<'story' | 'share' | 'wishlist'>('story');
+  const activePillar =
+    STUDIO_EXPERIENCE_PILLARS.find((p) => p.id === selectedPillarId) ||
+    STUDIO_EXPERIENCE_PILLARS[0];
 
   return (
     <section className="relative overflow-hidden bg-[#FAF7F2] border-b border-[#E4D5C3] py-16 sm:py-22">
@@ -741,38 +791,38 @@ export const TransparentServiceFeeSection: React.FC<{
           {/* Left 6 Columns */}
           <LiquidReveal className="lg:col-span-6 space-y-5">
             <div className="text-xs font-semibold text-[#782F40]">
-              ShagunShri V2.0 Transparent Business Model
+              Thoughtful Publishing · Built Around Family Traditions
             </div>
             <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
-              100% Shagun. 0% Commission. One-Time Memberships.
+              Free to Design. Pay to Publish When Ready.
             </h2>
             <p className="text-sm sm:text-base text-[#262626]/80 leading-relaxed">
-              We eliminated the 3% gift commission and guest service charges. Guests pay you directly via your own UPI QR code, and you choose a simple one-time membership based on your guest list size—starting at ₹0.
+              Design your entire celebration website freely in your private studio, refine every photograph and ceremony detail at your own pace, and publish when your family is ready to share.
             </p>
 
             <div className="space-y-3 pt-2 text-sm text-[#262626]/85">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>0% Gift Commission &amp; ₹0 Guest Service Fee:</strong> Every rupee of Shagun goes directly to your bank account via UPI.
+                  <strong>Free Private Draft Studio:</strong> Experiment with complete website templates, colour themes, and layouts before publishing.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>Free Preview on Shubh (0 Publication Credits):</strong> Design and preview your draft website with up to 5 demo guests for 15 days before paying.
+                  <strong>Optional, Voluntary Wishlist:</strong> Enable curated gift inspirations only if you wish, or publish a pure celebration website.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>7 Revised Membership Tiers:</strong> Publish live anytime from Samriddhi (₹499), Saubhagya (₹899 · Recommended), Utsav (₹1,499), Maharaja (₹2,499), Rajsi (₹3,499), or Shahi (₹5,999).
+                  <strong>Affection Over Expectations:</strong> Built to honour Indian family warmth, hospitality, and heartfelt blessings.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#782F40] shrink-0 mt-1" />
                 <span>
-                  <strong>Configurable Website Credits &amp; Add-Ons:</strong> Add extra Website Publication Credits (+1 for ₹399), guest packs (+25 from ₹99), or validity extensions anytime.
+                  <strong>One-Time Celebration Memberships:</strong> Clear publishing tiers tailored for intimate family gatherings to multi-day celebrations.
                 </span>
               </div>
             </div>
@@ -784,80 +834,74 @@ export const TransparentServiceFeeSection: React.FC<{
                   onClick={onExplorePricing}
                   className="shagun-liquid-sheen-target inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all duration-300 cursor-pointer"
                 >
-                  <span>Compare All 7 Memberships &amp; Package Builder</span>
+                  <span>View Plans &amp; Memberships</span>
                   <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
                 </button>
               </div>
             )}
           </LiquidReveal>
 
-          {/* Right 6 Columns: Interactive 0% Commission Direct UPI Estimator */}
+          {/* Right 6 Columns: Interactive Experience Explorer (Warm & Voluntary) */}
           <LiquidReveal className="lg:col-span-6" delayMs={100}>
             <div className="bg-white rounded-2xl border border-[#E4D5C3] p-6 sm:p-8 space-y-6 shadow-[0_14px_34px_-22px_rgba(120,47,64,0.2)]">
-              <div className="flex items-center justify-between border-b border-[#E4D5C3] pb-4">
+              <div className="flex items-center justify-between border-b border-[#E4D5C3] pb-4 gap-3">
                 <div>
                   <div className="text-xs font-semibold text-[#782F40]">
-                    Direct UPI Shagun Calculator
+                    The ShagunShri Experience
                   </div>
                   <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                    100% Reaches the Celebration Host
+                    Thoughtful Celebration Crafting
                   </h3>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 shrink-0">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>0% Commission</span>
+                <span className="text-xs font-semibold text-[#9C6A2C] shrink-0">
+                  Optional Wishlist
                 </span>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#262626]/75 mb-2">
-                  Select a Sample Auspicious Shagun Amount:
-                </label>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {presets.map((amt) => (
+                <div className="grid grid-cols-3 gap-2">
+                  {STUDIO_EXPERIENCE_PILLARS.map((pillar) => (
                     <button
-                      key={amt}
+                      key={pillar.id}
                       type="button"
-                      onClick={() => setSampleGift(amt)}
-                      className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all duration-200 cursor-pointer tabular-nums ${
-                        sampleGift === amt
+                      onClick={() => setSelectedPillarId(pillar.id)}
+                      className={`py-2 px-2.5 rounded-lg text-xs font-semibold border transition-all duration-200 cursor-pointer ${
+                        selectedPillarId === pillar.id
                           ? 'bg-[#782F40] text-white border-[#782F40] shadow-xs'
                           : 'bg-[#FAF7F2] text-[#262626] border-[#E4D5C3] hover:border-[#B89A5E]'
                       }`}
                     >
-                      ₹{formatInr(amt)}
+                      {pillar.label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3 text-sm tabular-nums">
-                <div className="flex items-center justify-between">
-                  <span className="text-[#262626]/75">Shagun Gift Sent by Guest via UPI</span>
-                  <span className="font-semibold text-[#262626]">₹{formatInr(breakdown.giftAmount)}</span>
+              <div className="p-5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3 text-sm">
+                <div className="font-serif-luxury text-xl font-bold text-[#782F40]">
+                  {activePillar.title}
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#262626]/75">ShagunShri Gift Commission (0%)</span>
-                  <span className="font-semibold text-emerald-800">₹0 (0% Commission)</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#262626]/75">Compulsory Guest Service Charge</span>
-                  <span className="font-semibold text-emerald-800">₹0 (None)</span>
-                </div>
-                <div className="pt-3 border-t border-[#E4D5C3] flex items-center justify-between text-base font-bold text-[#782F40]">
-                  <span>Direct UPI Amount Received by Family (100%)</span>
-                  <span>₹{formatInr(breakdown.coupleAllocation)}</span>
-                </div>
+                <p className="text-xs text-[#262626]/80 leading-relaxed">
+                  {activePillar.summary}
+                </p>
+                <ul className="space-y-2 pt-2 border-t border-[#E4D5C3]/70 text-xs text-[#262626]/85">
+                  {activePillar.highlights.map((item) => (
+                    <li key={item} className="flex items-center gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#B89A5E] shrink-0" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               <div className="flex items-center justify-between gap-4 text-xs text-[#262626]/65">
-                <span>Verified in your Digital Bahi-Khata ledger.</span>
+                <span>Free to Design · Pay to Publish.</span>
                 <button
                   type="button"
                   onClick={onExploreDemo}
                   className="font-semibold text-[#782F40] hover:underline cursor-pointer shrink-0"
                 >
-                  Try Direct UPI in Live Demo →
+                  Open Live Celebration Demo →
                 </button>
               </div>
             </div>
@@ -870,13 +914,13 @@ export const TransparentServiceFeeSection: React.FC<{
 
 export const FaqSection: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [openId, setOpenId] = useState<string>(SHAGUNLY_FAQS[0]?.id || 'faq-1');
+  const [openId, setOpenId] = useState<string>(HOMEPAGE_JOURNEY_FAQS[0].id);
 
-  const categories = ['All', 'For Celebration Hosts', 'For Guests', 'Pricing & 0% Commission'];
+  const categories = ['All', 'Design & Publishing', 'For Celebration Hosts', 'For Guests'];
   const filtered =
     selectedCategory === 'All'
-      ? SHAGUNLY_FAQS
-      : SHAGUNLY_FAQS.filter((f) => f.category === selectedCategory);
+      ? HOMEPAGE_JOURNEY_FAQS
+      : HOMEPAGE_JOURNEY_FAQS.filter((f) => f.category === selectedCategory);
 
   return (
     <section id="faqs" className="bg-white py-16 sm:py-22">
@@ -956,3 +1000,4 @@ export const FaqSection: React.FC = () => {
     </section>
   );
 };
+

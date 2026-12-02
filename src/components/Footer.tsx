@@ -94,13 +94,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             </ul>
           </div>
 
-          {/* Host Studio & Business Model Transparency */}
+          {/* Host Studio & Voluntary Tradition Note */}
           <div className="md:col-span-4 space-y-3">
             <div className="text-xs font-semibold text-[#D4AF37]">
-              0% Gift Commission Promise
+              Free to Design · Pay to Publish.
             </div>
             <p className="text-xs text-[#FAF7F2]/75 leading-relaxed">
-              Free to design and preview on {BRAND_CONFIG.brandName}. Pay to publish from ₹499 while keeping 0% platform gift commission on every Direct UPI blessing sent to your family.
+              Design and preview your celebration website freely on {BRAND_CONFIG.brandName}. Publish only when ready—with optional wishlist gifting kept warm, graceful, and entirely voluntary.
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <a
@@ -108,7 +108,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 onClick={(e) => handleNav(e, 'create')}
                 className="shagun-liquid-sheen-target px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-xs font-semibold text-[#FAF7F2] border border-[#B89A5E]/40 transition-colors"
               >
-                Start Designing for Free
+                Start Designing
               </a>
               <a
                 href="/login"
@@ -137,7 +137,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             · Crafted for modern Indian celebrations.
           </div>
           <div>
-            Starter Tier Sandbox · Secure QR Lock &amp; 0% Commission · Real Payments Inactive
+            Celebration Website Studio · Optional Voluntary Wishlist · Preview Edition
           </div>
         </div>
       </div>
