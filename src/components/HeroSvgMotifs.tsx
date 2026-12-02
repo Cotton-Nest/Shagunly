@@ -526,7 +526,7 @@ export interface HeroBackgroundPatternProps {
   primaryColor: string;
   accentColor: string;
   darkSurface?: boolean;
-  decorIntensity?: 'minimal' | 'balanced' | 'grand';
+  decorIntensity?: 'minimal' | 'balanced' | 'ornate' | 'grand';
 }
 
 export const HeroBackgroundPattern: React.FC<HeroBackgroundPatternProps> = ({
@@ -544,7 +544,8 @@ export const HeroBackgroundPattern: React.FC<HeroBackgroundPatternProps> = ({
   const patId = `shg-pat-${reactUid}-${patternId}`;
   const strokeCol = darkSurface ? '#F3D89B' : accentColor;
   const fillCol = darkSurface ? '#FFFFFF' : primaryColor;
-  const baseOpacity = decorIntensity === 'grand' ? 0.14 : 0.085;
+  const baseOpacity =
+    decorIntensity === 'grand' || decorIntensity === 'ornate' ? 0.14 : 0.085;
 
   return (
     <div

@@ -32,6 +32,7 @@ import {
   Copy,
   Check,
   Camera,
+  Plus,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -106,10 +107,13 @@ import {
 import {
   resolveCreativeTextStyleProps,
   resolveCreativeSectionStyleProps,
+  type CreativeBlockType,
+  type CreativeCustomBlock,
   type CreativeSelectionDescriptor,
   type EditableTextFieldKey,
 } from '../utils/creativeStudioEngine';
 import { CreativeCustomBlockRenderer } from './studio/CreativeCustomBlockRenderer';
+import { CanvasInteractiveElement } from './studio/CanvasInteractiveElement';
 
 const LazyWeddingCardCanvasPreview = React.lazy(() =>
   import('./WeddingCardCanvasPreview').then((m) => ({
@@ -160,6 +164,7 @@ interface DemoWeddingViewProps {
   onInsertCustomBlockAtSlot?: (
     slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
   ) => void;
+  onBlankCanvasAddElement?: () => void;
 }
 
 /**
@@ -385,6 +390,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   onToggleCustomBlockVisibility,
   onRemoveCustomBlock,
   onInsertCustomBlockAtSlot,
+  onBlankCanvasAddElement,
 }) => {
   const {
     weddingCards,
@@ -1208,73 +1214,129 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           giftingMode: modalGiftingMode,
         });
 
-  // Background pattern / texture CSS overlay
+  // Background pattern / gradient / texture / image CSS overlay
   const backgroundPatternStyle = useMemo<React.CSSProperties>(() => {
     const bgCfg = resolvedConfig.backgroundConfig;
-    if ((!entitlements.canUseCustomBackgrounds && !isStudioPreview) || !bgCfg) {
+    if (!bgCfg) {
       return { backgroundColor: canvasBg };
     }
+    const scalePct = Math.max(40, Math.min(220, bgCfg.patternScalePct ?? 100));
+    const scalePx = Math.round((24 * scalePct) / 100);
+    const bgPos = bgCfg.backgroundPosition || 'center';
+    const opacityAlpha = Math.max(0.15, Math.min(1, (bgCfg.opacityPct ?? 100) / 100));
+    const alphaHex = Math.round(opacityAlpha * 0.35 * 255)
+      .toString(16)
+      .padStart(2, '0');
+
+    if (bgCfg.styleType === 'solid') {
+      return { backgroundColor: canvasBg };
+    }
+
     if (bgCfg.styleType === 'custom_image' && sanitizeStudioUrl(bgCfg.customImageUrl)) {
-      const wash = Math.max(55, Math.min(94, 100 - (bgCfg.customImageBrightnessPct ?? 18)));
+      const wash = Math.max(48, Math.min(94, 100 - (bgCfg.customImageBrightnessPct ?? 18)));
+      const washHex = Math.round((wash / 100) * 255)
+        .toString(16)
+        .padStart(2, '0');
       return {
         backgroundColor: canvasBg,
-        backgroundImage: `linear-gradient(${canvasBg}${Math.round((wash / 100) * 255)
-          .toString(16)
-          .padStart(2, '0')}, ${canvasBg}${Math.round((wash / 100) * 255)
-          .toString(16)
-          .padStart(2, '0')}), url("${sanitizeStudioUrl(bgCfg.customImageUrl)}")`,
+        backgroundImage: `linear-gradient(${canvasBg}${washHex}, ${canvasBg}${washHex}), url("${sanitizeStudioUrl(
+          bgCfg.customImageUrl
+        )}")`,
         backgroundSize: 'cover',
         backgroundAttachment: 'fixed',
-        backgroundPosition: 'center',
+        backgroundPosition: bgPos,
       };
     }
+
+    if (bgCfg.styleType === 'gradient') {
+      const grad =
+        bgCfg.gradientCss ||
+        `linear-gradient(155deg, ${canvasBg} 0%, ${accentColor}22 50%, ${primaryColor}16 100%)`;
+      return {
+        backgroundColor: canvasBg,
+        backgroundImage: grad,
+        backgroundPosition: bgPos,
+      };
+    }
+
+    if (bgCfg.styleType === 'pattern' && (!bgCfg.presetId || bgCfg.presetId === 'clean-ivory')) {
+      return {
+        backgroundColor: canvasBg,
+        backgroundImage: `radial-gradient(${accentColor}${alphaHex} 1.6px, transparent 1.6px)`,
+        backgroundSize: `${scalePx}px ${scalePx}px`,
+        backgroundPosition: bgPos,
+      };
+    }
+
+    if (bgCfg.styleType === 'texture' && (!bgCfg.presetId || bgCfg.presetId === 'clean-ivory')) {
+      return {
+        backgroundColor: canvasBg,
+        backgroundImage: `repeating-linear-gradient(45deg, ${accentColor}1E 0, ${accentColor}1E 1px, transparent 1px, transparent ${Math.max(
+          10,
+          Math.round(scalePx * 0.75)
+        )}px)`,
+        backgroundPosition: bgPos,
+      };
+    }
+
     switch (bgCfg.presetId) {
       case 'silk-grain':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(${accentColor}40 1.4px, transparent 1.4px), radial-gradient(${primaryColor}16 1px, transparent 1px)`,
-          backgroundSize: '18px 18px, 36px 36px',
-          backgroundPosition: '0 0, 9px 9px',
+          backgroundImage: `radial-gradient(${accentColor}48 1.5px, transparent 1.5px), radial-gradient(${primaryColor}1F 1px, transparent 1px)`,
+          backgroundSize: `${scalePx}px ${scalePx}px, ${scalePx * 2}px ${scalePx * 2}px`,
+          backgroundPosition: `0 0, ${Math.round(scalePx / 2)}px ${Math.round(scalePx / 2)}px`,
         };
       case 'zari-weave':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `repeating-linear-gradient(45deg, ${accentColor}28 0, ${accentColor}28 1.5px, transparent 1.5px, transparent 16px), repeating-linear-gradient(-45deg, ${primaryColor}14 0, ${primaryColor}14 1px, transparent 1px, transparent 22px)`,
+          backgroundImage: `repeating-linear-gradient(45deg, ${accentColor}2E 0, ${accentColor}2E 1.5px, transparent 1.5px, transparent ${Math.max(
+            12,
+            scalePx
+          )}px), repeating-linear-gradient(-45deg, ${primaryColor}18 0, ${primaryColor}18 1px, transparent 1px, transparent ${Math.max(
+            16,
+            Math.round(scalePx * 1.25)
+          )}px)`,
+          backgroundPosition: bgPos,
         };
       case 'lotus-watermark':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(circle at 18% 18%, ${primaryColor}24 0%, transparent 48%), radial-gradient(circle at 82% 82%, ${accentColor}2E 0%, transparent 48%)`,
+          backgroundImage: `radial-gradient(circle at 18% 18%, ${primaryColor}28 0%, transparent 48%), radial-gradient(circle at 82% 82%, ${accentColor}34 0%, transparent 48%)`,
+          backgroundPosition: bgPos,
         };
       case 'mandala-border':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(circle at 50% 0%, ${accentColor}32 0%, transparent 42%), radial-gradient(circle at 0% 50%, ${primaryColor}1F 0%, transparent 38%), radial-gradient(circle at 100% 50%, ${primaryColor}1F 0%, transparent 38%)`,
+          backgroundImage: `radial-gradient(circle at 50% 0%, ${accentColor}36 0%, transparent 44%), radial-gradient(circle at 0% 50%, ${primaryColor}22 0%, transparent 40%), radial-gradient(circle at 100% 50%, ${primaryColor}22 0%, transparent 40%)`,
+          backgroundPosition: bgPos,
         };
       case 'botanical-vine':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(circle at 10% 25%, ${primaryColor}22 0%, transparent 45%), radial-gradient(circle at 90% 70%, ${accentColor}26 0%, transparent 45%)`,
+          backgroundImage: `radial-gradient(circle at 10% 25%, ${primaryColor}26 0%, transparent 45%), radial-gradient(circle at 90% 70%, ${accentColor}2E 0%, transparent 45%)`,
+          backgroundPosition: bgPos,
         };
       case 'starlit-velvet':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `radial-gradient(${accentColor}4A 1.5px, transparent 1.5px), radial-gradient(${secondaryAccentColor}35 1.2px, transparent 1.2px)`,
-          backgroundSize: '26px 26px',
-          backgroundPosition: '0 0, 13px 13px',
+          backgroundImage: `radial-gradient(${accentColor}52 1.6px, transparent 1.6px), radial-gradient(${secondaryAccentColor}3C 1.2px, transparent 1.2px)`,
+          backgroundSize: `${scalePx}px ${scalePx}px`,
+          backgroundPosition: `0 0, ${Math.round(scalePx / 2)}px ${Math.round(scalePx / 2)}px`,
         };
       case 'sandstone-arch':
         return {
           backgroundColor: canvasBg,
-          backgroundImage: `linear-gradient(180deg, ${canvasBg} 0%, ${accentColor}1E 50%, ${activeTheme.surfaceBg} 100%)`,
+          backgroundImage: `linear-gradient(180deg, ${canvasBg} 0%, ${accentColor}22 50%, ${activeTheme.surfaceBg} 100%)`,
+          backgroundPosition: bgPos,
         };
       default:
-        return { backgroundColor: canvasBg };
+        return bgCfg.gradientCss
+          ? { backgroundColor: canvasBg, backgroundImage: bgCfg.gradientCss }
+          : { backgroundColor: canvasBg };
     }
   }, [
     resolvedConfig.backgroundConfig,
-    entitlements.canUseCustomBackgrounds,
-    isStudioPreview,
     canvasBg,
     accentColor,
     primaryColor,
@@ -1899,9 +1961,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const renderCustomBlocksSlot = (
     slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
   ) => {
-    const slotBlocks = customBlocksList.filter(
-      (b) => (b.slot || 'after_hero') === slot && (isCreativeCanvas || b.enabled !== false)
-    );
+    const slotBlocks = [...customBlocksList]
+      .filter((b) => (b.slot || 'after_hero') === slot && (isCreativeCanvas || b.enabled !== false))
+      .sort((a, b) => (a.orderIndex ?? a.order ?? 0) - (b.orderIndex ?? b.order ?? 0));
     if (slotBlocks.length === 0 && !isCreativeCanvas) return null;
 
     const slotLabelMap: Record<typeof slot, string> = {
@@ -1921,6 +1983,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <CreativeCustomBlockRenderer
             key={block.id}
             block={block}
+            creativeConfig={resolvedConfig.creativeStudio}
+            studioViewport={studioViewport}
             primaryColor={primaryColor}
             accentColor={accentColor}
             canvasBg={canvasBg}
@@ -1928,6 +1992,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             textColor={textColor}
             borderColor={borderColor}
             headingFontClass={headingFontClass}
+            bodyFontClass={bodyFontClass}
+            celebrationTitleDisplay={resolvedConfig.celebrationTitle || activeProfile.shortTag}
+            celebrationDateDisplay={demoData.weddingDate}
+            honoreeDisplayName={demoData.coupleNames}
+            defaultInitials={celebrationInitials}
+            galleryPhotos={demoData.gallery}
             isDarkTheme={Boolean(activeTheme.isDarkTheme)}
             isStudioInteractive={isCreativeCanvas}
             isSelected={selectedCreativeElementId === `block:${block.id}`}
@@ -1944,6 +2014,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             onDuplicateBlock={onDuplicateCustomBlock}
             onToggleBlockVisibility={onToggleCustomBlockVisibility}
             onRemoveBlock={onRemoveCustomBlock}
+            renderFunctionalModule={renderBlankCanvasModule}
           />
         ))}
         {isCreativeCanvas && onInsertCustomBlockAtSlot && (
@@ -1965,11 +2036,44 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     );
   };
 
+  const renderBlankCanvasModule = (
+    moduleType: CreativeBlockType,
+    _blk: CreativeCustomBlock
+  ) => {
+    switch (moduleType) {
+      case 'countdown':
+        return renderSectionBlock('countdown');
+      case 'itinerary':
+        return renderSectionBlock('schedule');
+      case 'location':
+        return renderSectionBlock('venue');
+      case 'rsvp':
+        return renderSectionBlock('rsvp');
+      case 'our_moments':
+        return renderSectionBlock('story');
+      case 'digital_invitation':
+        return renderSectionBlock('digital_invitation');
+      case 'gift_wishlist':
+        return renderSectionBlock('wishlist', { bypassEnabledCheck: true });
+      case 'direct_shagun':
+        return renderSectionBlock('direct_shagun');
+      case 'guestbook':
+        return renderSectionBlock('guestbook');
+      case 'memories_book':
+        return renderSectionBlock('memories');
+      case 'footer':
+        return renderSectionBlock('footer');
+      default:
+        return null;
+    }
+  };
+
   const renderSectionBlock = (
     sectionId: WebsiteSectionId,
-    options?: { inModal?: boolean }
+    options?: { inModal?: boolean; bypassEnabledCheck?: boolean }
   ) => {
     const inModal = Boolean(options?.inModal);
+    const bypassEnabledCheck = Boolean(options?.bypassEnabledCheck);
     const modalSectionAnim = inModal ? '' : animationEntranceClass;
     const modalSectionBorder = inModal ? '' : 'border-b';
     const modalSectionPad = inModal ? 'py-6 sm:py-8' : sectionPadClass;
@@ -2374,86 +2478,98 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
 
       case 'countdown':
         return (
-          <section
-            id="sec-countdown"
+          <CanvasInteractiveElement
             key="countdown"
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-b ${animationEntranceClass}`}
-            style={{ borderColor }}
+            elementId="section:countdown"
+            creativeConfigOverride={resolvedConfig.creativeStudio}
+            viewportOverride={studioViewport}
+            selection={{
+              kind: 'section',
+              elementId: 'section:countdown',
+              sectionId: 'countdown',
+              label: 'Celebration Countdown',
+            }}
           >
-            <div
-              className="rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4"
-              style={cardVariantStyle}
+            <section
+              id="sec-countdown"
+              className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-b ${animationEntranceClass}`}
+              style={{ borderColor }}
             >
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
-                  style={{ backgroundColor: primaryColor }}
-                >
-                  <Clock className="w-5 h-5" style={{ color: accentColor }} />
+              <div
+                className="rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4"
+                style={cardVariantStyle}
+              >
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    <Clock className="w-5 h-5" style={{ color: accentColor }} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
+                      {customHeading ||
+                        (phase5Countdown.phase === 'celebration_day'
+                          ? tLabel(guestLang, 'countdown_title_today')
+                          : phase5Countdown.phase === 'post_celebration'
+                          ? tLabel(guestLang, 'countdown_title_post')
+                          : tLabel(guestLang, 'countdown_title_upcoming'))}
+                    </div>
+                    <div className="text-xs opacity-80">
+                      {customSubtitle ||
+                        (guestLang === 'hi'
+                          ? phase5Countdown.headlineHi
+                          : phase5Countdown.headlineEn)}
+                    </div>
+                    <div className="text-[11px] opacity-65 mt-0.5">
+                      {guestLang === 'hi'
+                        ? phase5Countdown.sublineHi
+                        : phase5Countdown.sublineEn}
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
-                    {customHeading ||
-                      (phase5Countdown.phase === 'celebration_day'
-                        ? tLabel(guestLang, 'countdown_title_today')
-                        : phase5Countdown.phase === 'post_celebration'
-                        ? tLabel(guestLang, 'countdown_title_post')
-                        : tLabel(guestLang, 'countdown_title_upcoming'))}
+                {phase5Countdown.phase === 'upcoming' ? (
+                  <div className="flex items-center gap-3 tabular-nums">
+                    <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
+                      <div className="text-xl font-bold" style={{ color: primaryColor }}>
+                        {phase5Countdown.days || countdown.days}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wider opacity-70">
+                        {tLabel(guestLang, 'countdown_days')}
+                      </div>
+                    </div>
+                    <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
+                      <div className="text-xl font-bold" style={{ color: primaryColor }}>
+                        {phase5Countdown.hours || countdown.hours}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wider opacity-70">
+                        {tLabel(guestLang, 'countdown_hours')}
+                      </div>
+                    </div>
+                    <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
+                      <div className="text-xl font-bold" style={{ color: primaryColor }}>
+                        {phase5Countdown.minutes}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wider opacity-70">
+                        {tLabel(guestLang, 'countdown_minutes')}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs opacity-80">
-                    {customSubtitle ||
-                      (guestLang === 'hi'
-                        ? phase5Countdown.headlineHi
-                        : phase5Countdown.headlineEn)}
+                ) : (
+                  <div
+                    className="px-4 py-2 rounded-xl border text-xs font-bold"
+                    style={{ borderColor: accentColor, color: primaryColor, backgroundColor: canvasBg }}
+                  >
+                    {phase5Countdown.phase === 'celebration_day'
+                      ? guestLang === 'hi'
+                        ? 'शुभ उत्सव आज है!'
+                        : 'Auspicious Celebration Today!'
+                      : tLabel(guestLang, 'post_celebration_badge')}
                   </div>
-                  <div className="text-[11px] opacity-65 mt-0.5">
-                    {guestLang === 'hi'
-                      ? phase5Countdown.sublineHi
-                      : phase5Countdown.sublineEn}
-                  </div>
-                </div>
+                )}
               </div>
-              {phase5Countdown.phase === 'upcoming' ? (
-                <div className="flex items-center gap-3 tabular-nums">
-                  <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
-                    <div className="text-xl font-bold" style={{ color: primaryColor }}>
-                      {phase5Countdown.days || countdown.days}
-                    </div>
-                    <div className="text-[10px] uppercase tracking-wider opacity-70">
-                      {tLabel(guestLang, 'countdown_days')}
-                    </div>
-                  </div>
-                  <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
-                    <div className="text-xl font-bold" style={{ color: primaryColor }}>
-                      {phase5Countdown.hours || countdown.hours}
-                    </div>
-                    <div className="text-[10px] uppercase tracking-wider opacity-70">
-                      {tLabel(guestLang, 'countdown_hours')}
-                    </div>
-                  </div>
-                  <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
-                    <div className="text-xl font-bold" style={{ color: primaryColor }}>
-                      {phase5Countdown.minutes}
-                    </div>
-                    <div className="text-[10px] uppercase tracking-wider opacity-70">
-                      {tLabel(guestLang, 'countdown_minutes')}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  className="px-4 py-2 rounded-xl border text-xs font-bold"
-                  style={{ borderColor: accentColor, color: primaryColor, backgroundColor: canvasBg }}
-                >
-                  {phase5Countdown.phase === 'celebration_day'
-                    ? guestLang === 'hi'
-                      ? 'शुभ उत्सव आज है!'
-                      : 'Auspicious Celebration Today!'
-                    : tLabel(guestLang, 'post_celebration_badge')}
-                </div>
-              )}
-            </div>
-          </section>
+            </section>
+          </CanvasInteractiveElement>
         );
 
       case 'schedule': {
@@ -2985,7 +3101,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         );
 
       case 'wishlist': {
-        if (!orderedEnabledSections.some((s) => s.id === 'wishlist')) return null;
+        if (!bypassEnabledCheck && !orderedEnabledSections.some((s) => s.id === 'wishlist')) return null;
         const wishlistAppearance = normalizeWishlistAppearanceConfig(
           resolvedConfig.wishlistAppearance,
           customHeading,
@@ -3765,28 +3881,36 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         const footerGreeting =
           resolvedConfig.creativeStudio?.footerMessage ||
           (guestLang === 'hi' ? 'सस्नेह,' : 'With love,');
+        const footerVariant = resolvedConfig.footerVariant || 'signature-classic';
         return (
-          <footer
+          <CanvasInteractiveElement
             key="footer"
-            data-celebration-footer="true"
-            data-creative-element="section:footer"
-            onClick={() => {
-              if (isCreativeCanvas) {
-                onSelectCreativeElement?.({
-                  kind: 'section',
-                  elementId: 'section:footer',
-                  sectionId: 'footer',
-                  label: 'Website Footer',
-                });
-              }
+            elementId="section:footer"
+            creativeConfigOverride={resolvedConfig.creativeStudio}
+            viewportOverride={studioViewport}
+            enableResize={false}
+            selection={{
+              kind: 'section',
+              elementId: 'section:footer',
+              sectionId: 'footer',
+              label: 'Website Footer',
             }}
-            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t text-center space-y-3 ${creativeSectionStyle.className} ${
-              isCreativeCanvas && selectedCreativeElementId === 'section:footer'
-                ? 'ring-2 ring-inset ring-[#782F40]'
-                : ''
-            }`}
-            style={{ borderColor, ...creativeSectionStyle.style }}
           >
+            <footer
+              data-celebration-footer="true"
+              data-footer-variant={footerVariant}
+              data-creative-element="section:footer"
+              className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${
+                footerVariant === 'compact-minimal' ? 'py-6' : 'py-10'
+              } border-t text-center space-y-3 ${creativeSectionStyle.className}`}
+              style={{
+                borderColor:
+                  footerVariant === 'royal-emblem' ? accentColor : borderColor,
+                backgroundColor:
+                  footerVariant === 'royal-emblem' ? `${activeTheme.surfaceBg}AA` : undefined,
+                ...creativeSectionStyle.style,
+              }}
+            >
             <div className="space-y-1">
               {isCreativeCanvas && inlineCanvasField === 'footerMessage' ? (
                 <input
@@ -3890,7 +4014,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </>
               )}
             </div>
-          </footer>
+            </footer>
+          </CanvasInteractiveElement>
         );
       }
 
@@ -3899,14 +4024,35 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     }
   };
 
+  const isBlankCanvasMode =
+    resolvedConfig.creativeStudio?.canvasState === 'blank_empty' ||
+    Boolean(resolvedConfig.creativeStudio?.isBlankCanvas);
+
+  const blankCanvasBlocks = useMemo(
+    () =>
+      [...customBlocksList]
+        .filter((b) => isCreativeCanvas || b.enabled !== false)
+        .sort((a, b) => (a.orderIndex ?? a.order ?? 0) - (b.orderIndex ?? b.order ?? 0)),
+    [customBlocksList, isCreativeCanvas]
+  );
+
   return (
     <div
       data-disable-animations={!effectiveAnimationsEnabled ? 'true' : 'false'}
       data-backdrop-preset={resolvedConfig.backgroundConfig?.presetId || 'clean-ivory'}
-      data-backdrop-style={resolvedConfig.backgroundConfig?.styleType || 'solid_ivory'}
+      data-backdrop-style={resolvedConfig.backgroundConfig?.styleType || 'solid'}
       data-active-animation={effectiveAnimationsEnabled ? activeAnimationId : 'disabled'}
       data-cover-layout={coverLayout}
-      className={`min-h-screen ${bodyFontClass} relative ${isStudioPreview && effectiveAnimationsEnabled ? animationEntranceClass : ''}`}
+      data-design-preset={resolvedConfig.designPresetId || ''}
+      data-composition={resolvedConfig.compositionType || ''}
+      data-canvas-state={isBlankCanvasMode ? 'blank_empty' : 'designed'}
+      className={`min-h-screen ${bodyFontClass} ${
+        resolvedConfig.fontScale === 'compact'
+          ? 'text-[15px]'
+          : resolvedConfig.fontScale === 'editorial'
+          ? 'text-[17px]'
+          : ''
+      } relative ${isStudioPreview && effectiveAnimationsEnabled ? animationEntranceClass : ''}`}
       style={{ ...backgroundPatternStyle, color: textColor }}
     >
       {/* Ceremonial Royal Curtain Entrance (Non-blocking, dismissible, reduced-motion safe) */}
@@ -3990,25 +4136,140 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       )}
 
-      {/* Festive Top Ribbon Accent */}
-      <div
-        className="h-2 w-full"
-        style={{
-          background: `linear-gradient(90deg, ${primaryColor} 0%, ${accentColor} 50%, ${secondaryAccentColor} 100%)`,
-        }}
-      />
+      {isBlankCanvasMode ? (
+        <main
+          data-blank-canvas="true"
+          data-canvas-state="blank_empty"
+          className="relative min-h-[72vh] max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6"
+        >
+          {blankCanvasBlocks.length === 0 ? (
+            isCreativeCanvas ? (
+              <div
+                data-testid="blank-canvas-empty-state"
+                className="min-h-[58vh] rounded-2xl border-2 border-dashed border-[#B89A5E]/65 bg-white/55 flex flex-col items-center justify-center p-8 text-center space-y-4"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-[#782F40]/10 text-[#782F40] flex items-center justify-center">
+                  <Plus className="w-6 h-6" />
+                </div>
+                <div className="space-y-1.5 max-w-md">
+                  <h2 className={`${headingFontClass} text-2xl font-bold text-[#1C1412]`}>
+                    Blank Celebration Canvas
+                  </h2>
+                  <p className="text-xs text-[#1C1412]/70 leading-relaxed">
+                    Start freely from an empty canvas. Add headings, photographs, layouts, RSVP, Itinerary, or Gift Wishlist modules anywhere you choose.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="blank-canvas-add-element-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onBlankCanvasAddElement) {
+                      onBlankCanvasAddElement();
+                    } else {
+                      onInsertCustomBlockAtSlot?.('after_hero');
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Element to Canvas</span>
+                </button>
+              </div>
+            ) : (
+              <div
+                data-testid="blank-canvas-empty-public"
+                className="min-h-[65vh] flex flex-col items-center justify-center p-8 text-center"
+              >
+                {isAuthorizedOwnerOrAdmin && (
+                  <p className="text-xs opacity-50">
+                    Blank Canvas active — add elements inside Manual Mode to populate this celebration page.
+                  </p>
+                )}
+              </div>
+            )
+          ) : (
+            <div className="space-y-6">
+              <CreativeCustomBlockRenderer
+                blocks={blankCanvasBlocks}
+                creativeConfig={resolvedConfig.creativeStudio}
+                studioViewport={studioViewport}
+                primaryColor={primaryColor}
+                accentColor={accentColor}
+                canvasBg={canvasBg}
+                surfaceBg={activeTheme.surfaceBg}
+                textColor={textColor}
+                borderColor={borderColor}
+                headingFontClass={headingFontClass}
+                bodyFontClass={bodyFontClass}
+                celebrationTitleDisplay={resolvedConfig.celebrationTitle || activeProfile.shortTag}
+                celebrationDateDisplay={demoData.weddingDate}
+                honoreeDisplayName={demoData.coupleNames}
+                defaultInitials={celebrationInitials}
+                galleryPhotos={demoData.gallery}
+                isDarkTheme={Boolean(activeTheme.isDarkTheme)}
+                isCreativeCanvas={isCreativeCanvas}
+                selectedElementId={selectedCreativeElementId}
+                onSelectElement={onSelectCreativeElement}
+                onUpdateBlockText={onUpdateCustomBlockText}
+                onMoveBlock={onMoveCustomBlock}
+                onDuplicateBlock={onDuplicateCustomBlock}
+                onToggleBlockVisibility={onToggleCustomBlockVisibility}
+                onRemoveBlock={onRemoveCustomBlock}
+                onInsertBlockAtSlot={
+                  isCreativeCanvas
+                    ? () =>
+                        onBlankCanvasAddElement
+                          ? onBlankCanvasAddElement()
+                          : onInsertCustomBlockAtSlot?.('after_hero')
+                    : undefined
+                }
+                renderFunctionalModule={renderBlankCanvasModule}
+              />
+            </div>
+          )}
+        </main>
+      ) : (
+        <>
+          {/* Festive Top Ribbon Accent */}
+          <div
+            className="h-2 w-full"
+            style={{
+              background: `linear-gradient(90deg, ${primaryColor} 0%, ${accentColor} 50%, ${secondaryAccentColor} 100%)`,
+            }}
+          />
 
-      {/* PERSONALISED CELEBRATION HEADER + LANGUAGE SWITCHER + SHARE ACTION */}
-      <nav
-        aria-label="Celebration navigation"
-        data-celebration-header="true"
-        className="sticky top-0 z-30 border-b px-4 sm:px-6 lg:px-8 py-2.5 backdrop-blur-md"
-        style={{
-          backgroundColor: `${activeTheme.surfaceBg}EB`,
-          borderColor,
-        }}
-      >
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+          {/* PERSONALISED CELEBRATION HEADER + LANGUAGE SWITCHER + SHARE ACTION */}
+          <nav
+            aria-label="Celebration navigation"
+            data-celebration-header="true"
+            data-nav-style={resolvedConfig.navStyle || 'ivory-sticky'}
+            className={`sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-2.5 backdrop-blur-md ${
+              resolvedConfig.navStyle === 'minimal-transparent'
+                ? 'border-b border-transparent'
+                : resolvedConfig.navStyle === 'royal-bordered'
+                ? 'border-b-2'
+                : resolvedConfig.navStyle === 'editorial-bar'
+                ? 'border-b uppercase tracking-wide'
+                : 'border-b'
+            }`}
+            style={{
+              backgroundColor:
+                resolvedConfig.navStyle === 'dark-velvet'
+                  ? 'rgba(26, 16, 20, 0.94)'
+                  : resolvedConfig.navStyle === 'minimal-transparent'
+                  ? 'rgba(255,255,255,0.45)'
+                  : `${activeTheme.surfaceBg}EB`,
+              color:
+                resolvedConfig.navStyle === 'dark-velvet' ? '#FAF7F2' : undefined,
+              borderColor:
+                resolvedConfig.navStyle === 'royal-bordered' ||
+                resolvedConfig.navStyle === 'dark-velvet'
+                  ? accentColor
+                  : borderColor,
+            }}
+          >
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           {/* Left: Personalised Celebration Identity + Subtle Quick Navigation */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             {effectiveHeaderMode !== 'none' && (
@@ -4549,7 +4810,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               {sec.id === 'wishlist' && renderCustomBlocksSlot('after_wishlist')}
             </React.Fragment>
           ))}
-        </main>
+          </main>
+        )}
+        </>
       )}
 
       {/* FLOATING VISITOR-CONSENTED BACKGROUND MUSIC WIDGET */}

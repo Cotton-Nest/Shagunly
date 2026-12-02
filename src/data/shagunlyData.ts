@@ -15,6 +15,12 @@ import {
   type WebsiteFontPairingId,
   type WebsiteThemeTierCategory,
 } from './websiteThemes';
+export type {
+  WebsiteAnimationId,
+  WebsiteBackgroundPresetId,
+  WebsiteCoverLayoutId,
+  WebsiteFontPairingId,
+};
 import type {
   HeroDesignId,
   HeroDividerId,
@@ -156,9 +162,20 @@ export interface CoverImageTransform {
   overlayOpacityPct: number;
 }
 
+export type WebsiteBackgroundStyleType =
+  | 'solid'
+  | 'gradient'
+  | 'pattern'
+  | 'texture'
+  | 'custom_image';
+
 export interface WebsiteBackgroundConfig {
-  styleType: 'solid' | 'gradient' | 'pattern' | 'custom_image';
+  styleType: WebsiteBackgroundStyleType;
   presetId: WebsiteBackgroundPresetId;
+  gradientCss?: string;
+  patternScalePct?: number;
+  backgroundPosition?: 'center' | 'top' | 'bottom' | 'repeat';
+  opacityPct?: number;
   customImageUrl?: string;
   customImageBrightnessPct?: number;
   overlayColor?: string;
@@ -406,6 +423,8 @@ export interface GalleryPhoto {
   orderIndex: number;
 }
 
+export type CelebrationPhoto = GalleryPhoto;
+
 export interface RelationshipMilestone {
   id: string;
   year: string;
@@ -497,6 +516,13 @@ export interface TenantThemeConfig {
   /** Phase 8.6 Split-Screen Studio: optional custom celebration title & time metadata */
   celebrationTitle?: string;
   celebrationTime?: string;
+  /** Independent 30 Complete Auto Mode Website Design Presets & 12 Structural Compositions */
+  designPresetId?: string;
+  compositionType?: string;
+  navStyle?: string;
+  countdownStyle?: string;
+  footerVariant?: string;
+  heroImageWidthMode?: 'compact' | 'standard' | 'wide' | 'full';
   /** Independent Header & Hero Design Architecture (30 designs, 15 frames, 25 dividers) */
   heroDesignId?: HeroDesignId;
   heroDesignVersion?: number;
@@ -504,8 +530,8 @@ export interface TenantThemeConfig {
   heroDividerId?: HeroDividerId;
   heroTagline?: string;
   heroAnimatedDivider?: boolean;
-  heroPhotoPlacement?: 'auto' | 'top' | 'left' | 'right' | 'background';
-  heroDecorIntensity?: 'minimal' | 'balanced' | 'grand';
+  heroPhotoPlacement?: 'auto' | 'top' | 'left' | 'right' | 'center' | 'background';
+  heroDecorIntensity?: 'minimal' | 'balanced' | 'ornate' | 'grand';
   /** Premium Minimal Gift Wishlist Appearance Configuration */
   wishlistAppearance?: WishlistAppearanceConfig;
   /** Phase 8.6: Canva-Inspired Creative Studio Block & Element Overrides */

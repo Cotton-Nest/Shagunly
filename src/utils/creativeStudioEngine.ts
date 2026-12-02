@@ -73,16 +73,33 @@ export type CreativeStudioLeftToolId =
 export type CreativeBlockType =
   | 'heading'
   | 'paragraph'
+  | 'celebration_name'
+  | 'honoree_names'
+  | 'celebration_date'
   | 'photograph'
+  | 'gallery'
   | 'photo_text'
   | 'decorative_divider'
+  | 'decorative_graphic'
   | 'spacer'
+  | 'container'
   | 'button'
   | 'two_column'
   | 'three_column'
   | 'quote'
   | 'monogram'
-  | 'decorative_shape';
+  | 'decorative_shape'
+  | 'countdown'
+  | 'itinerary'
+  | 'location'
+  | 'rsvp'
+  | 'our_moments'
+  | 'digital_invitation'
+  | 'gift_wishlist'
+  | 'direct_shagun'
+  | 'guestbook'
+  | 'memories_book'
+  | 'footer';
 
 export type CreativeBlockPlacementSlot =
   | 'after_hero'
@@ -236,6 +253,26 @@ export type CreativeShapeVariantId =
   | 'golden-pill-banner'
   | 'mandala-badge';
 
+export type CreativeGraphicVariantId =
+  | 'kalash-crest'
+  | 'diya-trio'
+  | 'lotus-garland'
+  | 'mandala-corner'
+  | 'paisley-arch';
+
+export interface CreativeElementLayoutConfig {
+  positionMode?: 'flow' | 'free';
+  /** Horizontal offset as percentage (-45% to +45% from flow anchor) */
+  xPct?: number;
+  /** Vertical offset in px (-320 to +320) */
+  offsetY?: number;
+  anchor?: 'left' | 'center' | 'right';
+  widthPct?: number;
+  heightPx?: number;
+  aspectLock?: boolean;
+  zIndex?: number;
+}
+
 export interface CreativeCustomBlock {
   id: string;
   type: CreativeBlockType;
@@ -244,6 +281,7 @@ export interface CreativeCustomBlock {
   slot?: CreativeBlockPlacementSlot;
   orderIndex: number;
   order?: number;
+  zIndex?: number;
   enabled: boolean;
   locked?: boolean;
   /** Content payload (strictly sanitized text & HTTPS/local media URLs) */
@@ -257,7 +295,8 @@ export interface CreativeCustomBlock {
   buttonLabel?: string;
   buttonTargetSection?: WebsiteSectionId | 'wishlist' | 'top';
   dividerId?: HeroDividerId;
-  spacerHeightPx?: number; // 16 - 160
+  graphicVariant?: CreativeGraphicVariantId;
+  spacerHeightPx?: number; // 16 - 240
   monogramInitials?: string;
   monogramStyle?: MonogramStyleId | string;
   shapeVariant?: CreativeShapeVariantId;
@@ -343,14 +382,25 @@ export interface CreativeDeviceOverrideMap {
   textStyles?: Partial<Record<EditableTextFieldKey, CreativeTextElementStyle>>;
   photoStyles?: Partial<Record<EditablePhotoFieldKey, CreativePhotoElementStyle>>;
   sectionStyles?: Partial<Record<WebsiteSectionId | 'hero', CreativeSectionStyleOverride>>;
+  elementLayouts?: Record<string, CreativeElementLayoutConfig>;
 }
 
 export interface CreativeStudioDesignConfig {
   version: 1;
   lastEditedMode?: WebsiteEditorMode;
+  canvasState?: 'default' | 'designed' | 'blank_empty';
+  designPresetId?: string;
+  compositionType?: string;
   isBlankCanvas?: boolean;
-  manualStartOption?: 'customise_current' | 'blank_canvas';
+  manualStartOption?:
+    | 'auto_design'
+    | 'manual_design'
+    | 'customise_current'
+    | 'blank_canvas';
   canvasZoomPct?: number;
+  gridSnapEnabled?: boolean;
+  /** Per-element responsive position, dimensions & stacking z-index overrides */
+  elementLayouts?: Record<string, CreativeElementLayoutConfig>;
   /** Per-field text typography & colour overrides */
   textStyles: Partial<Record<EditableTextFieldKey, CreativeTextElementStyle>>;
   /** Per-field photograph crop, frame, radius, focal point & opacity overrides */
@@ -421,15 +471,16 @@ export interface CreativeBlockCatalogMeta {
   shortDescription: string;
   minTierOrder: number;
   tierBadge: string;
-  category: 'typography' | 'media' | 'layout' | 'decorative';
+  category: 'typography' | 'media' | 'layout' | 'decorative' | 'modules';
 }
 
 export const CREATIVE_BLOCK_LIBRARY_CATALOG: ReadonlyArray<CreativeBlockCatalogMeta> = [
+  // 1. Typography Elements
   {
     type: 'heading',
     label: 'Heading',
     description: 'Editorial display heading with custom font, colour & alignment.',
-    shortDescription: 'Editorial display heading with custom font, colour & alignment.',
+    shortDescription: 'Display heading with full typography & alignment control.',
     minTierOrder: 0,
     tierBadge: 'Shubh+',
     category: 'typography',
@@ -438,100 +489,256 @@ export const CREATIVE_BLOCK_LIBRARY_CATALOG: ReadonlyArray<CreativeBlockCatalogM
     type: 'paragraph',
     label: 'Paragraph',
     description: 'Storytelling note, family blessing, or hospitality paragraph.',
-    shortDescription: 'Storytelling note, family blessing, or hospitality paragraph.',
+    shortDescription: 'Storytelling note, blessing or welcome copy block.',
     minTierOrder: 0,
     tierBadge: 'Shubh+',
     category: 'typography',
   },
   {
-    type: 'photograph',
-    label: 'Photograph',
-    description: 'Framed responsive photograph with focal point, zoom & radius controls.',
-    shortDescription: 'Framed responsive photograph with focal point, zoom & radius controls.',
+    type: 'celebration_name',
+    label: 'Celebration Name',
+    description: 'Auspicious occasion title connected dynamically to celebration details.',
+    shortDescription: 'Dynamic occasion title connected to celebration details.',
     minTierOrder: 0,
     tierBadge: 'Shubh+',
-    category: 'media',
-  },
-  {
-    type: 'photo_text',
-    label: 'Photo & Text Combination',
-    description: 'Split editorial spotlight pairing a portrait with a personal story.',
-    shortDescription: 'Split editorial spotlight pairing a portrait with a personal story.',
-    minTierOrder: 2,
-    tierBadge: 'Saubhagya+',
-    category: 'layout',
-  },
-  {
-    type: 'decorative_divider',
-    label: 'Decorative Divider',
-    description: 'Heritage ornamental motif separating celebration chapters.',
-    shortDescription: 'Heritage ornamental motif separating celebration chapters.',
-    minTierOrder: 0,
-    tierBadge: 'Shubh+',
-    category: 'decorative',
-  },
-  {
-    type: 'spacer',
-    label: 'Spacer',
-    description: 'Adjustable responsive breathing room between sections.',
-    shortDescription: 'Adjustable responsive breathing room between sections.',
-    minTierOrder: 0,
-    tierBadge: 'Shubh+',
-    category: 'layout',
-  },
-  {
-    type: 'button',
-    label: 'Action Button',
-    description: 'Navigational button jumping smoothly to RSVP, Schedule, or Wishlist.',
-    shortDescription: 'Navigational button jumping smoothly to RSVP, Schedule, or Wishlist.',
-    minTierOrder: 1,
-    tierBadge: 'Samriddhi+',
     category: 'typography',
   },
   {
-    type: 'two_column',
-    label: 'Two-Column Content',
-    description: 'Balanced two-column layout for family highlights or ceremony notes.',
-    shortDescription: 'Balanced two-column layout for family highlights or ceremony notes.',
-    minTierOrder: 3,
-    tierBadge: 'Utsav+',
-    category: 'layout',
+    type: 'honoree_names',
+    label: 'Honoree Names',
+    description: 'Featured couple or honoree display lockup rendered at full prominence.',
+    shortDescription: 'Featured couple or honoree names display lockup.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'typography',
   },
   {
-    type: 'three_column',
-    label: 'Three-Column Content',
-    description: 'Three-card responsive grid for travel tips, dress codes, or moments.',
-    shortDescription: 'Three-card responsive grid for travel tips, dress codes, or moments.',
-    minTierOrder: 3,
-    tierBadge: 'Utsav+',
-    category: 'layout',
+    type: 'celebration_date',
+    label: 'Celebration Date',
+    description: 'Formatted auspicious date & city badge synced with celebration schedule.',
+    shortDescription: 'Formatted auspicious date & city badge.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'typography',
   },
   {
     type: 'quote',
     label: 'Quote / Blessing',
     description: 'Highlighted poetic verse, shloka, or couple quote with attribution.',
-    shortDescription: 'Highlighted poetic verse, shloka, or couple quote with attribution.',
-    minTierOrder: 2,
-    tierBadge: 'Saubhagya+',
+    shortDescription: 'Highlighted poetic verse or family blessing.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
     category: 'typography',
+  },
+  // 2. Visual & Decorative Elements
+  {
+    type: 'photograph',
+    label: 'Photograph',
+    description: 'Framed responsive photograph with focal point, zoom & radius controls.',
+    shortDescription: 'Framed responsive photo with crop & frame controls.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'media',
+  },
+  {
+    type: 'gallery',
+    label: 'Photo Gallery',
+    description: 'Multi-photo grid rendering your curated celebration gallery images.',
+    shortDescription: 'Multi-photo gallery grid synced with Gallery photos.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'media',
   },
   {
     type: 'monogram',
-    label: 'Personalised Monogram',
+    label: 'Monogram',
     description: 'Royal crest or floral seal showcasing honoree initials.',
-    shortDescription: 'Royal crest or floral seal showcasing honoree initials.',
-    minTierOrder: 2,
-    tierBadge: 'Saubhagya+',
+    shortDescription: 'Royal crest or floral seal showing honoree initials.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
     category: 'decorative',
   },
   {
     type: 'decorative_shape',
-    label: 'Decorative Shape Accent',
+    label: 'Shape',
     description: 'Subtle architectural arch, lotus medallion, or golden banner accent.',
-    shortDescription: 'Subtle architectural arch, lotus medallion, or golden banner accent.',
-    minTierOrder: 2,
-    tierBadge: 'Saubhagya+',
+    shortDescription: 'Architectural arch, diamond or golden banner shape.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
     category: 'decorative',
+  },
+  {
+    type: 'decorative_graphic',
+    label: 'Decorative Graphic',
+    description: 'Sacred Kalash, Diya, Lotus or Mandala heirloom SVG illustration.',
+    shortDescription: 'Sacred Indian Kalash, Diya or Mandala graphic.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'decorative',
+  },
+  {
+    type: 'decorative_divider',
+    label: 'Divider',
+    description: 'Heritage ornamental motif separating celebration chapters.',
+    shortDescription: 'Ornamental motif separating celebration chapters.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'decorative',
+  },
+  {
+    type: 'button',
+    label: 'Button',
+    description: 'Navigational button jumping smoothly to RSVP, Schedule, or Wishlist.',
+    shortDescription: 'Interactive CTA button linking to any section.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'typography',
+  },
+  // 3. Layout Elements
+  {
+    type: 'spacer',
+    label: 'Spacer',
+    description: 'Adjustable responsive breathing room between sections.',
+    shortDescription: 'Adjustable responsive vertical breathing room.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'layout',
+  },
+  {
+    type: 'container',
+    label: 'Container Card',
+    description: 'Styled framing container with custom background, border, radius & padding.',
+    shortDescription: 'Framed content card with custom surface & border.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'layout',
+  },
+  {
+    type: 'two_column',
+    label: 'Two Columns',
+    description: 'Balanced two-column layout for family highlights or ceremony notes.',
+    shortDescription: 'Balanced two-column content grid.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'layout',
+  },
+  {
+    type: 'three_column',
+    label: 'Three Columns',
+    description: 'Three-card responsive grid for travel tips, dress codes, or moments.',
+    shortDescription: 'Balanced three-column content grid.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'layout',
+  },
+  {
+    type: 'photo_text',
+    label: 'Photo & Text',
+    description: 'Split editorial spotlight pairing a portrait with a personal story.',
+    shortDescription: 'Split portrait and story spotlight.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'layout',
+  },
+  // 4. Integrated Celebration Modules (Reusable Validated Renderers)
+  {
+    type: 'countdown',
+    label: 'Countdown',
+    description: 'Live auspicious countdown timer to your celebration date.',
+    shortDescription: 'Live celebration countdown timer.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'itinerary',
+    label: 'Itinerary',
+    description: 'Displays all configured ceremonies, timings, attire & venue notes.',
+    shortDescription: 'Complete celebration itinerary & ceremony schedule.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'location',
+    label: 'Location & Venue',
+    description: 'Venue details & Google Maps directions (honouring privacy flags).',
+    shortDescription: 'Venue card & map link (privacy-aware).',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'rsvp',
+    label: 'RSVP Module',
+    description: 'Private /rsvp/:token guest invitation module.',
+    shortDescription: 'Protected token-based guest RSVP section.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'our_moments',
+    label: 'Our Moments / Story',
+    description: 'Honoree narrative excerpt, full story & family milestones timeline.',
+    shortDescription: 'Our story & timeline milestones showcase.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'digital_invitation',
+    label: 'Digital Invitation',
+    description: 'Showcases your synchronised ShagunShri Digital Invitation Card.',
+    shortDescription: 'Linked Web Invitation Card viewer.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'gift_wishlist',
+    label: 'Gift Wishlist',
+    description: 'Validated minimal gift wishlist cards with View Wish detail modal.',
+    shortDescription: 'Protected gift wishlist cards & View Wish flow.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'direct_shagun',
+    label: 'Direct Shagun',
+    description: '0% commission Direct UPI gifting section protected by Secure QR Lock.',
+    shortDescription: 'Protected 0% commission Direct UPI gifting module.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'guestbook',
+    label: 'Guestbook',
+    description: 'Moderated celebration guest blessings & congratulatory messages.',
+    shortDescription: 'Guestbook blessings wall & message form.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'memories_book',
+    label: 'Memories Book',
+    description: 'Moderated keepsake photography wall & timeline contributed by guests.',
+    shortDescription: 'Keepsake Memories Book photo & blessing timeline.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
+  },
+  {
+    type: 'footer',
+    label: 'Website Footer',
+    description: 'Closing signature, ShagunShri attribution & safety reporting footer.',
+    shortDescription: 'Celebration website closing footer & legal notice.',
+    minTierOrder: 0,
+    tierBadge: 'Shubh+',
+    category: 'modules',
   },
 ];
 
@@ -609,7 +816,10 @@ export function sanitizeCreativeMediaUrl(
 export const DEFAULT_CREATIVE_STUDIO_CONFIG: CreativeStudioDesignConfig = {
   version: 1,
   lastEditedMode: 'quick_builder',
+  canvasState: 'default',
   canvasZoomPct: 100,
+  gridSnapEnabled: true,
+  elementLayouts: {},
   textStyles: {},
   photoStyles: {},
   buttonStyles: {},
@@ -647,6 +857,7 @@ export function createDefaultCustomBlock(
     slot: placement,
     orderIndex,
     order: orderIndex,
+    zIndex: 10 + orderIndex,
     enabled: true,
     locked: false,
   };
@@ -675,6 +886,40 @@ export function createDefaultCustomBlock(
           lineHeight: 'relaxed',
         },
       };
+    case 'celebration_name':
+      return {
+        ...base,
+        headingText: '',
+        textStyle: {
+          fontFamily: 'jakarta',
+          fontSize: 'sm',
+          fontWeight: 'semibold',
+          letterSpacing: 'widest',
+          textAlign: 'center',
+        },
+      };
+    case 'honoree_names':
+      return {
+        ...base,
+        headingText: '',
+        textStyle: {
+          fontFamily: 'cormorant',
+          fontSize: '5xl',
+          fontWeight: 'bold',
+          textAlign: 'center',
+        },
+      };
+    case 'celebration_date':
+      return {
+        ...base,
+        headingText: '',
+        textStyle: {
+          fontFamily: 'jakarta',
+          fontSize: 'base',
+          fontWeight: 'medium',
+          textAlign: 'center',
+        },
+      };
     case 'photograph':
       return {
         ...base,
@@ -689,6 +934,12 @@ export function createDefaultCustomBlock(
           opacityPct: 100,
           widthConstraint: 'standard',
         },
+      };
+    case 'gallery':
+      return {
+        ...base,
+        headingText: 'Celebration Photo Gallery',
+        bodyText: 'Highlights & cherished moments captured with family.',
       };
     case 'photo_text':
       return {
@@ -712,10 +963,25 @@ export function createDefaultCustomBlock(
         ...base,
         dividerId: HERO_DECORATIVE_DIVIDERS[0]?.id || 'hairline-gold',
       };
+    case 'decorative_graphic':
+      return {
+        ...base,
+        graphicVariant: 'kalash-crest',
+        headingText: 'Shubh Aagman',
+      };
     case 'spacer':
       return {
         ...base,
         spacerHeightPx: 48,
+      };
+    case 'container':
+      return {
+        ...base,
+        headingText: 'Invitation Highlight',
+        bodyText:
+          'Customise this framed container card with your own background colour, spacing, border radius, and text alignment.',
+        paddingScale: 'lg',
+        borderRadiusPx: 16,
       };
     case 'button':
       return {
@@ -789,13 +1055,29 @@ export function createDefaultCustomBlock(
         headingText: 'Together With Our Families',
       };
     case 'decorative_shape':
-    default:
       return {
         ...base,
         shapeVariant: 'lotus-medallion',
         headingText: 'Shubh Muhurat & Blessings',
         bodyText: 'Your presence and warm wishes are the greatest blessing to our family.',
       };
+    case 'countdown':
+    case 'itinerary':
+    case 'location':
+    case 'rsvp':
+    case 'our_moments':
+    case 'digital_invitation':
+    case 'gift_wishlist':
+    case 'direct_shagun':
+    case 'guestbook':
+    case 'memories_book':
+    case 'footer':
+      return {
+        ...base,
+        headingText: '',
+      };
+    default:
+      return base;
   }
 }
 
@@ -805,6 +1087,7 @@ export function normalizeCreativeStudioConfig(
   if (!raw || typeof raw !== 'object') {
     return {
       ...DEFAULT_CREATIVE_STUDIO_CONFIG,
+      elementLayouts: {},
       textStyles: {},
       photoStyles: {},
       buttonStyles: {},
@@ -813,9 +1096,12 @@ export function normalizeCreativeStudioConfig(
     };
   }
 
+  const isBlank =
+    raw.canvasState === 'blank_empty' || Boolean(raw.isBlankCanvas);
+
   const customBlocks: CreativeCustomBlock[] = Array.isArray(raw.customBlocks)
     ? raw.customBlocks
-        .slice(0, 24)
+        .slice(0, 60)
         .map((blk, idx): CreativeCustomBlock => {
           const resolvedSlot: CreativeBlockPlacementSlot =
             CREATIVE_PLACEMENT_SLOT_OPTIONS.some((p) => p.id === (blk.slot || blk.placement))
@@ -837,6 +1123,7 @@ export function normalizeCreativeStudioConfig(
             slot: resolvedSlot,
             orderIndex: resolvedOrder,
             order: resolvedOrder,
+            zIndex: typeof blk.zIndex === 'number' ? blk.zIndex : 10 + idx,
             enabled: blk.enabled !== false,
             locked: Boolean(blk.locked),
             headingText:
@@ -875,9 +1162,10 @@ export function normalizeCreativeStudioConfig(
               blk.dividerId && HERO_DECORATIVE_DIVIDERS.some((d) => d.id === blk.dividerId)
                 ? blk.dividerId
                 : HERO_DECORATIVE_DIVIDERS[0]?.id || 'hairline-gold',
+            graphicVariant: blk.graphicVariant || 'kalash-crest',
             spacerHeightPx:
               typeof blk.spacerHeightPx === 'number'
-                ? Math.max(16, Math.min(160, Math.round(blk.spacerHeightPx)))
+                ? Math.max(16, Math.min(240, Math.round(blk.spacerHeightPx)))
                 : 48,
             monogramInitials:
               blk.monogramInitials !== undefined
@@ -926,10 +1214,25 @@ export function normalizeCreativeStudioConfig(
       raw.lastEditedMode === 'creative_studio' || raw.lastEditedMode === 'manual'
         ? raw.lastEditedMode
         : 'quick_builder',
-    isBlankCanvas: Boolean(raw.isBlankCanvas),
+    canvasState: isBlank
+      ? 'blank_empty'
+      : raw.canvasState === 'designed'
+      ? 'designed'
+      : 'default',
+    designPresetId: raw.designPresetId,
+    compositionType: raw.compositionType,
+    isBlankCanvas: isBlank,
     manualStartOption:
-      raw.manualStartOption === 'blank_canvas' ? 'blank_canvas' : 'customise_current',
+      raw.manualStartOption === 'blank_canvas' || isBlank
+        ? 'blank_canvas'
+        : raw.manualStartOption === 'auto_design'
+        ? 'auto_design'
+        : raw.manualStartOption === 'manual_design'
+        ? 'manual_design'
+        : 'customise_current',
     canvasZoomPct: typeof raw.canvasZoomPct === 'number' ? raw.canvasZoomPct : 100,
+    gridSnapEnabled: raw.gridSnapEnabled ?? true,
+    elementLayouts: raw.elementLayouts ? { ...raw.elementLayouts } : {},
     textStyles: raw.textStyles ? { ...raw.textStyles } : {},
     photoStyles: raw.photoStyles ? { ...raw.photoStyles } : {},
     buttonStyles: raw.buttonStyles ? { ...raw.buttonStyles } : {},
@@ -946,14 +1249,15 @@ export function normalizeCreativeStudioConfig(
 
 /**
  * Checks whether the current website draft has manual visual customisations
- * (used when prompting before replacing customisations with a new template or blank canvas).
+ * (used when prompting before replacing customisations with a new design preset or blank canvas).
  */
 export function hasManualCustomisations(
   config?: CreativeStudioDesignConfig | null
 ): boolean {
   if (!config) return false;
-  if (config.isBlankCanvas) return true;
+  if (config.isBlankCanvas || config.canvasState === 'blank_empty') return true;
   if ((config.customBlocks || []).length > 0) return true;
+  if (Object.keys(config.elementLayouts || {}).length > 0) return true;
   if (Object.keys(config.textStyles || {}).length > 0) return true;
   if (Object.keys(config.photoStyles || {}).length > 0) return true;
   if (Object.keys(config.sectionStyles || {}).length > 0) return true;
@@ -965,13 +1269,168 @@ export function hasManualCustomisations(
         ov &&
         (Object.keys(ov.textStyles || {}).length > 0 ||
           Object.keys(ov.photoStyles || {}).length > 0 ||
-          Object.keys(ov.sectionStyles || {}).length > 0)
+          Object.keys(ov.sectionStyles || {}).length > 0 ||
+          Object.keys(ov.elementLayouts || {}).length > 0)
       ) {
         return true;
       }
     }
   }
   return false;
+}
+
+/**
+ * Resolves merged layout positioning, sizing, and z-order properties for any element.
+ * Applies responsive mobile horizontal clamping so elements never overflow on phones.
+ */
+export function resolveCreativeElementLayoutProps(
+  creativeConfig: CreativeStudioDesignConfig | null | undefined,
+  elementId: string,
+  viewport?: 'desktop' | 'tablet' | 'mobile'
+): {
+  layout: CreativeElementLayoutConfig;
+  wrapperStyle: React.CSSProperties;
+  hasCustomPositionOrSize: boolean;
+} {
+  const baseLayout = creativeConfig?.elementLayouts?.[elementId] || {};
+  const deviceLayout =
+    viewport && creativeConfig?.deviceOverrides?.[viewport]?.elementLayouts?.[elementId]
+      ? creativeConfig.deviceOverrides[viewport]!.elementLayouts![elementId]
+      : undefined;
+  const layerMetaZ = creativeConfig?.layerMeta?.[elementId]?.zIndex;
+
+  const merged: CreativeElementLayoutConfig = {
+    ...baseLayout,
+    ...(deviceLayout || {}),
+  };
+  if (typeof layerMetaZ === 'number' && typeof merged.zIndex !== 'number') {
+    merged.zIndex = layerMetaZ;
+  }
+
+  const rawXPct = typeof merged.xPct === 'number' ? merged.xPct : 0;
+  // Responsive mobile safety guard: clamp horizontal displacement tightly on narrow viewports
+  const safeXPct =
+    viewport === 'mobile'
+      ? Math.max(-18, Math.min(18, rawXPct))
+      : Math.max(-45, Math.min(45, rawXPct));
+  const safeOffsetY =
+    typeof merged.offsetY === 'number'
+      ? Math.max(-320, Math.min(320, merged.offsetY))
+      : 0;
+
+  const wrapperStyle: React.CSSProperties = {};
+  if (safeXPct !== 0 || safeOffsetY !== 0) {
+    wrapperStyle.transform = `translate3d(${safeXPct}%, ${safeOffsetY}px, 0)`;
+    wrapperStyle.position = 'relative';
+  }
+  if (typeof merged.widthPct === 'number' && merged.widthPct > 0) {
+    const safeWidth =
+      viewport === 'mobile'
+        ? Math.max(45, Math.min(100, merged.widthPct))
+        : Math.max(20, Math.min(100, merged.widthPct));
+    wrapperStyle.width = `${safeWidth}%`;
+    wrapperStyle.marginLeft = merged.anchor === 'left' ? '0px' : 'auto';
+    wrapperStyle.marginRight = merged.anchor === 'right' ? '0px' : 'auto';
+  }
+  if (typeof merged.heightPx === 'number' && merged.heightPx > 0) {
+    wrapperStyle.minHeight = `${Math.max(28, Math.min(900, Math.round(merged.heightPx)))}px`;
+  }
+  if (typeof merged.zIndex === 'number') {
+    wrapperStyle.zIndex = Math.max(1, Math.min(80, Math.round(merged.zIndex)));
+    if (!wrapperStyle.position) {
+      wrapperStyle.position = 'relative';
+    }
+  }
+
+  const hasCustomPositionOrSize =
+    safeXPct !== 0 ||
+    safeOffsetY !== 0 ||
+    typeof merged.widthPct === 'number' ||
+    typeof merged.heightPx === 'number' ||
+    typeof merged.zIndex === 'number';
+
+  return { layout: merged, wrapperStyle, hasCustomPositionOrSize };
+}
+
+export function applyCreativeElementLayoutPatch(
+  creativeConfig: CreativeStudioDesignConfig | null | undefined,
+  elementId: string,
+  patch: Partial<CreativeElementLayoutConfig> | null,
+  scope: 'all' | 'desktop' | 'tablet' | 'mobile' = 'all'
+): CreativeStudioDesignConfig {
+  const norm = normalizeCreativeStudioConfig(creativeConfig);
+  if (scope === 'all') {
+    const nextLayouts = { ...(norm.elementLayouts || {}) };
+    if (patch === null) {
+      delete nextLayouts[elementId];
+    } else {
+      nextLayouts[elementId] = {
+        ...(nextLayouts[elementId] || {}),
+        ...patch,
+      };
+    }
+    return {
+      ...norm,
+      lastEditedMode: 'creative_studio',
+      elementLayouts: nextLayouts,
+    };
+  }
+  const prevOv = norm.deviceOverrides || {};
+  const prevDev = prevOv[scope] || {};
+  const nextDevLayouts = { ...(prevDev.elementLayouts || {}) };
+  if (patch === null) {
+    delete nextDevLayouts[elementId];
+  } else {
+    nextDevLayouts[elementId] = {
+      ...(nextDevLayouts[elementId] || {}),
+      ...patch,
+    };
+  }
+  return {
+    ...norm,
+    lastEditedMode: 'creative_studio',
+    deviceOverrides: {
+      ...prevOv,
+      [scope]: {
+        ...prevDev,
+        elementLayouts: nextDevLayouts,
+      },
+    },
+  };
+}
+
+export function applyCreativeLayerZOrderStep(
+  creativeConfig: CreativeStudioDesignConfig | null | undefined,
+  elementId: string,
+  action: 'forward' | 'backward' | 'front' | 'back'
+): CreativeStudioDesignConfig {
+  const norm = normalizeCreativeStudioConfig(creativeConfig);
+  const currentZ =
+    norm.elementLayouts?.[elementId]?.zIndex ??
+    norm.layerMeta?.[elementId]?.zIndex ??
+    10;
+  let nextZ = currentZ;
+  if (action === 'forward') nextZ = Math.min(60, currentZ + 2);
+  else if (action === 'backward') nextZ = Math.max(1, currentZ - 2);
+  else if (action === 'front') nextZ = 50;
+  else if (action === 'back') nextZ = 1;
+
+  const withLayout = applyCreativeElementLayoutPatch(
+    norm,
+    elementId,
+    { zIndex: nextZ },
+    'all'
+  );
+  return {
+    ...withLayout,
+    layerMeta: {
+      ...(withLayout.layerMeta || {}),
+      [elementId]: {
+        ...(withLayout.layerMeta?.[elementId] || {}),
+        zIndex: nextZ,
+      },
+    },
+  };
 }
 
 /**
@@ -1449,6 +1908,64 @@ export function buildCreativeStudioLayerTree(
     };
   };
 
+  const isBlankCanvas =
+    creativeConfig?.canvasState === 'blank_empty' ||
+    Boolean(creativeConfig?.isBlankCanvas);
+
+  if (isBlankCanvas) {
+    const blankNodes: CreativeLayerNode[] = [
+      applyMeta(
+        {
+          id: 'layer:background',
+          label: 'Canvas Background',
+          kind: 'background',
+          parentGroup: 'hero',
+          visible: true,
+          enabled: true,
+          locked: false,
+          isProtected: false,
+          isProtectedModule: false,
+          canDuplicate: false,
+          canDelete: false,
+        },
+        1
+      ),
+    ];
+
+    const sortedBlocks = [...customBlocks].sort(
+      (a, b) => (a.orderIndex ?? a.order ?? 0) - (b.orderIndex ?? b.order ?? 0)
+    );
+    sortedBlocks.forEach((blk, bIdx) => {
+      const isProt =
+        blk.type === 'gift_wishlist' ||
+        blk.type === 'direct_shagun' ||
+        blk.type === 'rsvp' ||
+        blk.type === 'footer';
+      blankNodes.push(
+        applyMeta(
+          {
+            id: `block:${blk.id}`,
+            label: `${blk.label || blk.type.replace(/_/g, ' ')}`,
+            kind: isProt ? 'functional_module' : 'custom_block',
+            parentGroup: blk.type === 'footer' ? 'footer' : 'sections',
+            blockId: blk.id,
+            visible: blk.enabled !== false,
+            enabled: blk.enabled !== false,
+            locked: Boolean(blk.locked),
+            isProtected: isProt,
+            isProtectedModule: isProt,
+            canDuplicate: !isProt,
+            canDelete: true,
+            badge: isProt ? 'Protected' : undefined,
+          },
+          10 + bIdx
+        )
+      );
+    });
+
+    return blankNodes;
+  }
+
   const heroChildren: CreativeLayerNode[] = [
     applyMeta(
       {
@@ -1615,8 +2132,11 @@ export function buildCreativeStudioLayerTree(
 
   const nodes: CreativeLayerNode[] = [...heroChildren];
 
-  // Custom Blocks
-  customBlocks.forEach((blk, bIdx) => {
+  // Custom Blocks sorted by orderIndex
+  const sortedCustomBlocks = [...customBlocks].sort(
+    (a, b) => (a.orderIndex ?? a.order ?? 0) - (b.orderIndex ?? b.order ?? 0)
+  );
+  sortedCustomBlocks.forEach((blk, bIdx) => {
     nodes.push(
       applyMeta(
         {
@@ -1632,6 +2152,7 @@ export function buildCreativeStudioLayerTree(
           isProtectedModule: false,
           canDuplicate: true,
           canDelete: true,
+          zIndex: blk.zIndex ?? 10 + bIdx,
         },
         100 + bIdx
       )

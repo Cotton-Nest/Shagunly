@@ -47,8 +47,8 @@ export interface HeroDesignPickerProps {
   selectedDividerId?: HeroDividerId;
   heroTagline?: string;
   heroAnimatedDivider?: boolean;
-  heroPhotoPlacement?: 'auto' | 'top' | 'left' | 'right' | 'background';
-  heroDecorIntensity?: 'minimal' | 'balanced' | 'grand';
+  heroPhotoPlacement?: 'auto' | 'top' | 'left' | 'right' | 'center' | 'background';
+  heroDecorIntensity?: 'minimal' | 'balanced' | 'ornate' | 'grand';
   entitlements: WebsiteStudioEntitlementSnapshot;
   weddingId?: string;
   onSelectHeroDesign: (

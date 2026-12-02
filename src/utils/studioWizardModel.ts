@@ -143,19 +143,31 @@ export interface WizardStudioDraft {
 
   // Step 2 & 3: Theme & Visual Personalisation
   selectedThemeId: string;
+  designPresetId?: string;
+  compositionType?: string;
+  navStyle?: string;
+  countdownStyle?: string;
+  footerVariant?: string;
+  heroImageWidthMode?: 'compact' | 'standard' | 'wide' | 'full';
   primaryColor: string;
   accentColor: string;
   secondaryAccentColor: string;
   canvasBg: string;
   websiteLayout: WebsiteLayoutStyleId;
   fontPairing: FontPairingStyle;
+  fontScale?: 'compact' | 'balanced' | 'editorial';
   coverLayout: CoverLayoutStyle;
   buttonStyle: 'rounded' | 'sharp' | 'soft-pill';
   cardStyle: 'elevated' | 'bordered' | 'soft-tinted';
   sectionSpacing: 'cozy' | 'balanced' | 'airy';
   animationsEnabled: boolean;
   animationId: WebsiteAnimationId;
+  backgroundStyleType?: 'solid' | 'gradient' | 'pattern' | 'texture' | 'custom_image';
   backgroundPresetId: WebsiteBackgroundPresetId;
+  backgroundGradientCss?: string;
+  backgroundPatternScalePct?: number;
+  backgroundPosition?: 'center' | 'top' | 'bottom' | 'repeat';
+  backgroundOpacityPct?: number;
   customBackgroundImageUrl: string;
   musicEnabled: boolean;
   musicTrackId: WebsiteMusicTrackId;
@@ -164,8 +176,8 @@ export interface WizardStudioDraft {
   heroDividerId: HeroDividerId;
   heroTagline: string;
   heroAnimatedDivider: boolean;
-  heroPhotoPlacement: 'auto' | 'top' | 'left' | 'right' | 'background';
-  heroDecorIntensity: 'minimal' | 'balanced' | 'grand';
+  heroPhotoPlacement: 'auto' | 'top' | 'left' | 'right' | 'center' | 'background';
+  heroDecorIntensity: 'minimal' | 'balanced' | 'ornate' | 'grand';
 
   // Step 3: Media, Copy, Sections, Gallery & Privacy
   heroImage: string;
@@ -283,19 +295,30 @@ export function buildInitialWizardDraft(
     slugTouchedManually: false,
 
     selectedThemeId: themeSpec.id,
+    designPresetId: 'classic-invitation',
+    compositionType: 'centered-invitation',
+    navStyle: 'ivory-sticky',
+    countdownStyle: 'royal-boxes',
+    footerVariant: 'classic-centered',
+    heroImageWidthMode: 'standard',
     primaryColor: themeSpec.primaryColor,
     accentColor: themeSpec.accentColor,
     secondaryAccentColor: themeSpec.secondaryAccentColor,
     canvasBg: themeSpec.canvasBg,
     websiteLayout: 'premium-tab-grid',
     fontPairing: (themeSpec.defaultFontPairing as FontPairingStyle) || 'cormorant-jakarta',
+    fontScale: 'balanced',
     coverLayout: (themeSpec.defaultCoverLayout as CoverLayoutStyle) || 'arch-frame',
     buttonStyle: 'rounded',
     cardStyle: 'elevated',
     sectionSpacing: 'balanced',
     animationsEnabled: true,
     animationId: themeSpec.defaultAnimationId || 'liquid-silk',
+    backgroundStyleType: 'pattern',
     backgroundPresetId: themeSpec.defaultBackgroundPreset || 'clean-ivory',
+    backgroundPatternScalePct: 100,
+    backgroundPosition: 'center',
+    backgroundOpacityPct: 100,
     customBackgroundImageUrl: '',
     musicEnabled: false,
     musicTrackId: 'shehnai-morning',
@@ -474,6 +497,12 @@ export function convertWizardDraftToPreviewWeddingData(
     recentBlessings: [],
     themeConfig: {
       themeId: themeSpec.id,
+      designPresetId: draft.designPresetId,
+      compositionType: draft.compositionType,
+      navStyle: draft.navStyle,
+      countdownStyle: draft.countdownStyle,
+      footerVariant: draft.footerVariant,
+      heroImageWidthMode: draft.heroImageWidthMode,
       websiteLayout: draft.websiteLayout,
       primaryColor: draft.primaryColor,
       accentColor: draft.accentColor,
@@ -482,6 +511,7 @@ export function convertWizardDraftToPreviewWeddingData(
       textColor: themeSpec.textColor,
       borderColor: themeSpec.borderColor,
       fontPairing: draft.fontPairing,
+      fontScale: draft.fontScale || 'balanced',
       coverLayout: draft.coverLayout,
       buttonStyle: draft.buttonStyle,
       cardStyle: draft.cardStyle,
@@ -491,8 +521,14 @@ export function convertWizardDraftToPreviewWeddingData(
       heroImageTransform: draft.heroImageTransform,
       coupleImageTransform: draft.coupleImageTransform,
       backgroundConfig: {
-        styleType: draft.customBackgroundImageUrl ? 'custom_image' : 'pattern',
+        styleType: draft.customBackgroundImageUrl
+          ? 'custom_image'
+          : draft.backgroundStyleType || 'pattern',
         presetId: draft.backgroundPresetId,
+        gradientCss: draft.backgroundGradientCss,
+        patternScalePct: draft.backgroundPatternScalePct ?? 100,
+        backgroundPosition: draft.backgroundPosition || 'center',
+        opacityPct: draft.backgroundOpacityPct ?? 100,
         customImageUrl: draft.customBackgroundImageUrl || undefined,
         customImageBrightnessPct: 18,
       },

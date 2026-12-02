@@ -3005,6 +3005,7 @@ export interface WebsiteStudioEntitlementSnapshot {
   planName: string;
   isReadOnlyExpired: boolean;
   unlockedThemesLimit: number;
+  unlockedDesignPresetsLimit: number;
   headerDesignsLimit: number;
   photoFramesLimit: number;
   dividersLimit: number;
@@ -3047,6 +3048,26 @@ const TIER_THEME_ALLOWANCE_MAP: Record<number, number> = {
   5: 20,
   6: 23,
 };
+
+const TIER_DESIGN_PRESET_ALLOWANCE_MAP: Record<number, number> = {
+  0: 3,
+  1: 6,
+  2: 12,
+  3: 18,
+  4: 24,
+  5: 27,
+  6: 30,
+};
+
+export function isWebsiteDesignPresetEntitled(
+  minTierOrder: number,
+  membership: UserMembershipSnapshot,
+  plans: MembershipPlanSpec[] = DEFAULT_MEMBERSHIP_PLANS
+): boolean {
+  const plan = plans.find((p) => p.id === membership.planId);
+  const tierOrder = plan?.tierOrder ?? membership.tierOrder ?? 0;
+  return tierOrder >= minTierOrder;
+}
 
 export function getUnlockedHeroDesignsForWedding(
   membership: UserMembershipSnapshot,
@@ -3260,6 +3281,7 @@ export function evaluateWebsiteStudioEntitlements(
     planName: plan?.name || membership.planName || 'Shubh',
     isReadOnlyExpired: expiry.isExpired,
     unlockedThemesLimit: hasExclusiveUnlock ? 23 : baseLimit,
+    unlockedDesignPresetsLimit: TIER_DESIGN_PRESET_ALLOWANCE_MAP[tierOrder] ?? 3,
     headerDesignsLimit: TIER_HEADER_ALLOWANCE[tierOrder] ?? plan?.headerDesignsAllowance ?? 3,
     photoFramesLimit: TIER_FRAME_ALLOWANCE[tierOrder] ?? plan?.photoFramesAllowance ?? 2,
     dividersLimit: TIER_DIVIDER_ALLOWANCE[tierOrder] ?? plan?.dividersAllowance ?? 3,

@@ -41,6 +41,8 @@ import {
   Check,
   ChevronsUp,
   ChevronsDown,
+  Move,
+  Play,
 } from 'lucide-react';
 import {
   type DemoWeddingData,
@@ -57,6 +59,13 @@ import {
   type WebsiteAnimationId,
   type WebsiteBackgroundPresetId,
 } from '../../data/websiteThemes';
+import {
+  ALL_WEBSITE_DESIGN_PRESETS,
+  COMPOSITION_DESCRIPTIONS,
+  WebsiteDesignThumbnail,
+  resolveWebsiteDesignPresetSpec,
+  type WebsiteDesignPresetSpec,
+} from '../../data/websiteDesignPresets';
 import {
   HERO_DESIGNS_CATALOG,
   HERO_PHOTO_FRAMES,
@@ -78,10 +87,13 @@ import {
 import {
   CREATIVE_BLOCK_LIBRARY_CATALOG,
   EDITABLE_TEXT_FIELDS_CATALOG,
+  applyCreativeElementLayoutPatch,
+  applyCreativeLayerZOrderStep,
   buildCreativeStudioLayerTree,
   createDefaultCustomBlock,
   evaluateCreativeStudioCapabilities,
   hasManualCustomisations,
+  resolveCreativeElementLayoutProps,
   sanitizeCreativeColor,
   sanitizeCreativeMediaUrl,
   sanitizeCreativeText,
@@ -89,6 +101,7 @@ import {
   updateCreativeLayerMeta,
   type CreativeBlockType,
   type CreativeCustomBlock,
+  type CreativeElementLayoutConfig,
   type CreativePhotoElementStyle,
   type CreativeSelectionDescriptor,
   type CreativeStudioLeftToolId,
@@ -106,6 +119,10 @@ import {
   uploadStudioImage,
 } from '../../services/cloudinary';
 import { DemoWeddingView, type DemoWeddingStudioCommand } from '../DemoWeddingView';
+import {
+  CanvasInteractionProvider,
+  type CanvasGuideState,
+} from './CanvasInteractiveElement';
 
 export interface CreativeStudioWorkspaceProps {
   draft: WizardStudioDraft;
@@ -259,7 +276,13 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   const [activeLeftTool, setActiveLeftTool] = useState<CreativeStudioLeftToolId>('design');
   const [isLeftDrawerCollapsed, setIsLeftDrawerCollapsed] = useState<boolean>(false);
   const [mobileSheetMode, setMobileSheetMode] = useState<'none' | 'left_tool' | 'properties'>('none');
-  const [designSubTab, setDesignSubTab] = useState<'themes' | 'heroes' | 'layouts'>('themes');
+  const [designSubTab, setDesignSubTab] = useState<'presets' | 'themes' | 'heroes' | 'layouts'>('presets');
+  const [presetTierFilter, setPresetTierFilter] = useState<
+    'all' | MembershipTierSlug
+  >('all');
+  const [elementCategoryFilter, setElementCategoryFilter] = useState<
+    'all' | 'typography' | 'media' | 'layout' | 'decorative' | 'modules'
+  >('all');
   const [targetInsertSlot, setTargetInsertSlot] = useState<
     'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
   >('after_hero');
@@ -275,7 +298,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   const [renamingLayerDraft, setRenamingLayerDraft] = useState<string>('');
   const [blankCanvasConfirmOpen, setBlankCanvasConfirmOpen] = useState<boolean>(false);
   const [pendingThemeSwitchId, setPendingThemeSwitchId] = useState<string | null>(null);
+  const [pendingDesignPresetId, setPendingDesignPresetId] = useState<string | null>(null);
+  const [canvasGuides, setCanvasGuides] = useState<CanvasGuideState>({});
+  const [motionReplayKey, setMotionReplayKey] = useState<number>(0);
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
+  const canvasStageRef = useRef<HTMLDivElement | null>(null);
 
   const [selectedElement, setSelectedElement] = useState<CreativeSelectionDescriptor>({
     kind: 'text',
@@ -312,8 +339,117 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   };
 
   // ==========================================================================
-  // Section 4 & Section 5: Blank Canvas & Template Switching Logic
+  // Section 4 & Section 5: Auto Design Presets, Blank Canvas & Template Switching
   // ==========================================================================
+  const applyWebsiteDesignPreset = (presetId: string, resetManual: boolean) => {
+    const preset: WebsiteDesignPresetSpec = resolveWebsiteDesignPresetSpec(presetId);
+    const mappedButtonStyle: WizardStudioDraft['buttonStyle'] =
+      preset.buttonStyle === 'pill' ? 'soft-pill' : preset.buttonStyle;
+    const mappedCardStyle: WizardStudioDraft['cardStyle'] =
+      preset.cardStyle === 'heritage-border'
+        ? 'bordered'
+        : preset.cardStyle === 'minimal-flat'
+        ? 'soft-tinted'
+        : 'elevated';
+    const mappedSpacing: WizardStudioDraft['sectionSpacing'] =
+      preset.sectionSpacing === 'compact' ? 'cozy' : preset.sectionSpacing;
+
+    onUpdateDraft((prev) => {
+      const sectionOrderMap = new Map<WebsiteSectionId, number>();
+      preset.sectionOrder.forEach((secId, idx) => sectionOrderMap.set(secId, idx));
+      const nextSections = [...prev.sections]
+        .map((sec) => ({
+          ...sec,
+          orderIndex: sectionOrderMap.has(sec.id)
+            ? sectionOrderMap.get(sec.id)!
+            : sec.orderIndex + 20,
+        }))
+        .sort((a, b) => a.orderIndex - b.orderIndex)
+        .map((sec, idx) => ({ ...sec, orderIndex: idx }));
+
+      return {
+        ...prev,
+        designPresetId: preset.id,
+        compositionType: preset.compositionType,
+        websiteLayout: preset.websiteLayout as WebsiteLayoutStyleId,
+        heroDesignId: preset.heroDesignId,
+        heroPhotoFrameId: preset.heroPhotoFrameId,
+        heroDividerId: preset.heroDividerId,
+        heroPhotoPlacement: preset.heroPhotoPlacement,
+        heroImageWidthMode: preset.heroImageWidthMode,
+        heroDecorIntensity: preset.heroDecorIntensity,
+        coverLayout: preset.coverLayout as WizardStudioDraft['coverLayout'],
+        selectedThemeId: preset.recommendedThemeId,
+        primaryColor: preset.palette.primaryColor,
+        accentColor: preset.palette.accentColor,
+        secondaryAccentColor: preset.palette.secondaryAccentColor,
+        canvasBg: preset.palette.canvasBg,
+        fontPairing: preset.fontPairing as WizardStudioDraft['fontPairing'],
+        fontScale: preset.fontScale,
+        buttonStyle: mappedButtonStyle,
+        cardStyle: mappedCardStyle,
+        sectionSpacing: mappedSpacing,
+        navStyle: preset.navStyle,
+        countdownStyle: preset.countdownStyle,
+        footerVariant: preset.footerVariant,
+        backgroundPresetId: (preset.backgroundConfig.presetId ||
+          'clean-ivory') as WebsiteBackgroundPresetId,
+        backgroundStyleType: preset.backgroundConfig.styleType || 'solid',
+        backgroundGradientCss: preset.backgroundConfig.gradientCss,
+        backgroundPatternScalePct: preset.backgroundConfig.patternScalePct ?? 100,
+        backgroundPosition: preset.backgroundConfig.backgroundPosition || 'center',
+        backgroundOpacityPct: preset.backgroundConfig.opacityPct ?? 100,
+        animationId: preset.animationId,
+        animationsEnabled: preset.animationId !== 'none',
+        sections: nextSections,
+        creativeStudio: resetManual
+          ? {
+              version: 1,
+              lastEditedMode: 'creative_studio',
+              canvasState: 'designed',
+              designPresetId: preset.id,
+              compositionType: preset.compositionType,
+              isBlankCanvas: false,
+              manualStartOption: 'auto_design',
+              gridSnapEnabled: prev.creativeStudio.gridSnapEnabled ?? true,
+              elementLayouts: {},
+              textStyles: {},
+              photoStyles: {},
+              sectionStyles: {},
+              buttonStyles: {},
+              customBlocks: [],
+              layerMeta: {},
+              deviceOverrides: {},
+            }
+          : {
+              ...prev.creativeStudio,
+              lastEditedMode: 'creative_studio',
+              canvasState: 'designed',
+              designPresetId: preset.id,
+              compositionType: preset.compositionType,
+              isBlankCanvas: false,
+              manualStartOption: 'customise_current',
+            },
+      };
+    });
+    showTransientNotice(
+      resetManual
+        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}).`
+        : `Applied "${preset.name}" while keeping your manual edits.`
+    );
+  };
+
+  const handleRequestDesignPresetSwitch = (presetId: string) => {
+    if (
+      hasManualCustomisations(draft.creativeStudio) &&
+      presetId !== (draft.designPresetId || draft.creativeStudio?.designPresetId)
+    ) {
+      setPendingDesignPresetId(presetId);
+      return;
+    }
+    applyWebsiteDesignPreset(presetId, false);
+  };
+
   const applyNewTemplateKeepingCustomisations = (themeId: string) => {
     const found = ALL_WEBSITE_THEMES.find((t) => t.id === themeId);
     if (!found) return;
@@ -328,11 +464,12 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       creativeStudio: {
         ...prev.creativeStudio,
         lastEditedMode: 'creative_studio',
+        canvasState: 'designed',
         isBlankCanvas: false,
         manualStartOption: 'customise_current',
       },
     }));
-    showTransientNotice(`Applied ${found.name} theme while keeping your manual customisations.`);
+    showTransientNotice(`Applied ${found.name} colour theme while keeping your manual customisations.`);
   };
 
   const applyNewTemplateResettingDefaults = (themeId: string) => {
@@ -354,8 +491,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       creativeStudio: {
         version: 1,
         lastEditedMode: 'creative_studio',
+        canvasState: 'designed',
         isBlankCanvas: false,
         manualStartOption: 'customise_current',
+        gridSnapEnabled: prev.creativeStudio.gridSnapEnabled ?? true,
+        elementLayouts: {},
         textStyles: {},
         photoStyles: {},
         sectionStyles: {},
@@ -365,7 +505,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
         deviceOverrides: {},
       },
     }));
-    showTransientNotice(`Reset design to ${found.name} template defaults.`);
+    showTransientNotice(`Reset design to ${found.name} theme defaults.`);
   };
 
   const handleRequestThemeSwitch = (themeId: string) => {
@@ -379,40 +519,59 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   const handleApplyBlankCanvas = () => {
     onUpdateDraft((prev) => ({
       ...prev,
-      heroDesignId: 'modern-minimal',
-      heroPhotoFrameId: 'minimal-borderless',
-      heroDividerId: 'hairline-gold',
-      coverLayout: 'editorial-split',
+      designPresetId: undefined,
+      compositionType: 'minimal-typography',
       backgroundPresetId: 'clean-ivory',
-      primaryColor: '#782F40',
-      accentColor: '#B89A5E',
-      secondaryAccentColor: '#D4B982',
+      backgroundStyleType: 'solid',
+      backgroundGradientCss: undefined,
+      backgroundPatternScalePct: 100,
+      backgroundPosition: 'center',
+      backgroundOpacityPct: 100,
+      customBackgroundImageUrl: '',
       canvasBg: '#FAF7F2',
-      fontPairing: 'editorial-clean',
-      buttonStyle: 'rounded',
-      cardStyle: 'bordered',
-      sectionSpacing: 'airy',
       animationsEnabled: false,
       creativeStudio: {
         version: 1,
         lastEditedMode: 'creative_studio',
+        canvasState: 'blank_empty',
         isBlankCanvas: true,
         manualStartOption: 'blank_canvas',
+        gridSnapEnabled: prev.creativeStudio.gridSnapEnabled ?? true,
+        elementLayouts: {},
         textStyles: {},
         photoStyles: {},
         sectionStyles: {},
         buttonStyles: {},
         customBlocks: [],
-        layerMeta: {
-          'layer:decorative_elements': { visible: false },
-        },
+        layerMeta: {},
         deviceOverrides: {},
       },
     }));
+    setSelectedElement({
+      kind: 'background',
+      elementId: 'background:canvas',
+      label: 'Blank Canvas Surface',
+    });
     setBlankCanvasConfirmOpen(false);
     showTransientNotice(
-      'Started with Blank Canvas. Your celebration details, photos, itinerary, and wishlist are preserved.'
+      'Blank Canvas active. Add any heading, photo, divider, itinerary, or wishlist element from Elements.'
     );
+  };
+
+  const handleCommitElementLayout = (
+    elementId: string,
+    patch: Partial<CreativeElementLayoutConfig> | null
+  ) => {
+    const scope = deviceOverrideScope === 'device_only' ? studioViewport : 'all';
+    onUpdateDraft((prev) => ({
+      ...prev,
+      creativeStudio: applyCreativeElementLayoutPatch(
+        prev.creativeStudio,
+        elementId,
+        patch,
+        scope
+      ),
+    }));
   };
 
   const handleResetAllToTemplateDefaults = () => {
@@ -974,11 +1133,36 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
     const node = layerTree.find((n) => n.id === layerId);
     if (!node) return;
     if (node.kind === 'custom_block' && node.blockId) {
-      if (action === 'forward' || action === 'front') {
-        handleMoveCustomBlock(node.blockId, -1);
-      } else {
-        handleMoveCustomBlock(node.blockId, 1);
-      }
+      onUpdateDraft((prev) => {
+        const blocks = [...prev.creativeStudio.customBlocks];
+        const idx = blocks.findIndex((b) => b.id === node.blockId);
+        let nextBlocks = blocks;
+        if (idx >= 0) {
+          const targetIdx =
+            action === 'front'
+              ? 0
+              : action === 'back'
+              ? blocks.length - 1
+              : action === 'forward'
+              ? Math.max(0, idx - 1)
+              : Math.min(blocks.length - 1, idx + 1);
+          if (targetIdx !== idx) {
+            const copy = [...blocks];
+            const [moved] = copy.splice(idx, 1);
+            copy.splice(targetIdx, 0, moved);
+            nextBlocks = copy.map((b, i) => ({ ...b, order: i + 1, orderIndex: i + 1 }));
+          }
+        }
+        const withZ = applyCreativeLayerZOrderStep(
+          { ...prev.creativeStudio, customBlocks: nextBlocks },
+          layerId,
+          action
+        );
+        return {
+          ...prev,
+          creativeStudio: withZ,
+        };
+      });
       return;
     }
     if ((node.kind === 'section' || node.kind === 'functional_module') && node.sectionId) {
@@ -987,6 +1171,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       } else {
         handleMoveSectionOrder(node.sectionId, 1);
       }
+      onUpdateDraft((prev) => ({
+        ...prev,
+        creativeStudio: applyCreativeLayerZOrderStep(prev.creativeStudio, layerId, action),
+      }));
       return;
     }
     const currentIdx = node.orderIndex ?? 0;
@@ -1000,9 +1188,13 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
         : currentIdx + 1;
     onUpdateDraft((prev) => ({
       ...prev,
-      creativeStudio: updateCreativeLayerMeta(prev.creativeStudio, layerId, {
-        orderIndex: nextIdx,
-      }),
+      creativeStudio: applyCreativeLayerZOrderStep(
+        updateCreativeLayerMeta(prev.creativeStudio, layerId, {
+          orderIndex: nextIdx,
+        }),
+        layerId,
+        action
+      ),
     }));
   };
 
@@ -1337,17 +1529,55 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   const renderLeftToolPanelContent = () => {
     switch (activeLeftTool) {
       case 'design': {
+        const currentPresetId =
+          draft.designPresetId || draft.creativeStudio?.designPresetId || ALL_WEBSITE_DESIGN_PRESETS[0].id;
+        const isBlank =
+          draft.creativeStudio?.canvasState === 'blank_empty' ||
+          Boolean(draft.creativeStudio?.isBlankCanvas);
+        const filteredPresets =
+          presetTierFilter === 'all'
+            ? ALL_WEBSITE_DESIGN_PRESETS
+            : ALL_WEBSITE_DESIGN_PRESETS.filter((p) => p.tierId === presetTierFilter);
+        const activeTierOrder =
+          MEMBERSHIP_PLANS.find((p) => p.id === currentTierSlug)?.tierOrder ?? 0;
+
         return (
           <div className="space-y-4">
-            {/* Section 4: Manual Mode Starting Options (Customise Current Design vs Start with Blank Canvas) */}
+            {/* 3 Starting Choices: Auto Design | Manual Design | Blank Canvas */}
             <div
               data-testid="manual-mode-starting-options"
               className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2"
             >
               <div className="text-[10px] font-bold uppercase tracking-wider text-[#782F40]">
-                Manual Mode Starting Option
+                Design Starting Choice
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="start-choice-auto-btn"
+                  onClick={() => {
+                    setDesignSubTab('presets');
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      creativeStudio: {
+                        ...prev.creativeStudio,
+                        canvasState: 'designed',
+                        isBlankCanvas: false,
+                        manualStartOption: 'auto_design',
+                      },
+                    }));
+                  }}
+                  className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
+                    !isBlank && designSubTab === 'presets'
+                      ? 'border-[#782F40] bg-[#782F40] text-white'
+                      : 'border-[#E4D5C3] bg-white text-[#1C1412] hover:border-[#B89A5E]'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold leading-tight">Auto Design</div>
+                  <div className="text-[8px] opacity-80 mt-0.5 leading-tight">
+                    30 full sites
+                  </div>
+                </button>
                 <button
                   type="button"
                   data-testid="manual-start-customise-current-btn"
@@ -1356,21 +1586,22 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       ...prev,
                       creativeStudio: {
                         ...prev.creativeStudio,
+                        canvasState: 'designed',
                         isBlankCanvas: false,
-                        manualStartOption: 'customise_current',
+                        manualStartOption: 'manual_design',
                       },
                     }));
-                    showTransientNotice('Continuing with your current celebration template design.');
+                    showTransientNotice('Editing active celebration design freely in Manual Mode.');
                   }}
                   className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
-                    !draft.creativeStudio.isBlankCanvas
+                    !isBlank && designSubTab !== 'presets'
                       ? 'border-[#782F40] bg-[#782F40] text-white'
                       : 'border-[#E4D5C3] bg-white text-[#1C1412] hover:border-[#B89A5E]'
                   }`}
                 >
-                  <div className="text-[11px] font-bold">Customise Current Design</div>
-                  <div className="text-[9px] opacity-80 mt-0.5">
-                    Continue editing active template
+                  <div className="text-[10px] font-bold leading-tight">Manual Design</div>
+                  <div className="text-[8px] opacity-80 mt-0.5 leading-tight">
+                    Move &amp; resize
                   </div>
                 </button>
                 <button
@@ -1378,32 +1609,34 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   data-testid="manual-start-blank-canvas-btn"
                   onClick={() => setBlankCanvasConfirmOpen(true)}
                   className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
-                    draft.creativeStudio.isBlankCanvas
+                    isBlank
                       ? 'border-[#782F40] bg-[#782F40] text-white'
                       : 'border-[#E4D5C3] bg-white text-[#1C1412] hover:border-[#B89A5E]'
                   }`}
                 >
-                  <div className="text-[11px] font-bold">Start with Blank Canvas</div>
-                  <div className="text-[9px] opacity-80 mt-0.5">
-                    Minimal canvas, keeps your data
+                  <div className="text-[10px] font-bold leading-tight">Blank Canvas</div>
+                  <div className="text-[8px] opacity-80 mt-0.5 leading-tight">
+                    Start empty
                   </div>
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
               {(
                 [
-                  { id: 'themes', label: 'Themes (23)' },
-                  { id: 'heroes', label: 'Headers (30)' },
-                  { id: 'layouts', label: 'Layouts (3)' },
+                  { id: 'presets', label: 'Designs (30)' },
+                  { id: 'themes', label: 'Themes' },
+                  { id: 'heroes', label: 'Headers' },
+                  { id: 'layouts', label: 'Layouts' },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
+                  data-testid={`creative-design-subtab-${tab.id}`}
                   onClick={() => setDesignSubTab(tab.id)}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                  className={`py-1.5 px-1 rounded-lg text-[10px] font-semibold cursor-pointer transition-colors ${
                     designSubTab === tab.id
                       ? 'bg-[#782F40] text-white'
                       : 'text-[#262626]/75 hover:text-[#782F40]'
@@ -1414,10 +1647,95 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               ))}
             </div>
 
+            {designSubTab === 'presets' && (
+              <div className="space-y-2.5" data-testid="creative-auto-design-presets-list">
+                <p className="text-[11px] text-[#262626]/70">
+                  Complete celebration website designs with distinct compositions, fonts, framing &amp; backdrops. Preview all 30 freely in drafts.
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {(
+                    [
+                      { id: 'all', label: 'All (30)' },
+                      { id: 'shubh', label: 'Shubh (3)' },
+                      { id: 'samriddhi', label: 'Samriddhi' },
+                      { id: 'saubhagya', label: 'Saubhagya' },
+                      { id: 'utsav', label: 'Utsav' },
+                      { id: 'maharaja', label: 'Maharaja' },
+                      { id: 'rajsi', label: 'Rajsi' },
+                      { id: 'shahi', label: 'Shahi' },
+                    ] as const
+                  ).map((tierBtn) => (
+                    <button
+                      key={tierBtn.id}
+                      type="button"
+                      onClick={() => setPresetTierFilter(tierBtn.id)}
+                      className={`px-2 py-0.5 rounded-md border text-[9px] font-bold cursor-pointer ${
+                        presetTierFilter === tierBtn.id
+                          ? 'border-[#782F40] bg-[#782F40] text-white'
+                          : 'border-[#E4D5C3] bg-white text-[#262626]/80'
+                      }`}
+                    >
+                      {tierBtn.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 gap-2.5">
+                  {filteredPresets.map((preset) => {
+                    const isSelected = currentPresetId === preset.id && !isBlank;
+                    const isUnlocked = activeTierOrder >= preset.minTierOrder;
+                    const compMeta = COMPOSITION_DESCRIPTIONS[preset.compositionType];
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`creative-design-preset-${preset.id}`}
+                        onClick={() => handleRequestDesignPresetSwitch(preset.id)}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                          isSelected
+                            ? 'border-[#782F40] bg-[#782F40]/5 ring-1 ring-[#782F40]'
+                            : 'border-[#E4D5C3] bg-white hover:border-[#B89A5E]'
+                        }`}
+                      >
+                        <WebsiteDesignThumbnail
+                          preset={preset}
+                          sampleTitle={draft.celebrationTitle || 'Wedding Celebration'}
+                          sampleNames={
+                            draft.partnerTwo
+                              ? `${draft.partnerOne} & ${draft.partnerTwo}`
+                              : draft.partnerOne
+                          }
+                          compact
+                        />
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#1C1412] truncate">
+                              {preset.orderIndex}. {preset.name}
+                            </div>
+                            <div className="text-[10px] text-[#262626]/65 truncate">
+                              {compMeta?.label || preset.compositionLabel}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
+                              isUnlocked
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-900 border border-amber-200'
+                            }`}
+                          >
+                            {preset.tierLabel}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {designSubTab === 'themes' && (
               <div className="space-y-2.5">
                 <p className="text-[11px] text-[#262626]/70">
-                  Preview all 23 handcrafted celebration themes freely. If you have manual customisations, you can choose whether to keep them or reset to template defaults.
+                  Colour &amp; surface themes (23). Selecting a theme updates palette colours while keeping your content.
                 </p>
                 <div className="grid grid-cols-1 gap-2.5">
                   {ALL_WEBSITE_THEMES.map((theme) => {
@@ -1587,6 +1905,12 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       }
 
       case 'elements': {
+        const filteredCatalog =
+          elementCategoryFilter === 'all'
+            ? CREATIVE_BLOCK_LIBRARY_CATALOG
+            : CREATIVE_BLOCK_LIBRARY_CATALOG.filter(
+                (item) => item.category === elementCategoryFilter
+              );
         return (
           <div className="space-y-4">
             <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2">
@@ -1623,10 +1947,36 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
 
             <div className="space-y-2">
               <div className="text-xs font-bold text-[#1C1412]">
-                12 Custom Visual Blocks
+                Elements &amp; Celebration Modules ({CREATIVE_BLOCK_LIBRARY_CATALOG.length})
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'typography', label: 'Text' },
+                    { id: 'media', label: 'Photos' },
+                    { id: 'layout', label: 'Layout' },
+                    { id: 'decorative', label: 'Decor' },
+                    { id: 'modules', label: 'Modules' },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    data-testid={`element-category-${cat.id}`}
+                    onClick={() => setElementCategoryFilter(cat.id)}
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer ${
+                      elementCategoryFilter === cat.id
+                        ? 'border-[#782F40] bg-[#782F40] text-white'
+                        : 'border-[#E4D5C3] bg-white text-[#262626]/80'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {CREATIVE_BLOCK_LIBRARY_CATALOG.map((blk) => (
+                {filteredCatalog.map((blk) => (
                   <button
                     key={blk.type}
                     type="button"
@@ -1641,7 +1991,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       <Plus className="w-3.5 h-3.5 text-[#782F40] shrink-0" />
                     </div>
                     <p className="text-[10px] text-[#262626]/65 line-clamp-2">
-                      {blk.description}
+                      {blk.shortDescription || blk.description}
                     </p>
                   </button>
                 ))}
@@ -2430,6 +2780,19 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   className="accent-[#782F40]"
                 />
               </label>
+              <button
+                type="button"
+                data-testid="replay-animation-btn"
+                onClick={() => {
+                  onUpdateDraft((prev) => ({ ...prev, animationsEnabled: true }));
+                  setMotionReplayKey((k) => k + 1);
+                  showTransientNotice('Replaying celebration entrance motion on canvas.');
+                }}
+                className="w-full py-1.5 px-3 rounded-lg border border-[#782F40] bg-white hover:bg-[#782F40]/5 text-[#782F40] text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Play className="w-3 h-3" />
+                <span>Replay Entrance Motion</span>
+              </button>
             </div>
 
             <div className="space-y-2">
@@ -2619,8 +2982,146 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   };
 
   // ==========================================================================
-  // Right Contextual Properties Panel (Sections 7 & 8: Sliders + Numeric Inputs)
+  // Right Contextual Properties Panel (Sections 7 & 8: Sliders + Numeric Inputs + Position/Dimensions)
   // ==========================================================================
+  const renderElementLayoutControls = (elementId: string) => {
+    const scope = deviceOverrideScope === 'device_only' ? studioViewport : undefined;
+    const { layout, hasCustomPositionOrSize } = resolveCreativeElementLayoutProps(
+      draft.creativeStudio,
+      elementId,
+      scope
+    );
+    const posMode = layout.positionMode === 'free' ? 'free' : 'flow';
+
+    return (
+      <div
+        data-testid={`position-dimensions-panel-${elementId}`}
+        className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#782F40] inline-flex items-center gap-1">
+            <Move className="w-3 h-3" />
+            <span>Position &amp; Dimensions</span>
+          </div>
+          {hasCustomPositionOrSize && (
+            <button
+              type="button"
+              data-testid="reset-element-layout-btn"
+              onClick={() => handleCommitElementLayout(elementId, null)}
+              className="px-2 py-0.5 rounded border border-[#E4D5C3] bg-white hover:bg-[#FAF7F2] text-[10px] font-bold text-[#782F40] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-2.5 h-2.5" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-white border border-[#E4D5C3]">
+          <button
+            type="button"
+            data-testid="layout-mode-flow-btn"
+            onClick={() => handleCommitElementLayout(elementId, { positionMode: 'flow', xPct: 0, offsetY: 0 })}
+            className={`py-1 rounded text-[10px] font-bold cursor-pointer ${
+              posMode === 'flow' ? 'bg-[#782F40] text-white' : 'text-[#262626]/75'
+            }`}
+          >
+            Flow Layout
+          </button>
+          <button
+            type="button"
+            data-testid="layout-mode-free-btn"
+            onClick={() => handleCommitElementLayout(elementId, { positionMode: 'free' })}
+            className={`py-1 rounded text-[10px] font-bold cursor-pointer ${
+              posMode === 'free' ? 'bg-[#782F40] text-white' : 'text-[#262626]/75'
+            }`}
+          >
+            Free Position
+          </button>
+        </div>
+
+        <PreciseSliderNumberControl
+          label="Horizontal Offset (X)"
+          unit="%"
+          min={-45}
+          max={45}
+          value={typeof layout.xPct === 'number' ? layout.xPct : 0}
+          testIdPrefix="prop-pos-x"
+          onChange={(val) =>
+            handleCommitElementLayout(elementId, { positionMode: 'free', xPct: val })
+          }
+        />
+
+        <PreciseSliderNumberControl
+          label="Vertical Offset (Y)"
+          unit="px"
+          min={-320}
+          max={320}
+          step={2}
+          value={typeof layout.offsetY === 'number' ? layout.offsetY : 0}
+          testIdPrefix="prop-pos-y"
+          onChange={(val) =>
+            handleCommitElementLayout(elementId, { positionMode: 'free', offsetY: val })
+          }
+        />
+
+        <PreciseSliderNumberControl
+          label="Box Width"
+          unit="%"
+          min={20}
+          max={100}
+          value={typeof layout.widthPct === 'number' ? layout.widthPct : 100}
+          testIdPrefix="prop-box-width"
+          onChange={(val) => handleCommitElementLayout(elementId, { widthPct: val })}
+        />
+
+        <PreciseSliderNumberControl
+          label="Min Height"
+          unit="px"
+          min={0}
+          max={800}
+          step={4}
+          value={typeof layout.heightPx === 'number' ? layout.heightPx : 0}
+          testIdPrefix="prop-box-height"
+          onChange={(val) =>
+            handleCommitElementLayout(elementId, { heightPx: val > 0 ? val : undefined })
+          }
+        />
+
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1C1412] cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid="prop-aspect-lock-checkbox"
+              checked={Boolean(layout.aspectLock)}
+              onChange={(e) =>
+                handleCommitElementLayout(elementId, { aspectLock: e.target.checked })
+              }
+              className="accent-[#782F40]"
+            />
+            <span>Lock Aspect Ratio</span>
+          </label>
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] font-bold text-[#262626]/70">Z:</span>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              data-testid="prop-zindex-input"
+              aria-label="Stack z-index"
+              value={typeof layout.zIndex === 'number' ? layout.zIndex : 10}
+              onChange={(e) =>
+                handleCommitElementLayout(elementId, {
+                  zIndex: Math.max(1, Math.min(60, Number(e.target.value) || 10)),
+                })
+              }
+              className="w-12 px-1.5 py-0.5 rounded border border-[#E4D5C3] bg-white text-[11px] font-bold text-right"
+            />
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderContextualPropertiesPanel = () => {
     if (selectedElement.kind === 'text' && selectedElement.textFieldKey) {
       const fieldKey = selectedElement.textFieldKey;
@@ -2654,6 +3155,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
           </div>
 
           {renderDeviceOverrideScopeSelector()}
+          {renderElementLayoutControls(selectedElement.elementId)}
 
           {/* Direct Text Content Input */}
           <div className="space-y-1.5">
@@ -3015,6 +3517,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
           </div>
 
           {renderDeviceOverrideScopeSelector()}
+          {renderElementLayoutControls(selectedElement.elementId)}
 
           <div className="aspect-16/10 rounded-xl overflow-hidden border border-[#E4D5C3] bg-[#FAF7F2]">
             {currentUrl ? (
@@ -3142,6 +3645,63 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             />
 
             <PreciseSliderNumberControl
+              label="Overlay Tint"
+              unit="%"
+              min={0}
+              max={75}
+              value={transform.overlayOpacityPct ?? 28}
+              testIdPrefix="prop-photo-overlay"
+              onChange={(ov) =>
+                onUpdateDraft((prev) => ({
+                  ...prev,
+                  ...(isHero
+                    ? {
+                        heroImageTransform: {
+                          ...prev.heroImageTransform,
+                          overlayOpacityPct: ov,
+                        },
+                      }
+                    : {
+                        coupleImageTransform: {
+                          ...prev.coupleImageTransform,
+                          overlayOpacityPct: ov,
+                        },
+                      }),
+                }))
+              }
+            />
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-[#1C1412]">
+                Aspect Ratio
+              </label>
+              <div className="grid grid-cols-4 gap-1">
+                {(['16:9', '4:3', '1:1', '3:4'] as const).map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    data-testid={`prop-photo-aspect-${ar}`}
+                    onClick={() =>
+                      onUpdateDraft((prev) => ({
+                        ...prev,
+                        ...(isHero
+                          ? { heroImageTransform: { ...prev.heroImageTransform, aspectRatio: ar } }
+                          : { coupleImageTransform: { ...prev.coupleImageTransform, aspectRatio: ar } }),
+                      }))
+                    }
+                    className={`py-1 rounded border text-[10px] font-bold cursor-pointer ${
+                      transform.aspectRatio === ar
+                        ? 'border-[#782F40] bg-[#782F40] text-white'
+                        : 'border-[#E4D5C3] bg-white'
+                    }`}
+                  >
+                    {ar}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <PreciseSliderNumberControl
               label="Element Width"
               unit="%"
               min={25}
@@ -3266,6 +3826,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
           </div>
 
           {renderDeviceOverrideScopeSelector()}
+          {renderElementLayoutControls(selectedElement.elementId)}
 
           {secSetting && (
             <div className="space-y-2">
@@ -3484,6 +4045,8 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               </button>
             </div>
           </div>
+
+          {renderElementLayoutControls(selectedElement.elementId)}
 
           {/* Slot Position */}
           <div className="space-y-1">
@@ -3822,7 +4385,8 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       );
     }
 
-    // Fallback: Canvas Background properties
+    // Fallback: Canvas Background & Backdrop properties
+    const activeBgStyleType = draft.backgroundStyleType || 'solid';
     return (
       <div className="space-y-4" data-testid="contextual-properties-background">
         <div className="pb-2 border-b border-[#E4D5C3]">
@@ -3831,17 +4395,136 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
           </div>
           <div className="text-xs font-bold text-[#1C1412]">Background &amp; Surface</div>
         </div>
+
+        {/* Backdrop Style Mode */}
         <div className="space-y-1.5">
+          <label className="block text-[11px] font-bold text-[#1C1412]">
+            Background Mode
+          </label>
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                { id: 'solid', label: 'Solid' },
+                { id: 'gradient', label: 'Gradient' },
+                { id: 'pattern', label: 'Pattern' },
+                { id: 'texture', label: 'Texture' },
+                { id: 'custom_image', label: 'Custom Image' },
+              ] as const
+            ).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                data-testid={`backdrop-style-type-${mode.id}`}
+                onClick={() =>
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    backgroundStyleType: mode.id,
+                    ...(mode.id === 'gradient' && !prev.backgroundGradientCss
+                      ? {
+                          backgroundGradientCss: `linear-gradient(155deg, ${prev.canvasBg} 0%, ${prev.accentColor}22 100%)`,
+                        }
+                      : {}),
+                    ...(mode.id === 'pattern' && prev.backgroundPresetId === 'clean-ivory'
+                      ? { backgroundPresetId: 'zari-weave' }
+                      : {}),
+                    ...(mode.id === 'texture' && prev.backgroundPresetId === 'clean-ivory'
+                      ? { backgroundPresetId: 'silk-grain' }
+                      : {}),
+                  }))
+                }
+                className={`py-1.5 px-2 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                  activeBgStyleType === mode.id
+                    ? 'border-[#782F40] bg-[#782F40] text-white'
+                    : 'border-[#E4D5C3] bg-white text-[#1C1412]'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="p-2 rounded-xl border border-[#E4D5C3] bg-white flex items-center justify-between text-xs cursor-pointer">
+          <span className="text-[11px] font-semibold">Canvas Base Colour</span>
+          <input
+            type="color"
+            data-testid="backdrop-canvas-color-input"
+            value={draft.canvasBg}
+            onChange={(e) =>
+              onUpdateDraft((prev) => ({
+                ...prev,
+                canvasBg: sanitizeCreativeColor(e.target.value, prev.canvasBg),
+              }))
+            }
+            className="w-6 h-6 rounded border-0 cursor-pointer"
+          />
+        </label>
+
+        {activeBgStyleType === 'custom_image' && (
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold text-[#1C1412]">
+              Custom Backdrop Image URL
+            </label>
+            <input
+              type="url"
+              data-testid="backdrop-custom-image-url-input"
+              value={draft.customBackgroundImageUrl || ''}
+              onChange={(e) =>
+                onUpdateDraft((prev) => ({
+                  ...prev,
+                  backgroundStyleType: 'custom_image',
+                  customBackgroundImageUrl: sanitizeCreativeMediaUrl(e.target.value),
+                }))
+              }
+              placeholder="https://images.unsplash.com/..."
+              className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4D5C3] bg-white text-xs"
+            />
+          </div>
+        )}
+
+        <PreciseSliderNumberControl
+          label="Pattern / Wash Scale"
+          unit="%"
+          min={40}
+          max={220}
+          step={5}
+          value={draft.backgroundPatternScalePct ?? 100}
+          testIdPrefix="prop-backdrop-scale"
+          onChange={(val) =>
+            onUpdateDraft((prev) => ({ ...prev, backgroundPatternScalePct: val }))
+          }
+        />
+
+        <PreciseSliderNumberControl
+          label="Backdrop Opacity"
+          unit="%"
+          min={15}
+          max={100}
+          step={5}
+          value={draft.backgroundOpacityPct ?? 100}
+          testIdPrefix="prop-backdrop-opacity"
+          onChange={(val) =>
+            onUpdateDraft((prev) => ({ ...prev, backgroundOpacityPct: val }))
+          }
+        />
+
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold text-[#1C1412]">Motif &amp; Texture Presets</div>
           {WEBSITE_BACKGROUND_PRESETS.map((bg) => (
             <button
               key={bg.id}
               type="button"
+              data-testid={`creative-backdrop-preset-${bg.id}`}
               onClick={() =>
                 onUpdateDraft((prev) => ({
                   ...prev,
                   backgroundPresetId: bg.id as WebsiteBackgroundPresetId,
                   backgroundStyleType:
-                    bg.id === 'clean-ivory' ? 'solid_ivory' : 'pattern_motif',
+                    bg.id === 'clean-ivory'
+                      ? 'solid'
+                      : bg.id === 'silk-grain' || bg.id === 'sandstone-arch'
+                      ? 'texture'
+                      : 'pattern',
                 }))
               }
               className={`w-full p-2.5 rounded-xl border text-left cursor-pointer ${
@@ -3876,7 +4559,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
          ==================================================================== */}
       <header
         data-testid="creative-studio-top-toolbar"
-        className="h-14 px-3 sm:px-4 bg-[#FAF7F2] border-b border-[#E4D5C3] flex items-center justify-between gap-2 shrink-0 z-30"
+        className="min-h-14 py-1.5 px-3 sm:px-4 bg-[#FAF7F2] border-b border-[#E4D5C3] flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shrink-0 z-30"
       >
         {/* Left: Back to Dashboard + Studio Branding + Celebration Name + Draft Status */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -3891,7 +4574,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             <span className="hidden md:inline">Dashboard</span>
           </button>
 
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="hidden sm:flex items-center gap-2 min-w-0">
             <span className="w-7 h-7 rounded-lg bg-[#782F40] text-[#FAF7F2] font-serif-luxury font-bold text-sm inline-flex items-center justify-center shrink-0">
               S
             </span>
@@ -3932,7 +4615,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               }}
               className="px-3 py-1 rounded-lg text-xs font-bold text-[#262626]/75 hover:text-[#782F40] transition-colors cursor-pointer"
             >
-              Template Mode
+              Auto Mode
             </button>
             <button
               type="button"
@@ -4118,9 +4801,9 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
           className="flex-1 min-w-0 flex flex-col bg-[#E8DFD1] overflow-hidden"
         >
           {/* Canvas Sub-Toolbar: Viewport Switcher | Selection Breadcrumb | Zoom Controls */}
-          <div className="h-11 px-3 sm:px-4 bg-[#FAF7F2]/90 border-b border-[#E4D5C3] flex items-center justify-between gap-2 shrink-0">
+          <div className="min-h-11 px-3 py-1.5 bg-[#FAF7F2]/90 border-b border-[#E4D5C3] flex flex-wrap items-center justify-between gap-2 shrink-0">
             {/* Device Viewport Switcher */}
-            <div className="inline-flex items-center rounded-xl border border-[#E4D5C3] bg-white p-0.5">
+            <div className="inline-flex items-center rounded-xl border border-[#E4D5C3] bg-white p-0.5 shrink-0">
               {(
                 [
                   { id: 'mobile', label: 'Mobile', icon: Smartphone },
@@ -4136,23 +4819,23 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                     type="button"
                     data-testid={`creative-canvas-viewport-${vp.id}`}
                     onClick={() => setStudioViewport(vp.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-[#782F40] text-white'
                         : 'text-[#262626]/75 hover:text-[#782F40]'
                     }`}
                   >
                     <IconComp className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{vp.label}</span>
+                    <span className="hidden 2xl:inline">{vp.label}</span>
                   </button>
                 );
               })}
             </div>
 
             {/* Active Selection Indicator */}
-            <div className="hidden md:flex items-center gap-2 text-xs">
-              <span className="px-2.5 py-1 rounded-full bg-white border border-[#E4D5C3] font-semibold text-[#782F40] truncate max-w-[260px]">
-                Editing: {selectedElement.label}
+            <div className="hidden md:flex items-center gap-2 text-xs min-w-0">
+              <span className="px-2 py-0.5 rounded-full bg-white border border-[#E4D5C3] font-semibold text-[#782F40] truncate max-w-[160px] text-[11px]">
+                {selectedElement.label}
               </span>
               <button
                 type="button"
@@ -4163,14 +4846,35 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                     label: 'Website Canvas Background',
                   })
                 }
-                className="text-[11px] text-[#262626]/70 hover:text-[#782F40] underline cursor-pointer"
+                className="text-[11px] text-[#262626]/70 hover:text-[#782F40] underline cursor-pointer whitespace-nowrap shrink-0"
               >
                 Canvas Bg
               </button>
             </div>
 
-            {/* Zoom Controls + Fit to Screen */}
-            <div className="flex items-center gap-1">
+            {/* Zoom Controls + Snap Toggle + Fit to Screen */}
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-testid="creative-grid-snap-toggle-btn"
+                onClick={() =>
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    creativeStudio: {
+                      ...prev.creativeStudio,
+                      gridSnapEnabled: !(prev.creativeStudio.gridSnapEnabled ?? true),
+                    },
+                  }))
+                }
+                title="Toggle center & grid alignment snapping"
+                className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer whitespace-nowrap ${
+                  draft.creativeStudio.gridSnapEnabled !== false
+                    ? 'border-[#782F40] bg-[#782F40]/10 text-[#782F40]'
+                    : 'border-[#E4D5C3] bg-white text-[#262626]/70'
+                }`}
+              >
+                Snap {draft.creativeStudio.gridSnapEnabled !== false ? 'On' : 'Off'}
+              </button>
               <button
                 type="button"
                 data-testid="creative-zoom-out-btn"
@@ -4183,7 +4887,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               </button>
               <span
                 data-testid="creative-zoom-value"
-                className="text-[11px] font-bold tabular-nums px-1.5"
+                className="text-[11px] font-bold tabular-nums px-1 whitespace-nowrap"
               >
                 {canvasZoomPct}%
               </span>
@@ -4202,10 +4906,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 data-testid="creative-zoom-reset-btn"
                 onClick={() => setCanvasZoomPct(100)}
                 title="Fit to Screen (100%)"
-                className="px-2 py-1 rounded-lg border border-[#E4D5C3] bg-white hover:bg-[#FAF7F2] text-[10px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                className="px-2 py-1 rounded-lg border border-[#E4D5C3] bg-white hover:bg-[#FAF7F2] text-[10px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <Maximize2 className="w-3 h-3" />
-                <span>Fit to Screen</span>
+                <span className="hidden 2xl:inline">Fit to Screen</span>
+                <span className="2xl:hidden">Fit</span>
               </button>
             </div>
           </div>
@@ -4216,44 +4921,82 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             data-testid="creative-studio-canvas-stage"
             className="flex-1 overflow-y-auto p-3 sm:p-6 pb-20 lg:pb-8 flex justify-center items-start"
           >
-            <div
-              className={`${canvasViewportWidthClass} rounded-2xl shadow-xl border border-[#D4C3AE] overflow-hidden bg-white transition-all origin-top`}
-              style={
-                canvasZoomPct !== 100
-                  ? {
-                      transform: `scale(${canvasZoomPct / 100})`,
-                      transformOrigin: 'top center',
-                    }
-                  : undefined
-              }
+            <CanvasInteractionProvider
+              isCreativeCanvas={true}
+              selectedElementId={selectedElement.elementId}
+              viewport={studioViewport}
+              zoomPct={canvasZoomPct}
+              gridSnapEnabled={draft.creativeStudio.gridSnapEnabled !== false}
+              creativeConfig={draft.creativeStudio}
+              stageContainerRef={canvasStageRef}
+              onSelectElement={(sel) => {
+                setSelectedElement(sel);
+              }}
+              onCommitElementLayout={handleCommitElementLayout}
+              onGuidesChange={setCanvasGuides}
             >
-              <DemoWeddingView
-                demoData={previewWeddingData}
-                onOpenCreateStudio={() => {}}
-                isStudioPreview={true}
-                hideStudioStatusStrip={true}
-                studioViewport={studioViewport}
-                studioCommand={studioCommand}
-                studioScrollContainerRef={canvasScrollRef}
-                isCreativeCanvas={true}
-                selectedCreativeElementId={selectedElement.elementId}
-                onSelectCreativeElement={(sel) => {
-                  setSelectedElement(sel);
-                }}
-                onInlineTextUpdate={handleUpdateTextFieldValue}
-                onUpdateCustomBlockText={handleUpdateCustomBlockText}
-                onMoveCustomBlock={handleMoveCustomBlock}
-                onDuplicateCustomBlock={handleDuplicateCustomBlock}
-                onToggleCustomBlockVisibility={handleToggleCustomBlockVisibility}
-                onRemoveCustomBlock={handleRemoveCustomBlock}
-                onInsertCustomBlockAtSlot={(slot) => {
-                  setTargetInsertSlot(slot);
-                  setActiveLeftTool('elements');
-                  setIsLeftDrawerCollapsed(false);
-                  handleAddCustomBlock('photo_text', slot);
-                }}
-              />
-            </div>
+              <div
+                ref={canvasStageRef}
+                className={`relative ${canvasViewportWidthClass} rounded-2xl shadow-xl border border-[#D4C3AE] overflow-hidden bg-white transition-all origin-top`}
+                style={
+                  canvasZoomPct !== 100
+                    ? {
+                        transform: `scale(${canvasZoomPct / 100})`,
+                        transformOrigin: 'top center',
+                      }
+                    : undefined
+                }
+              >
+                {/* Live Alignment Snap Guides Overlay (active only while dragging/resizing) */}
+                {canvasGuides.verticalCenter && (
+                  <div
+                    data-canvas-ui="true"
+                    className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-px bg-[#782F40]/75 z-50"
+                  />
+                )}
+                {canvasGuides.snapHint && (
+                  <div
+                    data-canvas-ui="true"
+                    className="pointer-events-none sticky top-3 left-1/2 -translate-x-1/2 w-fit mx-auto z-50 px-2.5 py-1 rounded-md bg-[#1C1412]/90 text-[#F3D89B] text-[10px] font-bold shadow-md tabular-nums"
+                  >
+                    {canvasGuides.snapHint}
+                  </div>
+                )}
+
+                <DemoWeddingView
+                  key={`canvas_motion_${motionReplayKey}`}
+                  demoData={previewWeddingData}
+                  onOpenCreateStudio={() => {}}
+                  isStudioPreview={true}
+                  hideStudioStatusStrip={true}
+                  studioViewport={studioViewport}
+                  studioCommand={studioCommand}
+                  studioScrollContainerRef={canvasScrollRef}
+                  isCreativeCanvas={true}
+                  selectedCreativeElementId={selectedElement.elementId}
+                  onSelectCreativeElement={(sel) => {
+                    setSelectedElement(sel);
+                  }}
+                  onInlineTextUpdate={handleUpdateTextFieldValue}
+                  onUpdateCustomBlockText={handleUpdateCustomBlockText}
+                  onMoveCustomBlock={handleMoveCustomBlock}
+                  onDuplicateCustomBlock={handleDuplicateCustomBlock}
+                  onToggleCustomBlockVisibility={handleToggleCustomBlockVisibility}
+                  onRemoveCustomBlock={handleRemoveCustomBlock}
+                  onInsertCustomBlockAtSlot={(slot) => {
+                    setTargetInsertSlot(slot);
+                    setActiveLeftTool('elements');
+                    setIsLeftDrawerCollapsed(false);
+                    handleAddCustomBlock('photo_text', slot);
+                  }}
+                  onBlankCanvasAddElement={() => {
+                    setActiveLeftTool('elements');
+                    setIsLeftDrawerCollapsed(false);
+                    setMobileSheetMode('left_tool');
+                  }}
+                />
+              </div>
+            </CanvasInteractionProvider>
           </div>
         </section>
 
@@ -4282,7 +5025,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
          ==================================================================== */}
       <div
         data-testid="creative-mobile-bottom-toolbar"
-        className="lg:hidden h-14 bg-[#1C1412] text-[#FAF7F2] border-t border-white/15 px-2 flex items-center justify-around gap-1 shrink-0 z-30 overflow-x-auto"
+        className="lg:hidden h-14 bg-[#1C1412] text-[#FAF7F2] border-t border-white/15 px-2 flex items-center justify-start sm:justify-around gap-1 shrink-0 z-30 overflow-x-auto"
       >
         {LEFT_TOOLBAR_ITEMS.slice(0, 6).map((item) => {
           const IconComp = item.icon;
@@ -4296,7 +5039,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 setActiveLeftTool(item.id);
                 setMobileSheetMode('left_tool');
               }}
-              className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
+              className={`shrink-0 px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
                 active ? 'bg-[#782F40] text-white' : 'text-[#FAF7F2]/75'
               }`}
             >
@@ -4310,14 +5053,14 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
           onClick={() =>
             setMobileSheetMode((m) => (m === 'properties' ? 'none' : 'properties'))
           }
-          className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
+          className={`shrink-0 px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
             mobileSheetMode === 'properties'
               ? 'bg-[#B89A5E] text-[#1C1412]'
               : 'text-[#F3D89B]'
           }`}
         >
           <Sliders className="w-4 h-4" />
-          <span>Properties</span>
+          <span>Props</span>
         </button>
       </div>
 
@@ -4399,9 +5142,9 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       )}
 
       {/* ====================================================================
-          G. SECTION 5: TEMPLATE SWITCHING WITH MANUAL CUSTOMISATIONS MODAL
+          G. SECTION 5: TEMPLATE / AUTO DESIGN SWITCH WITH MANUAL CUSTOMISATIONS MODAL
          ==================================================================== */}
-      {pendingThemeSwitchId && (
+      {(pendingThemeSwitchId || pendingDesignPresetId) && (
         <div
           data-testid="template-switch-confirmation-modal"
           role="dialog"
@@ -4412,53 +5155,71 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#782F40]">
-                  Template Switch Options
+                  {pendingDesignPresetId ? 'Auto Design Switch' : 'Template Switch Options'}
                 </div>
                 <h3 className="font-serif-luxury text-xl font-bold text-[#1C1412] mt-0.5">
-                  How would you like to apply this template?
+                  Keep manual customisations or reset to design defaults?
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setPendingThemeSwitchId(null)}
+                onClick={() => {
+                  setPendingThemeSwitchId(null);
+                  setPendingDesignPresetId(null);
+                }}
                 className="p-1 rounded-lg text-[#262626]/60 hover:text-[#1C1412] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-xs text-[#262626]/80 leading-relaxed">
-              Your website contains manual element or layer customisations. Choose whether to keep your customisations with the new template colours and fonts, or reset your design to the new template defaults.
+              Your website contains manual layout, element, or layer customisations. Choose whether to keep your customisations alongside the new design, or apply the complete ready-made Auto Design cleanly.
             </p>
             <div className="space-y-2 pt-1">
               <button
                 type="button"
                 data-testid="template-switch-keep-customisations-btn"
                 onClick={() => {
-                  const id = pendingThemeSwitchId;
-                  setPendingThemeSwitchId(null);
-                  applyNewTemplateKeepingCustomisations(id);
+                  if (pendingDesignPresetId) {
+                    const pId = pendingDesignPresetId;
+                    setPendingDesignPresetId(null);
+                    applyWebsiteDesignPreset(pId, false);
+                  } else if (pendingThemeSwitchId) {
+                    const tId = pendingThemeSwitchId;
+                    setPendingThemeSwitchId(null);
+                    applyNewTemplateKeepingCustomisations(tId);
+                  }
                 }}
                 className="w-full py-2.5 px-4 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-bold text-left flex items-center justify-between cursor-pointer"
               >
-                <span>Apply New Template and Keep My Customisations</span>
+                <span>Keep Customisations &amp; Apply Design</span>
                 <Check className="w-4 h-4 text-[#F3D89B]" />
               </button>
               <button
                 type="button"
                 data-testid="template-switch-reset-defaults-btn"
                 onClick={() => {
-                  const id = pendingThemeSwitchId;
-                  setPendingThemeSwitchId(null);
-                  applyNewTemplateResettingDefaults(id);
+                  if (pendingDesignPresetId) {
+                    const pId = pendingDesignPresetId;
+                    setPendingDesignPresetId(null);
+                    applyWebsiteDesignPreset(pId, true);
+                  } else if (pendingThemeSwitchId) {
+                    const tId = pendingThemeSwitchId;
+                    setPendingThemeSwitchId(null);
+                    applyNewTemplateResettingDefaults(tId);
+                  }
                 }}
                 className="w-full py-2.5 px-4 rounded-xl border border-[#782F40] bg-white hover:bg-[#782F40]/5 text-[#782F40] text-xs font-bold text-left flex items-center justify-between cursor-pointer"
               >
-                <span>Reset Design to New Template Defaults</span>
+                <span>Reset Defaults &amp; Apply Complete Design</span>
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
-                onClick={() => setPendingThemeSwitchId(null)}
+                onClick={() => {
+                  setPendingThemeSwitchId(null);
+                  setPendingDesignPresetId(null);
+                }}
                 className="w-full py-2 px-4 rounded-xl border border-[#E4D5C3] bg-white text-xs font-semibold text-[#262626]/75 hover:text-[#1C1412] cursor-pointer text-center"
               >
                 Cancel

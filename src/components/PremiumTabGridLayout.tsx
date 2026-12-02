@@ -21,6 +21,7 @@ import { OptimizedPicture } from './OptimizedPicture';
 import { CelebrationSectionTile } from './CelebrationSectionTile';
 import { LiquidAmbientCanvas } from './LiquidBackdrop';
 import { HeroDesignRenderer } from './HeroDesignRenderer';
+import { CanvasInteractiveElement } from './studio/CanvasInteractiveElement';
 import type {
   CreativeSelectionDescriptor,
   EditableTextFieldKey,
@@ -169,7 +170,11 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
     : '';
 
   return (
-    <main className="relative" data-website-layout="premium-tab-grid">
+    <main
+      className="relative"
+      data-website-layout="premium-tab-grid"
+      data-composition={resolvedConfig.compositionType || ''}
+    >
       {!hideLandingUnderStudioPreview && (
         <>
           {/* ================================================================
@@ -522,29 +527,33 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               Full-width directly visible immediately below Block A & above Block C
              ================================================================ */}
           {showWishlistBlock && (
-            <div
-              id="sec-wishlist"
-              data-layout-block="block-b-wishlist"
-              onClick={() => {
-                if (isCreativeCanvas) {
-                  onSelectCreativeElement?.({
-                    kind: 'section',
-                    elementId: 'section:wishlist',
-                    sectionId: 'wishlist',
-                    label: 'Gift Wishlist Section',
-                  });
-                  return;
-                }
-                if (isStudioPreview) onStudioSectionSelect?.('wishlist');
+            <CanvasInteractiveElement
+              elementId="section:wishlist"
+              creativeConfigOverride={resolvedConfig.creativeStudio}
+              viewportOverride={studioViewport}
+              enableResize={false}
+              selection={{
+                kind: 'section',
+                elementId: 'section:wishlist',
+                sectionId: 'wishlist',
+                label: 'Gift Wishlist Section',
               }}
-              className={
-                (isStudioPreview && onStudioSectionSelect) || isCreativeCanvas
-                  ? 'cursor-pointer'
-                  : undefined
-              }
             >
-              {renderWishlistSection()}
-            </div>
+              <div
+                id="sec-wishlist"
+                data-layout-block="block-b-wishlist"
+                onClick={() => {
+                  if (!isCreativeCanvas && isStudioPreview) onStudioSectionSelect?.('wishlist');
+                }}
+                className={
+                  isStudioPreview && onStudioSectionSelect
+                    ? 'cursor-pointer'
+                    : undefined
+                }
+              >
+                {renderWishlistSection()}
+              </div>
+            </CanvasInteractiveElement>
           )}
 
           {/* Custom Blocks Slot: After Wishlist */}

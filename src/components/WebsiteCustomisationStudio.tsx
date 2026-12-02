@@ -74,6 +74,12 @@ import {
   type WebsiteBackgroundPresetId,
 } from '../data/websiteThemes';
 import {
+  ALL_WEBSITE_DESIGN_PRESETS,
+  COMPOSITION_DESCRIPTIONS,
+  WebsiteDesignThumbnail,
+  type WebsiteDesignPresetSpec,
+} from '../data/websiteDesignPresets';
+import {
   CELEBRATION_CATEGORIES,
   type CelebrationCategorySlug,
   evaluateWebsiteStudioEntitlements,
@@ -179,6 +185,7 @@ export type StudioToolTabId =
   | 'privacy';
 
 type AppearanceSubTabId =
+  | 'auto_designs'
   | 'themes'
   | 'hero'
   | 'palette'
@@ -221,7 +228,7 @@ function resolveInitialAppearanceSubTab(tool?: StudioToolTabId): AppearanceSubTa
   if (tool === 'fonts') return 'typography';
   if (tool === 'cover') return 'cover';
   if (tool === 'backgrounds' || tool === 'animations') return 'backdrop';
-  return 'themes';
+  return 'auto_designs';
 }
 
 const STUDIO_TOOL_ITEMS: Array<{
@@ -377,10 +384,14 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       : getSavedPreferredStudioMode('template')
   );
   const [pendingTemplateSwitch, setPendingTemplateSwitch] = useState<WeddingThemeSpec | null>(null);
+  const [pendingDesignPreset, setPendingDesignPreset] = useState<WebsiteDesignPresetSpec | null>(null);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [previewMode, setPreviewMode] = useState<'draft' | 'published'>('draft');
   const [themeFilter, setThemeFilter] = useState<
     'all' | 'standard' | 'premium' | 'exclusive' | 'recommended'
+  >('all');
+  const [presetTierFilter, setPresetTierFilter] = useState<
+    'all' | 'shubh' | 'samriddhi' | 'saubhagya' | 'utsav' | 'maharaja' | 'rajsi' | 'shahi'
   >('all');
 
   // Snapshot state + session undo/redo stacks
@@ -636,6 +647,116 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         ? `Applied "${theme.name}" template while preserving your manual customisations.`
         : `Reset design cleanly to "${theme.name}" template defaults.`
     );
+  };
+
+  const applyDesignPresetWithCustomisationPolicy = (
+    preset: WebsiteDesignPresetSpec,
+    keepCustomisations: boolean
+  ) => {
+    const mappedButtonStyle: TenantThemeConfig['buttonStyle'] =
+      preset.buttonStyle === 'pill' ? 'soft-pill' : preset.buttonStyle;
+    const mappedCardStyle: TenantThemeConfig['cardStyle'] =
+      preset.cardStyle === 'heritage-border'
+        ? 'bordered'
+        : preset.cardStyle === 'minimal-flat'
+        ? 'soft-tinted'
+        : 'elevated';
+    const mappedSpacing: TenantThemeConfig['sectionSpacing'] =
+      preset.sectionSpacing === 'compact' ? 'cozy' : preset.sectionSpacing;
+
+    commitSnapshotUpdate((prev) => {
+      const sectionOrderMap = new Map<WebsiteSectionId, number>();
+      preset.sectionOrder.forEach((secId, idx) => sectionOrderMap.set(secId, idx));
+      const nextSections = [...(prev.themeConfig.sections || [])]
+        .map((sec) => ({
+          ...sec,
+          orderIndex: sectionOrderMap.has(sec.id)
+            ? sectionOrderMap.get(sec.id)!
+            : sec.orderIndex + 20,
+        }))
+        .sort((a, b) => a.orderIndex - b.orderIndex)
+        .map((sec, idx) => ({ ...sec, orderIndex: idx }));
+
+      return {
+        ...prev,
+        themeId: preset.recommendedThemeId,
+        themeConfig: {
+          ...prev.themeConfig,
+          themeId: preset.recommendedThemeId,
+          designPresetId: preset.id,
+          compositionType: preset.compositionType,
+          websiteLayout: preset.websiteLayout as WebsiteLayoutStyleId,
+          heroDesignId: preset.heroDesignId,
+          heroPhotoFrameId: preset.heroPhotoFrameId,
+          heroDividerId: preset.heroDividerId,
+          heroPhotoPlacement: preset.heroPhotoPlacement,
+          heroImageWidthMode: preset.heroImageWidthMode,
+          heroDecorIntensity: preset.heroDecorIntensity,
+          coverLayout: preset.coverLayout,
+          primaryColor: preset.palette.primaryColor,
+          accentColor: preset.palette.accentColor,
+          secondaryAccentColor: preset.palette.secondaryAccentColor,
+          canvasBg: preset.palette.canvasBg,
+          textColor: preset.palette.textColor,
+          borderColor: preset.palette.borderColor,
+          fontPairing: preset.fontPairing,
+          fontScale: preset.fontScale,
+          buttonStyle: mappedButtonStyle,
+          cardStyle: mappedCardStyle,
+          sectionSpacing: mappedSpacing,
+          navStyle: preset.navStyle,
+          countdownStyle: preset.countdownStyle,
+          footerVariant: preset.footerVariant,
+          animationId: preset.animationId,
+          animationsEnabled: preset.animationId !== 'none',
+          backgroundConfig: {
+            ...prev.themeConfig.backgroundConfig,
+            styleType: preset.backgroundConfig.styleType || 'solid',
+            presetId: preset.backgroundConfig.presetId || 'clean-ivory',
+            gradientCss: preset.backgroundConfig.gradientCss,
+            patternScalePct: preset.backgroundConfig.patternScalePct ?? 100,
+            backgroundPosition: preset.backgroundConfig.backgroundPosition || 'center',
+            opacityPct: preset.backgroundConfig.opacityPct ?? 100,
+            overlayColor: preset.palette.canvasBg,
+          },
+          sections: nextSections,
+          creativeStudio: keepCustomisations
+            ? {
+                ...normalizeCreativeStudioConfig(prev.themeConfig.creativeStudio),
+                canvasState: 'designed',
+                designPresetId: preset.id,
+                compositionType: preset.compositionType,
+                isBlankCanvas: false,
+              }
+            : {
+                ...DEFAULT_CREATIVE_STUDIO_CONFIG,
+                canvasState: 'designed',
+                designPresetId: preset.id,
+                compositionType: preset.compositionType,
+                isBlankCanvas: false,
+                manualStartOption: 'auto_design',
+                lastEditedMode: studioMode === 'manual' ? 'creative_studio' : 'quick_builder',
+              },
+        },
+      };
+    });
+    setAnimationTriggerKey((k) => k + 1);
+    onNotify(
+      keepCustomisations
+        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}) while keeping manual edits.`
+        : `Applied "${preset.name}" complete Auto Design (${preset.compositionLabel}).`
+    );
+  };
+
+  const handleSelectDesignPreset = (preset: WebsiteDesignPresetSpec) => {
+    if (
+      preset.id !== snapshot.themeConfig.designPresetId &&
+      hasManualCustomisations(snapshot.themeConfig.creativeStudio)
+    ) {
+      setPendingDesignPreset(preset);
+      return;
+    }
+    applyDesignPresetWithCustomisationPolicy(preset, false);
   };
 
   const handleSelectTheme = (theme: WeddingThemeSpec, _indexInOrderedCatalog: number) => {
@@ -1137,6 +1258,12 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       customSlug: snapshot.slug,
       slugTouchedManually: true,
       selectedThemeId: snapshot.themeId,
+      designPresetId: snapshot.themeConfig.designPresetId,
+      compositionType: snapshot.themeConfig.compositionType,
+      navStyle: snapshot.themeConfig.navStyle,
+      countdownStyle: snapshot.themeConfig.countdownStyle,
+      footerVariant: snapshot.themeConfig.footerVariant,
+      heroImageWidthMode: snapshot.themeConfig.heroImageWidthMode,
       primaryColor: snapshot.themeConfig.primaryColor || tSpec.primaryColor,
       accentColor: snapshot.themeConfig.accentColor || tSpec.accentColor,
       secondaryAccentColor:
@@ -1146,6 +1273,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       canvasBg: snapshot.themeConfig.canvasBg || tSpec.canvasBg,
       websiteLayout: resolveEffectiveWebsiteLayout(snapshot.themeConfig),
       fontPairing: snapshot.themeConfig.fontPairing || tSpec.defaultFontPairing,
+      fontScale: snapshot.themeConfig.fontScale || 'balanced',
       coverLayout: snapshot.themeConfig.coverLayout || tSpec.defaultCoverLayout,
       buttonStyle: snapshot.themeConfig.buttonStyle || 'rounded',
       cardStyle: snapshot.themeConfig.cardStyle || 'elevated',
@@ -1154,9 +1282,18 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       animationId: (snapshot.themeConfig.animationId ||
         tSpec.defaultAnimationId ||
         'soft-reveal') as WebsiteAnimationId,
+      backgroundStyleType:
+        snapshot.themeConfig.backgroundConfig?.styleType ||
+        (snapshot.themeConfig.backgroundConfig?.customImageUrl ? 'custom_image' : 'solid'),
       backgroundPresetId: (snapshot.themeConfig.backgroundConfig?.presetId ||
         tSpec.defaultBackgroundPreset ||
         'clean-ivory') as WebsiteBackgroundPresetId,
+      backgroundGradientCss: snapshot.themeConfig.backgroundConfig?.gradientCss,
+      backgroundPatternScalePct:
+        snapshot.themeConfig.backgroundConfig?.patternScalePct ?? 100,
+      backgroundPosition:
+        snapshot.themeConfig.backgroundConfig?.backgroundPosition || 'center',
+      backgroundOpacityPct: snapshot.themeConfig.backgroundConfig?.opacityPct ?? 100,
       customBackgroundImageUrl:
         snapshot.themeConfig.backgroundConfig?.customImageUrl || '',
       musicEnabled: Boolean(snapshot.themeConfig.musicConfig?.enabled),
@@ -1246,6 +1383,12 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       themeConfig: {
         ...prev.themeConfig,
         themeId: next.selectedThemeId,
+        designPresetId: next.designPresetId,
+        compositionType: next.compositionType as TenantThemeConfig['compositionType'],
+        navStyle: next.navStyle as TenantThemeConfig['navStyle'],
+        countdownStyle: next.countdownStyle as TenantThemeConfig['countdownStyle'],
+        footerVariant: next.footerVariant as TenantThemeConfig['footerVariant'],
+        heroImageWidthMode: next.heroImageWidthMode,
         celebrationTitle: next.celebrationTitle,
         primaryColor: next.primaryColor,
         accentColor: next.accentColor,
@@ -1253,6 +1396,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         canvasBg: next.canvasBg,
         websiteLayout: next.websiteLayout,
         fontPairing: next.fontPairing,
+        fontScale: next.fontScale,
         coverLayout: next.coverLayout,
         buttonStyle: next.buttonStyle,
         cardStyle: next.cardStyle,
@@ -1281,9 +1425,20 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         venueMapQuery: next.venueMapQuery,
         backgroundConfig: {
           ...prev.themeConfig.backgroundConfig,
-          styleType: next.customBackgroundImageUrl ? 'custom_image' : 'pattern',
+          styleType:
+            next.backgroundStyleType ||
+            (next.customBackgroundImageUrl
+              ? 'custom_image'
+              : next.backgroundPresetId === 'clean-ivory'
+              ? 'solid'
+              : 'pattern'),
           presetId: next.backgroundPresetId,
+          gradientCss: next.backgroundGradientCss,
+          patternScalePct: next.backgroundPatternScalePct ?? 100,
+          backgroundPosition: next.backgroundPosition || 'center',
+          opacityPct: next.backgroundOpacityPct ?? 100,
           customImageUrl: next.customBackgroundImageUrl,
+          overlayColor: next.canvasBg,
         },
         sections: next.sections.map((sec) =>
           sec.id === 'wishlist' ? { ...sec, enabled: next.wishlistEnabled } : sec
@@ -1317,7 +1472,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
               }`}
             >
               <Palette className="w-3.5 h-3.5" />
-              <span>Template Mode</span>
+              <span>Auto Mode</span>
             </button>
             <button
               type="button"
@@ -1338,8 +1493,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
           <span className="text-xs text-[#262626]/75">
             {studioMode === 'template'
-              ? 'Ready-made themes, headers, palettes, cover framing & backdrop controls.'
-              : 'Visual canvas editor — select any element, layer, typography, spacing & responsive overrides.'}
+              ? '30 complete ready-made website designs, header architectures, cover framing & backdrop controls.'
+              : 'Visual canvas editor — drag, resize, layer, style elements, or start from a Blank Canvas.'}
           </span>
         </div>
 
@@ -1385,7 +1540,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-bold text-[#782F40]">
-                Website Customisation Studio · Template Mode
+                Website Customisation Studio · Auto Mode
               </span>
               <span className="text-[#262626]/40">·</span>
               <span className="font-semibold text-[#262626]">
@@ -1639,7 +1794,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                 <div className="flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
                   {(
                     [
-                      { id: 'themes', label: 'Themes (23)' },
+                      { id: 'auto_designs', label: 'Auto Designs (30)' },
+                      { id: 'themes', label: 'Colour Themes (23)' },
                       { id: 'hero', label: 'Header Designs (30)' },
                       { id: 'palette', label: 'Palette' },
                       { id: 'typography', label: 'Fonts & Cards' },
@@ -1650,6 +1806,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                     <button
                       key={sub.id}
                       type="button"
+                      data-testid={`studio-appearance-subtab-${sub.id}`}
                       onClick={() => setAppearanceSubTab(sub.id)}
                       className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
                         appearanceSubTab === sub.id
@@ -1661,6 +1818,101 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                     </button>
                   ))}
                 </div>
+
+                {appearanceSubTab === 'auto_designs' && (
+                  <div className="space-y-4" data-testid="studio-auto-designs-panel">
+                    <p className="text-xs text-[#262626]/70">
+                      Complete ready-made website designs with distinct compositions, fonts, framing, navigation &amp; backdrops. Preview all 30 freely in your draft.
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          { id: 'all', label: 'All (30)' },
+                          { id: 'shubh', label: 'Shubh (3)' },
+                          { id: 'samriddhi', label: 'Samriddhi (6)' },
+                          { id: 'saubhagya', label: 'Saubhagya (12)' },
+                          { id: 'utsav', label: 'Utsav (18)' },
+                          { id: 'maharaja', label: 'Maharaja (24)' },
+                          { id: 'rajsi', label: 'Rajsi (27)' },
+                          { id: 'shahi', label: 'Shahi (30)' },
+                        ] as const
+                      ).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setPresetTierFilter(t.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                            presetTierFilter === t.id
+                              ? 'bg-[#782F40] text-white'
+                              : 'bg-[#FAF7F2] text-[#262626]/80 border border-[#E4D5C3]'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3">
+                      {ALL_WEBSITE_DESIGN_PRESETS.filter(
+                        (p) => presetTierFilter === 'all' || p.tierId === presetTierFilter
+                      ).map((preset) => {
+                        const isSelected = snapshot.themeConfig.designPresetId === preset.id;
+                        const isUnlocked = entitlements.tierOrder >= preset.minTierOrder;
+                        const compMeta = COMPOSITION_DESCRIPTIONS[preset.compositionType];
+                        return (
+                          <div
+                            key={preset.id}
+                            data-testid={`studio-auto-design-card-${preset.id}`}
+                            className={`rounded-xl border p-3 space-y-2.5 transition-all ${
+                              isSelected
+                                ? 'border-[#782F40] bg-[#782F40]/5 ring-2 ring-[#782F40]'
+                                : 'border-[#E4D5C3] bg-white hover:border-[#B89A5E]'
+                            }`}
+                          >
+                            <WebsiteDesignThumbnail
+                              preset={preset}
+                              sampleTitle={
+                                snapshot.themeConfig.celebrationTitle ||
+                                activeCategoryProfile.shortTag
+                              }
+                              sampleNames={
+                                snapshot.partnerTwo
+                                  ? `${snapshot.partnerOne} & ${snapshot.partnerTwo}`
+                                  : snapshot.partnerOne || activeWedding.coupleNames
+                              }
+                            />
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#782F40]">
+                                  {preset.tierLabel} · {compMeta?.label || preset.compositionLabel}
+                                </div>
+                                <h4 className="font-serif-luxury text-base font-bold text-[#1C1412]">
+                                  {preset.orderIndex}. {preset.name}
+                                </h4>
+                                <p className="text-[11px] text-[#262626]/70">
+                                  {preset.description}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                data-testid={`studio-apply-design-btn-${preset.id}`}
+                                onClick={() => handleSelectDesignPreset(preset)}
+                                className="px-3 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold shrink-0 cursor-pointer"
+                              >
+                                {isSelected
+                                  ? 'Applied ✓'
+                                  : isUnlocked
+                                  ? 'Apply Design'
+                                  : 'Preview Design'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {appearanceSubTab === 'hero' && (
                   <HeroDesignPicker
@@ -2479,8 +2731,128 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                         Canvas Textures &amp; Ceremonial Motion
                       </h4>
                       <p className="text-[11px] text-[#262626]/70">
-                        Select any canvas texture or entrance animation to preview live immediately. Custom backdrops publish on Maharaja (₹2,499)+.
+                        Select solid ivory, luxury gradients, woven motifs, textures, or custom backdrops to preview live immediately.
                       </p>
+                    </div>
+
+                    {/* Background Style Type Selector */}
+                    <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
+                      {(
+                        [
+                          { id: 'solid', label: 'Solid' },
+                          { id: 'gradient', label: 'Gradient' },
+                          { id: 'pattern', label: 'Pattern' },
+                          { id: 'texture', label: 'Texture' },
+                          { id: 'custom_image', label: 'Image' },
+                        ] as const
+                      ).map((mode) => {
+                        const activeStyle =
+                          snapshot.themeConfig.backgroundConfig?.styleType || 'solid';
+                        return (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            data-testid={`studio-backdrop-mode-${mode.id}`}
+                            onClick={() =>
+                              commitSnapshotUpdate((prev) => ({
+                                ...prev,
+                                themeConfig: {
+                                  ...prev.themeConfig,
+                                  backgroundConfig: {
+                                    ...prev.themeConfig.backgroundConfig,
+                                    presetId:
+                                      mode.id === 'solid'
+                                        ? 'clean-ivory'
+                                        : mode.id === 'texture' &&
+                                          (!prev.themeConfig.backgroundConfig?.presetId ||
+                                            prev.themeConfig.backgroundConfig.presetId === 'clean-ivory')
+                                        ? 'silk-grain'
+                                        : mode.id === 'pattern' &&
+                                          (!prev.themeConfig.backgroundConfig?.presetId ||
+                                            prev.themeConfig.backgroundConfig.presetId === 'clean-ivory')
+                                        ? 'zari-weave'
+                                        : prev.themeConfig.backgroundConfig?.presetId || 'zari-weave',
+                                    styleType: mode.id,
+                                    gradientCss:
+                                      mode.id === 'gradient'
+                                        ? prev.themeConfig.backgroundConfig?.gradientCss ||
+                                          `linear-gradient(155deg, ${prev.themeConfig.canvasBg || '#FAF7F2'} 0%, ${(prev.themeConfig.accentColor || '#B89A5E')}22 100%)`
+                                        : prev.themeConfig.backgroundConfig?.gradientCss,
+                                  },
+                                },
+                              }))
+                            }
+                            className={`py-1.5 px-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                              activeStyle === mode.id
+                                ? 'bg-[#782F40] text-white'
+                                : 'text-[#262626]/75 hover:bg-white'
+                            }`}
+                          >
+                            {mode.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">
+                          Pattern Scale ({snapshot.themeConfig.backgroundConfig?.patternScalePct ?? 100}%)
+                        </label>
+                        <input
+                          type="range"
+                          min={40}
+                          max={220}
+                          step={5}
+                          value={snapshot.themeConfig.backgroundConfig?.patternScalePct ?? 100}
+                          onChange={(e) =>
+                            commitSnapshotUpdate((prev) => ({
+                              ...prev,
+                              themeConfig: {
+                                ...prev.themeConfig,
+                                backgroundConfig: {
+                                  ...prev.themeConfig.backgroundConfig,
+                                  styleType:
+                                    prev.themeConfig.backgroundConfig?.styleType || 'pattern',
+                                  presetId:
+                                    prev.themeConfig.backgroundConfig?.presetId || 'zari-weave',
+                                  patternScalePct: Number(e.target.value),
+                                },
+                              },
+                            }))
+                          }
+                          className="w-full accent-[#782F40]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">
+                          Backdrop Opacity ({snapshot.themeConfig.backgroundConfig?.opacityPct ?? 100}%)
+                        </label>
+                        <input
+                          type="range"
+                          min={15}
+                          max={100}
+                          step={5}
+                          value={snapshot.themeConfig.backgroundConfig?.opacityPct ?? 100}
+                          onChange={(e) =>
+                            commitSnapshotUpdate((prev) => ({
+                              ...prev,
+                              themeConfig: {
+                                ...prev.themeConfig,
+                                backgroundConfig: {
+                                  ...prev.themeConfig.backgroundConfig,
+                                  styleType:
+                                    prev.themeConfig.backgroundConfig?.styleType || 'solid',
+                                  presetId:
+                                    prev.themeConfig.backgroundConfig?.presetId || 'clean-ivory',
+                                  opacityPct: Number(e.target.value),
+                                },
+                              },
+                            }))
+                          }
+                          className="w-full accent-[#782F40]"
+                        />
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2501,7 +2873,13 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                   ...prev.themeConfig,
                                   backgroundConfig: {
                                     ...prev.themeConfig.backgroundConfig,
-                                    styleType: 'pattern',
+                                    styleType:
+                                      preset.id === 'clean-ivory'
+                                        ? 'solid'
+                                        : preset.id === 'silk-grain' ||
+                                          preset.id === 'sandstone-arch'
+                                        ? 'texture'
+                                        : 'pattern',
                                     presetId: preset.id as WebsiteBackgroundPresetId,
                                   },
                                 },
@@ -5502,8 +5880,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       </>
       )}
 
-      {/* Template Switching Confirmation Modal (when Manual Customisations exist) */}
-      {pendingTemplateSwitch && (
+      {/* Template / Auto Design Switching Confirmation Modal (when Manual Customisations exist) */}
+      {(pendingTemplateSwitch || pendingDesignPreset) && (
         <div
           role="dialog"
           aria-modal="true"
@@ -5512,39 +5890,56 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         >
           <div className="bg-white rounded-2xl border border-[#E4D5C3] max-w-md w-full p-6 space-y-4 shadow-xl">
             <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-              Switch to &ldquo;{pendingTemplateSwitch.name}&rdquo; Template?
+              {pendingDesignPreset
+                ? `Apply "${pendingDesignPreset.name}" Design?`
+                : `Switch to "${pendingTemplateSwitch?.name}" Template?`}
             </h3>
             <p className="text-xs text-[#262626]/75 leading-relaxed">
-              You have manual visual customisations in this design. Choose whether to apply the new template while preserving your custom layout/typography edits, or reset cleanly to the new template defaults.
+              You have manual visual customisations in this design. Choose whether to apply the new design while keeping your manual edits, or reset cleanly to the new design defaults.
             </p>
             <div className="space-y-2 pt-1">
               <button
                 type="button"
                 data-testid="template-keep-customisations-btn"
                 onClick={() => {
-                  const chosen = pendingTemplateSwitch;
-                  setPendingTemplateSwitch(null);
-                  applyThemeWithCustomisationPolicy(chosen, true);
+                  if (pendingDesignPreset) {
+                    const chosen = pendingDesignPreset;
+                    setPendingDesignPreset(null);
+                    applyDesignPresetWithCustomisationPolicy(chosen, true);
+                  } else if (pendingTemplateSwitch) {
+                    const chosen = pendingTemplateSwitch;
+                    setPendingTemplateSwitch(null);
+                    applyThemeWithCustomisationPolicy(chosen, true);
+                  }
                 }}
                 className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
               >
-                Apply New Template and Keep My Customisations
+                Keep Customisations &amp; Apply Design
               </button>
               <button
                 type="button"
                 data-testid="template-reset-defaults-btn"
                 onClick={() => {
-                  const chosen = pendingTemplateSwitch;
-                  setPendingTemplateSwitch(null);
-                  applyThemeWithCustomisationPolicy(chosen, false);
+                  if (pendingDesignPreset) {
+                    const chosen = pendingDesignPreset;
+                    setPendingDesignPreset(null);
+                    applyDesignPresetWithCustomisationPolicy(chosen, false);
+                  } else if (pendingTemplateSwitch) {
+                    const chosen = pendingTemplateSwitch;
+                    setPendingTemplateSwitch(null);
+                    applyThemeWithCustomisationPolicy(chosen, false);
+                  }
                 }}
                 className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer text-center"
               >
-                Reset Design to New Template Defaults
+                Reset Defaults &amp; Apply Complete Design
               </button>
               <button
                 type="button"
-                onClick={() => setPendingTemplateSwitch(null)}
+                onClick={() => {
+                  setPendingTemplateSwitch(null);
+                  setPendingDesignPreset(null);
+                }}
                 className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
               >
                 Cancel

@@ -1083,6 +1083,12 @@ export function buildResolvedWebsiteStudioConfig(
 
   const config: TenantThemeConfig = {
     themeId: spec.id,
+    designPresetId: existing?.designPresetId,
+    compositionType: existing?.compositionType,
+    navStyle: existing?.navStyle,
+    countdownStyle: existing?.countdownStyle,
+    footerVariant: existing?.footerVariant,
+    heroImageWidthMode: existing?.heroImageWidthMode,
     websiteLayout: resolveEffectiveWebsiteLayout(existing),
     themeVersionLocked: existing?.themeVersionLocked ?? spec.version ?? 1,
     primaryColor: existing?.primaryColor || spec.primaryColor,
@@ -1115,6 +1121,10 @@ export function buildResolvedWebsiteStudioConfig(
     backgroundConfig: {
       styleType: existing?.backgroundConfig?.styleType || 'pattern',
       presetId: existing?.backgroundConfig?.presetId || spec.defaultBackgroundPreset || 'clean-ivory',
+      gradientCss: existing?.backgroundConfig?.gradientCss,
+      patternScalePct: existing?.backgroundConfig?.patternScalePct ?? 100,
+      backgroundPosition: existing?.backgroundConfig?.backgroundPosition || 'center',
+      opacityPct: existing?.backgroundConfig?.opacityPct ?? 100,
       customImageUrl: sanitizeStudioUrl(existing?.backgroundConfig?.customImageUrl),
       customImageBrightnessPct: existing?.backgroundConfig?.customImageBrightnessPct ?? 18,
       overlayColor: existing?.backgroundConfig?.overlayColor || spec.canvasBg,
@@ -1168,6 +1178,7 @@ export function buildResolvedWebsiteStudioConfig(
       existing?.heroPhotoPlacement === 'top' ||
       existing?.heroPhotoPlacement === 'left' ||
       existing?.heroPhotoPlacement === 'right' ||
+      existing?.heroPhotoPlacement === 'center' ||
       existing?.heroPhotoPlacement === 'background' ||
       existing?.heroPhotoPlacement === 'auto'
         ? existing.heroPhotoPlacement
@@ -1175,6 +1186,7 @@ export function buildResolvedWebsiteStudioConfig(
     heroDecorIntensity:
       existing?.heroDecorIntensity === 'minimal' ||
       existing?.heroDecorIntensity === 'balanced' ||
+      existing?.heroDecorIntensity === 'ornate' ||
       existing?.heroDecorIntensity === 'grand'
         ? existing.heroDecorIntensity
         : 'balanced',
@@ -1333,6 +1345,9 @@ export function serializeCompactWebsiteConfigSummary(
     hm: config.websiteIdentity?.headerMode || 'monogram',
     ms: config.websiteIdentity?.monogramStyle || 'royal-crest',
     hd: config.heroDesignId || '',
+    dp: config.designPresetId || '',
+    ct: config.compositionType || '',
+    bc: config.creativeStudio?.canvasState || '',
     hf: config.heroPhotoFrameId || '',
     hv: config.heroDividerId || '',
     cb: (config.creativeStudio?.customBlocks || []).length,

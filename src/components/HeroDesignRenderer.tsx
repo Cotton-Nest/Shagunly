@@ -28,6 +28,11 @@ import {
   type CreativeSelectionDescriptor,
   type EditableTextFieldKey,
 } from '../utils/creativeStudioEngine';
+import {
+  resolveWebsiteDesignPresetSpec,
+  type WebsiteCompositionType,
+} from '../data/websiteDesignPresets';
+import { CanvasInteractiveElement } from './studio/CanvasInteractiveElement';
 
 export interface HeroDesignRendererProps {
   demoData: DemoWeddingData;
@@ -332,6 +337,13 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     resolvedConfig.heroDesignId,
     demoData.celebrationCategory
   );
+  const designPresetSpec = resolvedConfig.designPresetId
+    ? resolveWebsiteDesignPresetSpec(resolvedConfig.designPresetId)
+    : undefined;
+  const effectiveComposition: WebsiteCompositionType | undefined =
+    (resolvedConfig.compositionType as WebsiteCompositionType | undefined) ||
+    designPresetSpec?.compositionType;
+
   const coverLayout = resolvedConfig.coverLayout;
   const coverLayoutImplicitFrame: HeroPhotoFrameId | undefined =
     coverLayout === 'arch-frame'
@@ -368,7 +380,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     identityConfig.customInitials
   );
 
-  // Respect explicit heroPhotoPlacement or Template Mode coverLayout selection
+  // Respect explicit heroPhotoPlacement, compositionType, or Template coverLayout selection
   const effectivePhotoPlacement: HeroDesignSpec['photoPlacement'] =
     resolvedConfig.heroPhotoPlacement === 'left'
       ? 'left'
@@ -378,6 +390,14 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       ? 'above'
       : resolvedConfig.heroPhotoPlacement === 'background'
       ? 'full-bleed'
+      : effectiveComposition === 'full-width-cinematic'
+      ? 'full-bleed'
+      : effectiveComposition === 'gallery-first'
+      ? 'above'
+      : effectiveComposition === 'split-screen' || effectiveComposition === 'editorial-magazine'
+      ? 'left'
+      : effectiveComposition === 'asymmetric-content'
+      ? 'right'
       : coverLayout === 'editorial-split'
       ? 'left'
       : coverLayout === 'asymmetric-gallery'
@@ -389,6 +409,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       : spec.photoPlacement;
 
   const isFullBleedBackdrop = effectivePhotoPlacement === 'full-bleed';
+  const isMultiCollageComposition = effectiveComposition === 'multi-photo-collage';
   const isDarkHeroStage =
     Boolean(activeTheme.isDarkTheme) ||
     Boolean(spec.preferDarkContrastBackdrop) ||
@@ -405,6 +426,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
 
   const hasCustomBackdropActive =
     resolvedConfig.backgroundConfig?.styleType === 'custom_image' ||
+    resolvedConfig.backgroundConfig?.styleType === 'gradient' ||
+    resolvedConfig.backgroundConfig?.styleType === 'pattern' ||
+    resolvedConfig.backgroundConfig?.styleType === 'texture' ||
     (resolvedConfig.backgroundConfig?.presetId &&
       resolvedConfig.backgroundConfig.presetId !== 'clean-ivory');
 
@@ -415,13 +439,15 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     : spec.preferDarkContrastBackdrop && !activeTheme.isDarkTheme
     ? `linear-gradient(155deg, #16101C 0%, ${primaryColor}E6 55%, #120D14 100%)`
     : hasCustomBackdropActive
-    ? `linear-gradient(180deg, ${canvasBg}B3 0%, ${activeTheme.surfaceBg}CC 100%)`
+    ? 'transparent'
     : activeTheme.heroBannerGradient ||
       `linear-gradient(180deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`;
 
   const isSplitHorizontal =
     !isCompactMobile &&
-    (effectivePhotoPlacement === 'left' || effectivePhotoPlacement === 'right');
+    (effectivePhotoPlacement === 'left' ||
+      effectivePhotoPlacement === 'right' ||
+      isMultiCollageComposition);
 
   const renderTopBorderFlourish = () => {
     if (decorIntensity === 'minimal') return null;
@@ -491,35 +517,28 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       {spec.monogramPlacement === 'top-center' || spec.monogramPlacement === 'top-left' ? (
         <div className={`flex ${align === 'left' ? 'justify-start' : 'justify-center'} items-center gap-3`}>
           {identityConfig.headerMode !== 'none' && !isLayerHidden('layer:monogram') && (
-            <div
-              data-creative-element="layer:monogram"
-              onClick={(e) => {
-                if (!isCreativeCanvas) return;
-                e.stopPropagation();
-                onSelectCreativeElement?.({
-                  kind: 'section',
-                  elementId: 'layer:monogram',
-                  sectionId: 'welcome',
-                  label: 'Monogram',
-                });
+            <CanvasInteractiveElement
+              elementId="layer:monogram"
+              creativeConfigOverride={creativeConfig}
+              viewportOverride={studioViewport}
+              enableResize={false}
+              inlineBlock
+              selection={{
+                kind: 'section',
+                elementId: 'layer:monogram',
+                sectionId: 'welcome',
+                label: 'Monogram',
               }}
-              className={
-                isCreativeCanvas
-                  ? `cursor-pointer rounded-full transition-all ${
-                      selectedCreativeElementId === 'layer:monogram'
-                        ? 'ring-2 ring-[#782F40] ring-offset-2'
-                        : 'hover:ring-1 hover:ring-[#B89A5E]'
-                    }`
-                  : ''
-              }
             >
-              <HeroMonogramBadge
-                initials={monogramInitials}
-                accentColor={accentColor}
-                primaryColor={primaryColor}
-                darkSurface={isDarkHeroStage}
-              />
-            </div>
+              <div data-creative-element="layer:monogram" className="rounded-full">
+                <HeroMonogramBadge
+                  initials={monogramInitials}
+                  accentColor={accentColor}
+                  primaryColor={primaryColor}
+                  darkSurface={isDarkHeroStage}
+                />
+              </div>
+            </CanvasInteractiveElement>
           )}
           {renderOrnamentMotif && decorIntensity !== 'minimal' && !isLayerHidden('layer:decorative_elements') && (
             <div className="inline-flex">{renderOrnamentMotif()}</div>
@@ -535,267 +554,235 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         )
       )}
 
-      <div
-        data-creative-element="text:celebrationTitle"
-        onClick={(e) => {
-          if (!isCreativeCanvas) return;
-          e.stopPropagation();
-          onSelectCreativeElement?.({
-            kind: 'text',
-            elementId: 'text:celebrationTitle',
-            textFieldKey: 'celebrationTitle',
-            sectionId: 'welcome',
-            label: 'Celebration Title',
-          });
+      <CanvasInteractiveElement
+        elementId="text:celebrationTitle"
+        creativeConfigOverride={creativeConfig}
+        viewportOverride={studioViewport}
+        selection={{
+          kind: 'text',
+          elementId: 'text:celebrationTitle',
+          textFieldKey: 'celebrationTitle',
+          sectionId: 'welcome',
+          label: 'Celebration Title',
         }}
-        onDoubleClick={(e) => {
-          if (!isCreativeCanvas || !onInlineTextUpdate) return;
-          e.stopPropagation();
-          setInlineEditingField('celebrationTitle');
-        }}
-        className={`${align === 'left' ? 'flex justify-start' : 'flex justify-center'} ${
-          isCreativeCanvas
-            ? `cursor-pointer rounded-lg transition-all ${
-                selectedCreativeElementId === 'text:celebrationTitle'
-                  ? 'ring-2 ring-[#782F40] ring-offset-2'
-                  : 'hover:ring-1 hover:ring-[#B89A5E]'
-              }`
-            : ''
-        } ${titleStyleProps.className}`}
-        style={titleStyleProps.style}
       >
-        {isCreativeCanvas && inlineEditingField === 'celebrationTitle' ? (
-          <input
-            type="text"
-            value={occasionDisplay}
-            onChange={(e) => onInlineTextUpdate?.('celebrationTitle', e.target.value)}
-            onBlur={() => setInlineEditingField(null)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
-            }}
-            autoFocus
-            aria-label="Edit celebration title inline"
-            className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-xs font-bold uppercase tracking-wider text-center"
-          />
-        ) : (
-          <OccasionKicker
-            treatment={spec.occasionTreatment}
-            label={occasionDisplay}
-            accentColor={accentColor}
-            darkSurface={isDarkHeroStage}
-          />
-        )}
-      </div>
-
-      {isCreativeCanvas && inlineEditingField === 'coupleNames' ? (
-        <input
-          type="text"
-          value={demoData.coupleNames}
-          onChange={(e) => onInlineTextUpdate?.('coupleNames', e.target.value)}
-          onBlur={() => setInlineEditingField(null)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
-          }}
-          autoFocus
-          aria-label="Edit honoree or couple names inline"
-          className={`w-full px-3 py-1.5 rounded-xl border-2 border-[#782F40] bg-white/95 text-[#1C1412] ${headingFontClass} text-3xl sm:text-4xl font-bold ${
-            align === 'left' ? 'text-left' : 'text-center'
-          }`}
-        />
-      ) : (
-        <h1
-          data-creative-element="text:coupleNames"
-          onClick={(e) => {
-            if (isCreativeCanvas) {
-              e.stopPropagation();
-              onSelectCreativeElement?.({
-                kind: 'text',
-                elementId: 'text:coupleNames',
-                textFieldKey: 'coupleNames',
-                sectionId: 'welcome',
-                label: 'Honoree / Couple Names',
-              });
-              return;
-            }
-            if (isStudioPreview) onStudioSectionSelect?.('hero');
-          }}
+        <div
+          data-creative-element="text:celebrationTitle"
           onDoubleClick={(e) => {
             if (!isCreativeCanvas || !onInlineTextUpdate) return;
             e.stopPropagation();
-            setInlineEditingField('coupleNames');
+            setInlineEditingField('celebrationTitle');
           }}
-          className={`${coupleNamesStyleProps.className || headingFontClass} ${
-            isCompactMobile
-              ? 'text-3xl sm:text-4xl'
-              : isSplitHorizontal
-              ? 'text-4xl sm:text-5xl'
-              : 'text-4xl sm:text-5xl md:text-6xl'
-          } font-bold tracking-tight leading-[1.07] ${
-            isCreativeCanvas
-              ? `cursor-pointer rounded-xl px-1.5 py-0.5 transition-all ${
-                  selectedCreativeElementId === 'text:coupleNames'
-                    ? 'ring-2 ring-[#782F40] ring-offset-2'
-                    : 'hover:ring-1 hover:ring-[#B89A5E]'
-                }`
-              : isStudioPreview && onStudioSectionSelect
-              ? 'cursor-pointer hover:opacity-85 transition-opacity'
-              : ''
-          }`}
-          style={{
-            color: isDarkHeroStage ? '#FFFFFF' : textColor,
-            ...coupleNamesStyleProps.style,
-          }}
-          title={isCreativeCanvas ? 'Click to select · Double-click to edit names' : undefined}
+          className={`${align === 'left' ? 'flex justify-start' : 'flex justify-center'} ${titleStyleProps.className}`}
+          style={titleStyleProps.style}
         >
-          {demoData.coupleNames}
-        </h1>
-      )}
-
-      {(resolvedConfig.heroTagline || isCreativeCanvas) && (
-        isCreativeCanvas && inlineEditingField === 'heroTagline' ? (
-          <input
-            type="text"
-            value={resolvedConfig.heroTagline || ''}
-            placeholder="Add a celebration tagline..."
-            onChange={(e) => onInlineTextUpdate?.('heroTagline', e.target.value)}
-            onBlur={() => setInlineEditingField(null)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
-            }}
-            autoFocus
-            aria-label="Edit hero tagline inline"
-            className="w-full max-w-xl mx-auto px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-sm italic text-center"
-          />
-        ) : resolvedConfig.heroTagline ? (
-          <p
-            data-creative-element="text:heroTagline"
-            onClick={(e) => {
-              if (!isCreativeCanvas) return;
-              e.stopPropagation();
-              onSelectCreativeElement?.({
-                kind: 'text',
-                elementId: 'text:heroTagline',
-                textFieldKey: 'heroTagline',
-                sectionId: 'welcome',
-                label: 'Hero Tagline',
-              });
-            }}
-            onDoubleClick={(e) => {
-              if (!isCreativeCanvas || !onInlineTextUpdate) return;
-              e.stopPropagation();
-              setInlineEditingField('heroTagline');
-            }}
-            className={`${heroTaglineStyleProps.className || 'font-serif-luxury italic'} text-base sm:text-lg opacity-90 ${
-              isCreativeCanvas
-                ? `cursor-pointer rounded-lg px-1.5 py-0.5 transition-all ${
-                    selectedCreativeElementId === 'text:heroTagline'
-                      ? 'ring-2 ring-[#782F40] ring-offset-2'
-                      : 'hover:ring-1 hover:ring-[#B89A5E]'
-                  }`
-                : ''
-            }`}
-            style={{ color: effectivePrimaryReadable, ...heroTaglineStyleProps.style }}
-          >
-            {resolvedConfig.heroTagline}
-          </p>
-        ) : null
-      )}
-
-      {!isLayerHidden('layer:decorative_elements') && (
-        <div
-          data-creative-element="layer:decorative_elements"
-          onClick={(e) => {
-            if (!isCreativeCanvas) return;
-            e.stopPropagation();
-            onSelectCreativeElement?.({
-              kind: 'section',
-              elementId: 'layer:decorative_elements',
-              sectionId: 'welcome',
-              label: 'Decorative Elements',
-            });
-          }}
-          className={
-            isCreativeCanvas
-              ? `cursor-pointer rounded-lg transition-all ${
-                  selectedCreativeElementId === 'layer:decorative_elements'
-                    ? 'ring-2 ring-[#782F40] ring-offset-2'
-                    : 'hover:ring-1 hover:ring-[#B89A5E]'
-                }`
-              : ''
-          }
-        >
-          <HeroDecorativeDivider
-            dividerId={dividerSpec.id}
-            primaryColor={primaryColor}
-            accentColor={accentColor}
-            darkSurface={isDarkHeroStage}
-            animated={animatedDivider}
-            className={align === 'left' ? '!justify-start' : ''}
-          />
-        </div>
-      )}
-
-      {!isLayerHidden('text:weddingDate') && (
-        <div
-          data-creative-element="text:weddingDate"
-          onClick={(e) => {
-            if (!isCreativeCanvas) return;
-            e.stopPropagation();
-            onSelectCreativeElement?.({
-              kind: 'text',
-              elementId: 'text:weddingDate',
-              textFieldKey: 'weddingDate',
-              sectionId: 'welcome',
-              label: 'Celebration Date',
-            });
-          }}
-          onDoubleClick={(e) => {
-            if (!isCreativeCanvas || !onInlineTextUpdate) return;
-            e.stopPropagation();
-            setInlineEditingField('weddingDate');
-          }}
-          className={`text-xs sm:text-sm font-semibold tracking-wide flex flex-wrap items-center ${
-            align === 'left' ? 'justify-start' : 'justify-center'
-          } gap-x-2.5 gap-y-1 ${weddingDateStyleProps.className} ${
-            isCreativeCanvas
-              ? `cursor-pointer rounded-lg px-2 py-0.5 transition-all ${
-                  selectedCreativeElementId === 'text:weddingDate'
-                    ? 'ring-2 ring-[#782F40] ring-offset-2'
-                    : 'hover:ring-1 hover:ring-[#B89A5E]'
-                }`
-              : ''
-          }`}
-          style={{ color: effectivePrimaryReadable, ...weddingDateStyleProps.style }}
-        >
-          {isCreativeCanvas && inlineEditingField === 'weddingDate' ? (
+          {isCreativeCanvas && inlineEditingField === 'celebrationTitle' ? (
             <input
               type="text"
-              value={demoData.weddingDate}
-              onChange={(e) => onInlineTextUpdate?.('weddingDate', e.target.value)}
+              value={occasionDisplay}
+              onChange={(e) => onInlineTextUpdate?.('celebrationTitle', e.target.value)}
               onBlur={() => setInlineEditingField(null)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
               }}
               autoFocus
-              aria-label="Edit celebration date inline"
-              className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-xs font-bold text-center"
+              aria-label="Edit celebration title inline"
+              className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-xs font-bold uppercase tracking-wider text-center"
             />
           ) : (
-            <span className="tabular-nums">{demoData.weddingDate}</span>
-          )}
-          {resolvedConfig.celebrationTime && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{resolvedConfig.celebrationTime}</span>
-            </>
-          )}
-          {!hideVenue && demoData.city && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{demoData.city}</span>
-            </>
+            <OccasionKicker
+              treatment={spec.occasionTreatment}
+              label={occasionDisplay}
+              accentColor={accentColor}
+              darkSurface={isDarkHeroStage}
+            />
           )}
         </div>
+      </CanvasInteractiveElement>
+
+      <CanvasInteractiveElement
+        elementId="text:coupleNames"
+        creativeConfigOverride={creativeConfig}
+        viewportOverride={studioViewport}
+        selection={{
+          kind: 'text',
+          elementId: 'text:coupleNames',
+          textFieldKey: 'coupleNames',
+          sectionId: 'welcome',
+          label: 'Honoree / Couple Names',
+        }}
+      >
+        {isCreativeCanvas && inlineEditingField === 'coupleNames' ? (
+          <input
+            type="text"
+            value={demoData.coupleNames}
+            onChange={(e) => onInlineTextUpdate?.('coupleNames', e.target.value)}
+            onBlur={() => setInlineEditingField(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
+            }}
+            autoFocus
+            aria-label="Edit honoree or couple names inline"
+            className={`w-full px-3 py-1.5 rounded-xl border-2 border-[#782F40] bg-white/95 text-[#1C1412] ${headingFontClass} text-3xl sm:text-4xl font-bold ${
+              align === 'left' ? 'text-left' : 'text-center'
+            }`}
+          />
+        ) : (
+          <h1
+            data-creative-element="text:coupleNames"
+            onClick={(e) => {
+              if (!isCreativeCanvas && isStudioPreview) {
+                e.stopPropagation();
+                onStudioSectionSelect?.('hero');
+              }
+            }}
+            onDoubleClick={(e) => {
+              if (!isCreativeCanvas || !onInlineTextUpdate) return;
+              e.stopPropagation();
+              setInlineEditingField('coupleNames');
+            }}
+            className={`${coupleNamesStyleProps.className || headingFontClass} ${
+              isCompactMobile
+                ? 'text-3xl sm:text-4xl'
+                : isSplitHorizontal
+                ? 'text-4xl sm:text-5xl'
+                : 'text-4xl sm:text-5xl md:text-6xl'
+            } font-bold tracking-tight leading-[1.07]`}
+            style={{
+              color: isDarkHeroStage ? '#FFFFFF' : textColor,
+              ...coupleNamesStyleProps.style,
+            }}
+            title={isCreativeCanvas ? 'Drag Move handle, resize corners, or double-click to edit names' : undefined}
+          >
+            {demoData.coupleNames}
+          </h1>
+        )}
+      </CanvasInteractiveElement>
+
+      {(resolvedConfig.heroTagline || isCreativeCanvas) && (
+        <CanvasInteractiveElement
+          elementId="text:heroTagline"
+          creativeConfigOverride={creativeConfig}
+          viewportOverride={studioViewport}
+          selection={{
+            kind: 'text',
+            elementId: 'text:heroTagline',
+            textFieldKey: 'heroTagline',
+            sectionId: 'welcome',
+            label: 'Hero Tagline',
+          }}
+        >
+          {isCreativeCanvas && inlineEditingField === 'heroTagline' ? (
+            <input
+              type="text"
+              value={resolvedConfig.heroTagline || ''}
+              placeholder="Add a celebration tagline..."
+              onChange={(e) => onInlineTextUpdate?.('heroTagline', e.target.value)}
+              onBlur={() => setInlineEditingField(null)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
+              }}
+              autoFocus
+              aria-label="Edit hero tagline inline"
+              className="w-full max-w-xl mx-auto px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-sm italic text-center"
+            />
+          ) : resolvedConfig.heroTagline ? (
+            <p
+              data-creative-element="text:heroTagline"
+              onDoubleClick={(e) => {
+                if (!isCreativeCanvas || !onInlineTextUpdate) return;
+                e.stopPropagation();
+                setInlineEditingField('heroTagline');
+              }}
+              className={`${heroTaglineStyleProps.className || 'font-serif-luxury italic'} text-base sm:text-lg opacity-90`}
+              style={{ color: effectivePrimaryReadable, ...heroTaglineStyleProps.style }}
+            >
+              {resolvedConfig.heroTagline}
+            </p>
+          ) : null}
+        </CanvasInteractiveElement>
+      )}
+
+      {!isLayerHidden('layer:decorative_elements') && (
+        <CanvasInteractiveElement
+          elementId="layer:decorative_elements"
+          creativeConfigOverride={creativeConfig}
+          viewportOverride={studioViewport}
+          selection={{
+            kind: 'section',
+            elementId: 'layer:decorative_elements',
+            sectionId: 'welcome',
+            label: 'Decorative Elements',
+          }}
+        >
+          <div data-creative-element="layer:decorative_elements">
+            <HeroDecorativeDivider
+              dividerId={dividerSpec.id}
+              primaryColor={primaryColor}
+              accentColor={accentColor}
+              darkSurface={isDarkHeroStage}
+              animated={animatedDivider}
+              className={align === 'left' ? '!justify-start' : ''}
+            />
+          </div>
+        </CanvasInteractiveElement>
+      )}
+
+      {!isLayerHidden('text:weddingDate') && (
+        <CanvasInteractiveElement
+          elementId="text:weddingDate"
+          creativeConfigOverride={creativeConfig}
+          viewportOverride={studioViewport}
+          selection={{
+            kind: 'text',
+            elementId: 'text:weddingDate',
+            textFieldKey: 'weddingDate',
+            sectionId: 'welcome',
+            label: 'Celebration Date',
+          }}
+        >
+          <div
+            data-creative-element="text:weddingDate"
+            onDoubleClick={(e) => {
+              if (!isCreativeCanvas || !onInlineTextUpdate) return;
+              e.stopPropagation();
+              setInlineEditingField('weddingDate');
+            }}
+            className={`text-xs sm:text-sm font-semibold tracking-wide flex flex-wrap items-center ${
+              align === 'left' ? 'justify-start' : 'justify-center'
+            } gap-x-2.5 gap-y-1 ${weddingDateStyleProps.className}`}
+            style={{ color: effectivePrimaryReadable, ...weddingDateStyleProps.style }}
+          >
+            {isCreativeCanvas && inlineEditingField === 'weddingDate' ? (
+              <input
+                type="text"
+                value={demoData.weddingDate}
+                onChange={(e) => onInlineTextUpdate?.('weddingDate', e.target.value)}
+                onBlur={() => setInlineEditingField(null)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
+                }}
+                autoFocus
+                aria-label="Edit celebration date inline"
+                className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-xs font-bold text-center"
+              />
+            ) : (
+              <span className="tabular-nums">{demoData.weddingDate}</span>
+            )}
+            {resolvedConfig.celebrationTime && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{resolvedConfig.celebrationTime}</span>
+              </>
+            )}
+            {!hideVenue && demoData.city && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{demoData.city}</span>
+              </>
+            )}
+          </div>
+        </CanvasInteractiveElement>
       )}
 
       {demoData.hashtag && (
@@ -808,52 +795,46 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       )}
 
       {demoData.welcomeNote && (
-        isCreativeCanvas && inlineEditingField === 'welcomeNote' ? (
-          <textarea
-            rows={3}
-            value={demoData.welcomeNote}
-            onChange={(e) => onInlineTextUpdate?.('welcomeNote', e.target.value)}
-            onBlur={() => setInlineEditingField(null)}
-            autoFocus
-            aria-label="Edit welcome message inline"
-            className="w-full max-w-2xl mx-auto px-3 py-2 rounded-xl border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-sm"
-          />
-        ) : (
-          <p
-            data-creative-element="text:welcomeNote"
-            onClick={(e) => {
-              if (!isCreativeCanvas) return;
-              e.stopPropagation();
-              onSelectCreativeElement?.({
-                kind: 'text',
-                elementId: 'text:welcomeNote',
-                textFieldKey: 'welcomeNote',
-                sectionId: 'welcome',
-                label: 'Welcome Message',
-              });
-            }}
-            onDoubleClick={(e) => {
-              if (!isCreativeCanvas || !onInlineTextUpdate) return;
-              e.stopPropagation();
-              setInlineEditingField('welcomeNote');
-            }}
-            className={`text-sm sm:text-base opacity-90 leading-relaxed pt-1 ${
-              align === 'left' ? 'max-w-xl' : 'max-w-2xl mx-auto'
-            } ${welcomeNoteStyleProps.className} ${
-              isCreativeCanvas
-                ? `cursor-pointer rounded-xl px-2 py-1 transition-all ${
-                    selectedCreativeElementId === 'text:welcomeNote'
-                      ? 'ring-2 ring-[#782F40] ring-offset-2'
-                      : 'hover:ring-1 hover:ring-[#B89A5E]'
-                  }`
-                : ''
-            }`}
-            style={welcomeNoteStyleProps.style}
-            title={isCreativeCanvas ? 'Click to select · Double-click to edit welcome message' : undefined}
-          >
-            {demoData.welcomeNote}
-          </p>
-        )
+        <CanvasInteractiveElement
+          elementId="text:welcomeNote"
+          creativeConfigOverride={creativeConfig}
+          viewportOverride={studioViewport}
+          selection={{
+            kind: 'text',
+            elementId: 'text:welcomeNote',
+            textFieldKey: 'welcomeNote',
+            sectionId: 'welcome',
+            label: 'Welcome Message',
+          }}
+        >
+          {isCreativeCanvas && inlineEditingField === 'welcomeNote' ? (
+            <textarea
+              rows={3}
+              value={demoData.welcomeNote}
+              onChange={(e) => onInlineTextUpdate?.('welcomeNote', e.target.value)}
+              onBlur={() => setInlineEditingField(null)}
+              autoFocus
+              aria-label="Edit welcome message inline"
+              className="w-full max-w-2xl mx-auto px-3 py-2 rounded-xl border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-sm"
+            />
+          ) : (
+            <p
+              data-creative-element="text:welcomeNote"
+              onDoubleClick={(e) => {
+                if (!isCreativeCanvas || !onInlineTextUpdate) return;
+                e.stopPropagation();
+                setInlineEditingField('welcomeNote');
+              }}
+              className={`text-sm sm:text-base opacity-90 leading-relaxed pt-1 ${
+                align === 'left' ? 'max-w-xl' : 'max-w-2xl mx-auto'
+              } ${welcomeNoteStyleProps.className}`}
+              style={welcomeNoteStyleProps.style}
+              title={isCreativeCanvas ? 'Drag Move handle, resize, or double-click to edit welcome message' : undefined}
+            >
+              {demoData.welcomeNote}
+            </p>
+          )}
+        </CanvasInteractiveElement>
       )}
     </header>
   );
@@ -893,67 +874,112 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       photoWrapperStyle.animationDelay = `${heroPhotoOverride.animationDelayMs}ms`;
     }
 
+    const hasCustomHeroWidth = Boolean(
+      creativeConfig?.elementLayouts?.['photo:heroImage']?.widthPct
+    );
+    const widthClass = hasCustomHeroWidth
+      ? ''
+      : resolvedConfig.heroImageWidthMode === 'compact'
+      ? 'max-w-md mx-auto'
+      : resolvedConfig.heroImageWidthMode === 'full'
+      ? 'w-full'
+      : resolvedConfig.heroImageWidthMode === 'wide'
+      ? 'max-w-3xl mx-auto'
+      : '';
+
     return (
-      <div
-        data-creative-element="photo:heroImage"
-        onClick={(e) => {
-          if (!isCreativeCanvas) return;
-          e.stopPropagation();
-          onSelectCreativeElement?.({
-            kind: 'photo',
-            elementId: 'photo:heroImage',
-            photoFieldKey: 'heroImage',
-            sectionId: 'welcome',
-            label: 'Cover Photograph',
-          });
+      <CanvasInteractiveElement
+        elementId="photo:heroImage"
+        creativeConfigOverride={creativeConfig}
+        viewportOverride={studioViewport}
+        className={widthClass}
+        selection={{
+          kind: 'photo',
+          elementId: 'photo:heroImage',
+          photoFieldKey: 'heroImage',
+          sectionId: 'welcome',
+          label: 'Cover Photograph',
         }}
-        className={
-          isCreativeCanvas
-            ? `cursor-pointer rounded-2xl transition-all ${
-                selectedCreativeElementId === 'photo:heroImage'
-                  ? 'ring-2 ring-[#782F40] ring-offset-2'
-                  : 'hover:ring-1 hover:ring-[#B89A5E]'
-              }`
-            : ''
-        }
-        style={photoWrapperStyle}
       >
-        <HeroFramedPhoto
-          frameId={frameSpec.id}
-          src={coverSrc}
-          alt={`${demoData.coupleNames} celebration cover`}
-          primaryColor={primaryColor}
-          accentColor={accentColor}
-          secondaryAccentColor={secondaryAccentColor}
-          heroTransform={
-            heroPhotoOverride?.aspectRatio && heroPhotoOverride.aspectRatio !== 'auto'
-              ? {
-                  aspectRatio: heroPhotoOverride.aspectRatio,
-                  focalPoint: heroPhotoOverride.focalPoint || heroTransform?.focalPoint || 'center',
-                  zoomPct: heroPhotoOverride.zoomPct ?? heroTransform?.zoomPct ?? 100,
-                  overlayOpacityPct: heroTransform?.overlayOpacityPct ?? 30,
-                }
-              : heroTransform
-          }
-          customBorderRadiusPx={heroPhotoOverride?.borderRadiusPx}
-          customHeightPx={heroPhotoOverride?.heightPx}
-          interactive={Boolean((isStudioPreview && onStudioSectionSelect) || isCreativeCanvas)}
-          onClick={() => {
-            if (isCreativeCanvas) {
-              onSelectCreativeElement?.({
-                kind: 'photo',
-                elementId: 'photo:heroImage',
-                photoFieldKey: 'heroImage',
-                sectionId: 'welcome',
-                label: 'Cover Photograph',
-              });
-              return;
-            }
-            if (isStudioPreview) onStudioSectionSelect?.('hero');
-          }}
-          compact={isCompactMobile}
-        />
-      </div>
+        <div
+          data-creative-element="photo:heroImage"
+          className="rounded-2xl"
+          style={photoWrapperStyle}
+        >
+          {isMultiCollageComposition && (demoData.gallery?.length ?? 0) > 0 ? (
+            <div className="grid grid-cols-12 gap-2.5 items-stretch">
+              <div className="col-span-7">
+                <HeroFramedPhoto
+                  frameId={frameSpec.id}
+                  src={coverSrc}
+                  alt={`${demoData.coupleNames} celebration cover`}
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                  secondaryAccentColor={secondaryAccentColor}
+                  heroTransform={
+                    heroPhotoOverride?.aspectRatio && heroPhotoOverride.aspectRatio !== 'auto'
+                      ? {
+                          aspectRatio: heroPhotoOverride.aspectRatio,
+                          focalPoint: heroPhotoOverride.focalPoint || heroTransform?.focalPoint || 'center',
+                          zoomPct: heroPhotoOverride.zoomPct ?? heroTransform?.zoomPct ?? 100,
+                          overlayOpacityPct: heroTransform?.overlayOpacityPct ?? 30,
+                        }
+                      : heroTransform
+                  }
+                  customBorderRadiusPx={heroPhotoOverride?.borderRadiusPx}
+                  customHeightPx={heroPhotoOverride?.heightPx}
+                  interactive={Boolean((isStudioPreview && onStudioSectionSelect) || isCreativeCanvas)}
+                  onClick={() => {
+                    if (!isCreativeCanvas && isStudioPreview) onStudioSectionSelect?.('hero');
+                  }}
+                  compact={isCompactMobile}
+                />
+              </div>
+              <div className="col-span-5 grid grid-rows-2 gap-2.5">
+                {(demoData.gallery || []).slice(0, 2).map((ph) => (
+                  <div
+                    key={ph.id}
+                    className="rounded-xl overflow-hidden border"
+                    style={{ borderColor: accentColor }}
+                  >
+                    <OptimizedPicture
+                      src={ph.url}
+                      alt={ph.caption || demoData.coupleNames}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <HeroFramedPhoto
+              frameId={frameSpec.id}
+              src={coverSrc}
+              alt={`${demoData.coupleNames} celebration cover`}
+              primaryColor={primaryColor}
+              accentColor={accentColor}
+              secondaryAccentColor={secondaryAccentColor}
+              heroTransform={
+                heroPhotoOverride?.aspectRatio && heroPhotoOverride.aspectRatio !== 'auto'
+                  ? {
+                      aspectRatio: heroPhotoOverride.aspectRatio,
+                      focalPoint: heroPhotoOverride.focalPoint || heroTransform?.focalPoint || 'center',
+                      zoomPct: heroPhotoOverride.zoomPct ?? heroTransform?.zoomPct ?? 100,
+                      overlayOpacityPct: heroTransform?.overlayOpacityPct ?? 30,
+                    }
+                  : heroTransform
+              }
+              customBorderRadiusPx={heroPhotoOverride?.borderRadiusPx}
+              customHeightPx={heroPhotoOverride?.heightPx}
+              interactive={Boolean((isStudioPreview && onStudioSectionSelect) || isCreativeCanvas)}
+              onClick={() => {
+                if (!isCreativeCanvas && isStudioPreview) onStudioSectionSelect?.('hero');
+              }}
+              compact={isCompactMobile}
+            />
+          )}
+        </div>
+      </CanvasInteractiveElement>
     );
   };
 
@@ -962,6 +988,8 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       aria-label="Celebration Introduction"
       data-layout-block="block-a-introduction"
       data-hero-architecture={spec.architecture}
+      data-composition={effectiveComposition || 'centered-invitation'}
+      data-design-preset={resolvedConfig.designPresetId || ''}
       data-creative-element="section:welcome"
       onClick={() => {
         if (isCreativeCanvas) {
@@ -1000,8 +1028,10 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
           <div
             className="absolute inset-0"
             style={{
-              background:
-                'linear-gradient(180deg, rgba(16,10,12,0.58) 0%, rgba(16,10,12,0.72) 55%, rgba(16,10,12,0.88) 100%)',
+              background: `linear-gradient(180deg, rgba(16,10,12,${Math.max(
+                0.35,
+                ((heroTransform?.overlayOpacityPct ?? 36) / 100) * 1.15
+              )}) 0%, rgba(16,10,12,0.72) 55%, rgba(16,10,12,0.88) 100%)`,
             }}
           />
         </div>
@@ -1025,31 +1055,41 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         decorIntensity={decorIntensity}
       />
 
-      {/* Grand Double Framing Border for Rajsi/Shahi or Grand Decor */}
-      {(spec.minTierOrder >= 5 || decorIntensity === 'grand') && (
+      {/* Royal Architectural Frame or Grand Double Framing Border */}
+      {(spec.minTierOrder >= 5 ||
+        decorIntensity === 'grand' ||
+        effectiveComposition === 'royal-architectural') && (
         <div
           aria-hidden="true"
-          className="absolute inset-3 sm:inset-4 rounded-2xl border pointer-events-none opacity-45"
+          className={`absolute inset-3 sm:inset-4 pointer-events-none opacity-55 border ${
+            effectiveComposition === 'royal-architectural'
+              ? 'rounded-t-[120px] rounded-b-2xl border-2'
+              : 'rounded-2xl'
+          }`}
           style={{ borderColor: isDarkHeroStage ? '#F3D89B' : accentColor }}
         />
       )}
 
       <div
         className={`relative z-10 ${
-          isSplitHorizontal ? 'max-w-5xl' : 'max-w-4xl'
+          isSplitHorizontal || effectiveComposition === 'editorial-magazine'
+            ? 'max-w-5xl'
+            : 'max-w-4xl'
         } mx-auto px-4 sm:px-6 ${
-          isCompactMobile ? 'pt-6 pb-7 space-y-5' : 'pt-8 sm:pt-12 pb-8 sm:pb-10 space-y-6 sm:space-y-8'
+          isCompactMobile
+            ? 'pt-6 pb-7 space-y-5'
+            : 'pt-8 sm:pt-12 pb-8 sm:pb-10 space-y-6 sm:space-y-8'
         }`}
       >
         {renderTopBorderFlourish()}
 
         {isFullBleedBackdrop ? (
-          <div className="py-4 sm:py-8 space-y-6">
+          <div className="py-6 sm:py-10 space-y-6">
             {renderTextLockup(spec.textAlignment === 'left' ? 'left' : 'center')}
           </div>
         ) : isSplitHorizontal ? (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center">
-            {effectivePhotoPlacement === 'left' ? (
+            {effectivePhotoPlacement === 'left' || effectiveComposition === 'editorial-magazine' ? (
               <>
                 <div className="md:col-span-5">{renderPhotoNode()}</div>
                 <div className="md:col-span-7">{renderTextLockup('left')}</div>
@@ -1066,6 +1106,11 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             <div className="max-w-2xl mx-auto">{renderPhotoNode()}</div>
             {renderTextLockup('center')}
           </div>
+        ) : effectiveComposition === 'minimal-typography' ? (
+          <div className="space-y-8 py-4">
+            {renderTextLockup('center')}
+            <div className="max-w-md mx-auto">{renderPhotoNode()}</div>
+          </div>
         ) : (
           <div className="space-y-6 sm:space-y-7">
             {renderTextLockup('center')}
@@ -1076,20 +1121,42 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         )}
 
         {showCountdownBlock && (
-          <div className="pt-1">
-            <HeroCountdownBlock
-              variant={spec.countdownVariant}
-              guestLang={guestLang}
-              phase5Countdown={phase5Countdown}
-              fallbackDays={fallbackCountdownDays}
-              fallbackHours={fallbackCountdownHours}
-              accentColor={accentColor}
-              primaryColor={primaryColor}
-              surfaceBg={activeTheme.surfaceBg || canvasBg}
-              borderColor={borderColor}
-              darkSurface={isDarkHeroStage}
-            />
-          </div>
+          <CanvasInteractiveElement
+            elementId="section:countdown"
+            creativeConfigOverride={creativeConfig}
+            viewportOverride={studioViewport}
+            selection={{
+              kind: 'section',
+              elementId: 'section:countdown',
+              sectionId: 'countdown',
+              label: 'Celebration Countdown',
+            }}
+          >
+            <div className="pt-1" data-countdown-style={resolvedConfig.countdownStyle || spec.countdownVariant}>
+              <HeroCountdownBlock
+                variant={
+                  resolvedConfig.countdownStyle === 'pill-ribbon'
+                    ? 'inline-ribbon'
+                    : resolvedConfig.countdownStyle === 'editorial-bar'
+                    ? 'editorial-strip'
+                    : resolvedConfig.countdownStyle === 'arch-medals'
+                    ? 'arch-medals'
+                    : resolvedConfig.countdownStyle === 'classic-cards'
+                    ? 'cards'
+                    : spec.countdownVariant
+                }
+                guestLang={guestLang}
+                phase5Countdown={phase5Countdown}
+                fallbackDays={fallbackCountdownDays}
+                fallbackHours={fallbackCountdownHours}
+                accentColor={accentColor}
+                primaryColor={primaryColor}
+                surfaceBg={activeTheme.surfaceBg || canvasBg}
+                borderColor={borderColor}
+                darkSurface={isDarkHeroStage}
+              />
+            </div>
+          </CanvasInteractiveElement>
         )}
       </div>
     </section>
