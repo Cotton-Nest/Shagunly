@@ -157,30 +157,24 @@ const ThemeOrnamentMotif: React.FC<{
   accentColor: string;
   secondaryAccentColor?: string;
   festiveMoodTag?: string;
-}> = ({ styleType, primaryColor, accentColor, secondaryAccentColor, festiveMoodTag }) => {
+}> = ({ styleType, primaryColor, accentColor, secondaryAccentColor }) => {
   const secondary = secondaryAccentColor || accentColor;
 
   if (styleType === 'minimal-hairline') {
     return (
-      <div className="flex items-center gap-3 py-1">
+      <div className="flex items-center gap-2 py-1" aria-hidden="true">
         <span
-          className="w-10 h-1 rounded-full"
+          className="w-12 h-0.5 rounded-full"
           style={{ background: `linear-gradient(90deg, ${primaryColor}, ${accentColor})` }}
         />
-        <span
-          className="text-[11px] uppercase tracking-[0.22em] font-bold"
-          style={{ color: primaryColor }}
-        >
-          {festiveMoodTag || 'Jodhpur Cobalt & Desert Terracotta'}
-        </span>
       </div>
     );
   }
 
   if (styleType === 'floral-lotus') {
     return (
-      <div className="flex items-center gap-2.5 py-1">
-        <svg className="w-7 h-7" viewBox="0 0 32 32" fill="none">
+      <div className="flex items-center gap-2 py-1" aria-hidden="true">
+        <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
           <path
             d="M16 4C13 10 9 14 9 19C9 22.866 12.134 26 16 26C19.866 26 23 22.866 23 19C23 14 19 10 16 4Z"
             stroke={primaryColor}
@@ -196,38 +190,28 @@ const ThemeOrnamentMotif: React.FC<{
             fillOpacity="0.18"
           />
         </svg>
-        <span
-          className="text-xs italic font-serif-luxury font-bold tracking-wide"
-          style={{ color: primaryColor }}
-        >
-          {festiveMoodTag || 'Jaipur Gulabi & Bougainvillea'}
-        </span>
+        <span className="w-10 h-px opacity-50" style={{ backgroundColor: accentColor }} />
       </div>
     );
   }
 
   if (styleType === 'marigold-toran') {
     return (
-      <div className="flex items-center gap-2.5 py-1">
-        <svg className="w-7 h-7" viewBox="0 0 32 32" fill="none">
+      <div className="flex items-center gap-2 py-1" aria-hidden="true">
+        <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
           <circle cx="16" cy="16" r="10" fill={accentColor} fillOpacity="0.3" stroke={primaryColor} strokeWidth="1.6" />
           <circle cx="16" cy="16" r="5" fill={primaryColor} />
           <path d="M16 2V6M16 26V30M2 16H6M26 16H30M6 6L9 9M23 23L26 26M26 6L23 9M9 23L6 26" stroke={secondary} strokeWidth="1.6" strokeLinecap="round" />
         </svg>
-        <span
-          className="text-xs uppercase tracking-[0.18em] font-bold"
-          style={{ color: primaryColor }}
-        >
-          {festiveMoodTag || 'Haldi Sunshine & Marigold Utsav'}
-        </span>
+        <span className="w-10 h-px opacity-50" style={{ backgroundColor: accentColor }} />
       </div>
     );
   }
 
   if (styleType === 'botanical-sage') {
     return (
-      <div className="flex items-center gap-2.5 py-1">
-        <svg className="w-7 h-7" viewBox="0 0 32 32" fill="none">
+      <div className="flex items-center gap-2 py-1" aria-hidden="true">
+        <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
           <path d="M6 26C12 20 18 14 26 6" stroke={primaryColor} strokeWidth="1.6" strokeLinecap="round" />
           <path
             d="M14 18C10 17 8 13 11 10C14 10 16 14 14 18ZM20 12C21 8 25 6 27 9C26 12 22 14 20 12Z"
@@ -237,20 +221,15 @@ const ThemeOrnamentMotif: React.FC<{
             strokeWidth="1.3"
           />
         </svg>
-        <span
-          className="text-xs uppercase tracking-[0.18em] font-bold"
-          style={{ color: primaryColor }}
-        >
-          {festiveMoodTag || 'Mehendi Forest & Peacock Emerald'}
-        </span>
+        <span className="w-10 h-px opacity-50" style={{ backgroundColor: accentColor }} />
       </div>
     );
   }
 
   if (styleType === 'peacock-mehendi') {
     return (
-      <div className="flex items-center gap-2.5 py-1">
-        <svg className="w-7 h-7" viewBox="0 0 32 32" fill="none">
+      <div className="flex items-center gap-2 py-1" aria-hidden="true">
+        <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
           <path
             d="M16 4C10 9 7 15 10 22C12 26 20 26 22 22C25 15 22 9 16 4Z"
             fill={primaryColor}
@@ -261,56 +240,35 @@ const ThemeOrnamentMotif: React.FC<{
           <circle cx="16" cy="16" r="4" fill={accentColor} />
           <circle cx="16" cy="16" r="1.8" fill={secondary} />
         </svg>
-        <span
-          className="text-xs uppercase tracking-[0.18em] font-bold"
-          style={{ color: primaryColor }}
-        >
-          {festiveMoodTag || 'Banarasi Peacock & Magenta Silk'}
-        </span>
+        <span className="w-10 h-px opacity-50" style={{ backgroundColor: accentColor }} />
       </div>
     );
   }
 
   if (styleType === 'celestial-sangeet') {
     return (
-      <div
-        className="inline-flex items-center gap-2.5 px-3.5 py-1 rounded-md border"
-        style={{ borderColor: accentColor, backgroundColor: 'rgba(251, 191, 36, 0.12)' }}
-      >
-        <Sparkles className="w-4 h-4" style={{ color: accentColor }} />
-        <span
-          className="text-[11px] uppercase tracking-[0.22em] font-bold"
-          style={{ color: primaryColor }}
-        >
-          {festiveMoodTag || 'Starlit Sangeet Sapphire'}
-        </span>
-        <Sparkles className="w-4 h-4" style={{ color: secondary }} />
+      <div className="inline-flex items-center gap-2 py-1" aria-hidden="true">
+        <span className="w-8 h-px opacity-60" style={{ backgroundColor: accentColor }} />
+        <Sparkles className="w-3.5 h-3.5" style={{ color: accentColor }} />
+        <span className="w-8 h-px opacity-60" style={{ backgroundColor: secondary }} />
       </div>
     );
   }
 
   if (styleType === 'champagne-monogram') {
     return (
-      <div
-        className="inline-flex items-center gap-2.5 px-3.5 py-1 border-y-2"
-        style={{ borderColor: accentColor }}
-      >
+      <div className="inline-flex items-center gap-2 py-1" aria-hidden="true">
+        <span className="w-8 h-px opacity-60" style={{ backgroundColor: accentColor }} />
         <span className="w-2 h-2 rotate-45" style={{ backgroundColor: accentColor }} />
-        <span
-          className="text-[11px] uppercase tracking-[0.22em] font-bold"
-          style={{ color: primaryColor }}
-        >
-          {festiveMoodTag || 'Kesar Champagne & Paithani Plum'}
-        </span>
-        <span className="w-2 h-2 rotate-45" style={{ backgroundColor: primaryColor }} />
+        <span className="w-8 h-px opacity-60" style={{ backgroundColor: primaryColor }} />
       </div>
     );
   }
 
-  // Default: heritage-jharokha (Royal Heritage Sindoor)
+  // Default: heritage-jharokha
   return (
-    <div className="flex items-center gap-2.5 py-1">
-      <svg className="w-7 h-7" viewBox="0 0 32 32" fill="none">
+    <div className="flex items-center gap-2 py-1" aria-hidden="true">
+      <svg className="w-6 h-6" viewBox="0 0 32 32" fill="none">
         <path
           d="M4 26V14C4 8.5 10 4 16 4C22 4 28 8.5 28 14V26H4Z"
           stroke={accentColor}
@@ -320,12 +278,7 @@ const ThemeOrnamentMotif: React.FC<{
         />
         <path d="M16 8L20 15L16 22L12 15L16 8Z" fill={primaryColor} />
       </svg>
-      <span
-        className="text-xs uppercase tracking-[0.18em] font-bold"
-        style={{ color: primaryColor }}
-      >
-        {festiveMoodTag || 'Shubh Vivah · Royal Heritage Sindoor'}
-      </span>
+      <span className="w-10 h-px opacity-50" style={{ backgroundColor: accentColor }} />
     </div>
   );
 };
@@ -3826,7 +3779,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         <div className="px-4 py-1.5 text-[11px] font-semibold flex items-center justify-between border-b" style={{ backgroundColor: activeTheme.surfaceBg, borderColor }}>
           <span className="inline-flex items-center gap-1.5" style={{ color: primaryColor }}>
             <Eye className="w-3.5 h-3.5" />
-            <span>Studio Live Preview · {activeTheme.name}</span>
+            <span>Website Preview</span>
           </span>
           <span className="opacity-70">{demoData.hasUnpublishedDraft ? 'Unpublished Draft Active' : 'Synced with Published'}</span>
         </div>

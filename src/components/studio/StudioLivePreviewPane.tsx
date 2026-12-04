@@ -174,7 +174,7 @@ export const StudioLivePreviewPane: React.FC<StudioLivePreviewPaneProps> = ({
             <span>Live Preview</span>
           </div>
           <span className="text-[11px] text-[#262626]/65 truncate hidden xl:inline">
-            · {themeName} · <code className="font-mono">{urlSlugDisplay}</code>
+            · <code className="font-mono">{urlSlugDisplay}</code>
           </span>
         </div>
 

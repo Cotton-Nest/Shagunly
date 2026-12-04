@@ -21,7 +21,6 @@ import {
   Eye,
   Undo2,
   Redo2,
-  Palette,
   Users,
   Check,
   Maximize2,
@@ -61,12 +60,14 @@ import {
 } from '../data/celebrationProfiles';
 import {
   ALL_WEBSITE_THEMES,
+  resolveWebsiteThemeSpec,
   type WebsiteBackgroundPresetId,
   type WebsiteThemeExtendedSpec,
 } from '../data/websiteThemes';
 import {
   ALL_WEBSITE_DESIGN_PRESETS,
   WebsiteDesignThumbnail,
+  resolveWebsiteDesignPresetSpec,
   type WebsiteCompositionType,
   type WebsiteDesignPresetSpec,
 } from '../data/websiteDesignPresets';
@@ -92,13 +93,13 @@ import {
   StudioLivePreviewPane,
   type StudioPreviewDevice,
 } from './studio/StudioLivePreviewPane';
+import { CompactColourThemeSelector } from './studio/CompactColourThemeSelector';
 import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
 import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
 import { resolveHeroDesignSpec } from '../data/heroDesigns';
 import { normalizeWebsiteIdentityConfig } from '../utils/celebrationBrandingEngine';
 import {
   WizardStudioDraft,
-  SUGGESTED_COLOUR_PALETTES,
   DEFAULT_HERO_TRANSFORM,
   WIZARD_DRAFT_STORAGE_KEY,
   buildEventsFromProfile,
@@ -111,6 +112,10 @@ import {
   hasManualCustomisations,
   normalizeCreativeStudioConfig,
 } from '../utils/creativeStudioEngine';
+import {
+  evaluateDesignThemeCompatibility,
+  isThemeCompatibleWithPreset,
+} from '../utils/designThemeCompatibility';
 
 interface CreateWeddingViewProps {
   demoData: DemoWeddingData;
@@ -126,7 +131,7 @@ type DraftSaveStatus = 'saved' | 'unsaved' | 'saving' | 'error';
 
 const WIZARD_STEPS = [
   { step: 1, title: 'Celebration Details', short: 'Details' },
-  { step: 2, title: 'Choose Your Design', short: 'Design' },
+  { step: 2, title: 'Design & Theme', short: 'Design & Theme' },
   { step: 3, title: 'Personalise Website', short: 'Personalise' },
   { step: 4, title: 'Itinerary & Venue', short: 'Itinerary' },
   { step: 5, title: 'Gift Wishlist', short: 'Wishlist' },
@@ -222,6 +227,16 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [leaveConfirmTarget, setLeaveConfirmTarget] = useState<'home' | 'dashboard' | null>(null);
   const [pendingDesignPreset, setPendingDesignPreset] =
     useState<WebsiteDesignPresetSpec | null>(null);
+  const [pendingDesignCompatibility, setPendingDesignCompatibility] = useState<{
+    preset: WebsiteDesignPresetSpec;
+    reason: string;
+    recommendedCompatibleTheme: WebsiteThemeExtendedSpec;
+  } | null>(null);
+  const [pendingThemeCompatibility, setPendingThemeCompatibility] = useState<{
+    theme: WebsiteThemeExtendedSpec;
+    reason: string;
+    recommendedCompatibleDesign: WebsiteDesignPresetSpec;
+  } | null>(null);
 
   // Scroll Refs
   const editorScrollRef = useRef<HTMLDivElement | null>(null);
@@ -499,11 +514,14 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const urlPrefix = activeProfile.slug === 'wedding' ? 'w' : 'c';
 
   const activeThemeSpec: WebsiteThemeExtendedSpec = useMemo(() => {
-    return (
-      ALL_WEBSITE_THEMES.find((t) => t.id === draft.selectedThemeId) ||
-      ALL_WEBSITE_THEMES[0]
-    );
+    return resolveWebsiteThemeSpec(draft.selectedThemeId, ALL_WEBSITE_THEMES);
   }, [draft.selectedThemeId]);
+
+  const activeDesignPresetSpec: WebsiteDesignPresetSpec = useMemo(() => {
+    return resolveWebsiteDesignPresetSpec(
+      draft.designPresetId || draft.creativeStudio?.designPresetId
+    );
+  }, [draft.designPresetId, draft.creativeStudio?.designPresetId]);
 
   const previewWeddingData = useMemo(
     () => convertWizardDraftToPreviewWeddingData(draft, activeThemeSpec),
@@ -717,6 +735,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       accentColor: theme.accentColor,
       secondaryAccentColor: theme.secondaryAccentColor,
       canvasBg: theme.canvasBg,
+      backgroundGradientCss: undefined,
+      backgroundStyleType: 'pattern',
+      backgroundPresetId: theme.defaultBackgroundPreset || 'clean-ivory',
       creativeStudio: keepCustomisations
         ? normalizeCreativeStudioConfig(prev.creativeStudio)
         : {
@@ -725,14 +746,18 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           },
     }));
     setStatusFeedback(
-      `Applied "${theme.name}" colour theme without altering your website template layout.`
+      `Applied "${theme.name}" colour theme without altering your website design structure.`
     );
     window.setTimeout(() => setStatusFeedback(null), 3500);
   };
 
   const applyDesignPresetWithPolicy = (
     preset: WebsiteDesignPresetSpec,
-    keepCustomisations: boolean
+    keepCustomisations: boolean,
+    options?: {
+      preserveActiveTheme?: boolean;
+      overrideThemeSpec?: WebsiteThemeExtendedSpec;
+    }
   ) => {
     const mappedButtonStyle: WizardStudioDraft['buttonStyle'] =
       preset.buttonStyle === 'pill' ? 'soft-pill' : preset.buttonStyle;
@@ -745,7 +770,16 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     const mappedSpacing: WizardStudioDraft['sectionSpacing'] =
       preset.sectionSpacing === 'compact' ? 'cozy' : preset.sectionSpacing;
 
+    const shouldPreserveTheme = Boolean(options?.preserveActiveTheme);
+    const chosenOverrideTheme = options?.overrideThemeSpec;
+
     updateDraft((prev) => {
+      const currentTheme = resolveWebsiteThemeSpec(prev.selectedThemeId, ALL_WEBSITE_THEMES);
+      const nextThemeSpec = shouldPreserveTheme
+        ? currentTheme
+        : chosenOverrideTheme ||
+          resolveWebsiteThemeSpec(preset.recommendedThemeId, ALL_WEBSITE_THEMES);
+
       const sectionOrderMap = new Map<WebsiteSectionId, number>();
       preset.sectionOrder.forEach((secId, idx) => sectionOrderMap.set(secId, idx));
       const nextSections = [...prev.sections]
@@ -770,11 +804,19 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         heroImageWidthMode: preset.heroImageWidthMode,
         heroDecorIntensity: preset.heroDecorIntensity,
         coverLayout: (preset.coverLayout as CoverLayoutStyle) || prev.coverLayout,
-        selectedThemeId: preset.recommendedThemeId,
-        primaryColor: preset.palette.primaryColor,
-        accentColor: preset.palette.accentColor,
-        secondaryAccentColor: preset.palette.secondaryAccentColor,
-        canvasBg: preset.palette.canvasBg,
+        selectedThemeId: nextThemeSpec.id,
+        primaryColor: shouldPreserveTheme
+          ? prev.primaryColor || nextThemeSpec.primaryColor
+          : nextThemeSpec.primaryColor,
+        accentColor: shouldPreserveTheme
+          ? prev.accentColor || nextThemeSpec.accentColor
+          : nextThemeSpec.accentColor,
+        secondaryAccentColor: shouldPreserveTheme
+          ? prev.secondaryAccentColor || nextThemeSpec.secondaryAccentColor
+          : nextThemeSpec.secondaryAccentColor,
+        canvasBg: shouldPreserveTheme
+          ? prev.canvasBg || nextThemeSpec.canvasBg
+          : nextThemeSpec.canvasBg,
         fontPairing: (preset.fontPairing as FontPairingStyle) || prev.fontPairing,
         fontScale: preset.fontScale,
         buttonStyle: mappedButtonStyle,
@@ -783,10 +825,17 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         navStyle: preset.navStyle,
         countdownStyle: preset.countdownStyle,
         footerVariant: preset.footerVariant,
-        backgroundPresetId: (preset.backgroundConfig.presetId ||
-          'clean-ivory') as WebsiteBackgroundPresetId,
-        backgroundStyleType: preset.backgroundConfig.styleType || 'solid',
-        backgroundGradientCss: preset.backgroundConfig.gradientCss,
+        backgroundPresetId: shouldPreserveTheme
+          ? nextThemeSpec.defaultBackgroundPreset || 'clean-ivory'
+          : ((preset.backgroundConfig.presetId ||
+              nextThemeSpec.defaultBackgroundPreset ||
+              'clean-ivory') as WebsiteBackgroundPresetId),
+        backgroundStyleType: shouldPreserveTheme
+          ? 'pattern'
+          : preset.backgroundConfig.styleType || 'solid',
+        backgroundGradientCss: shouldPreserveTheme
+          ? undefined
+          : preset.backgroundConfig.gradientCss,
         backgroundPatternScalePct: preset.backgroundConfig.patternScalePct ?? 100,
         backgroundPosition: preset.backgroundConfig.backgroundPosition || 'center',
         backgroundOpacityPct: preset.backgroundConfig.opacityPct ?? 100,
@@ -812,15 +861,32 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             },
       };
     });
+
+    const appliedThemeName = shouldPreserveTheme
+      ? activeThemeSpec.name
+      : chosenOverrideTheme?.name ||
+        resolveWebsiteThemeSpec(preset.recommendedThemeId, ALL_WEBSITE_THEMES).name;
     setStatusFeedback(
-      keepCustomisations
-        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}) while keeping your customisations.`
-        : `Applied "${preset.name}" website design (${preset.compositionLabel}).`
+      shouldPreserveTheme
+        ? `Applied "${preset.name}" website design while preserving your "${appliedThemeName}" colour theme.`
+        : `Applied "${preset.name}" website design with "${appliedThemeName}" colour theme.`
     );
     window.setTimeout(() => setStatusFeedback(null), 3500);
   };
 
   const handleSelectDesignPreset = (preset: WebsiteDesignPresetSpec) => {
+    const compat = evaluateDesignThemeCompatibility(preset, activeThemeSpec);
+    if (!compat.compatible) {
+      setPendingDesignCompatibility({
+        preset,
+        reason:
+          compat.reason ||
+          `"${preset.name}" requires switching your active colour theme to "${compat.recommendedCompatibleTheme.name}".`,
+        recommendedCompatibleTheme: compat.recommendedCompatibleTheme,
+      });
+      return;
+    }
+
     if (
       preset.id !== draft.designPresetId &&
       hasManualCustomisations(draft.creativeStudio)
@@ -828,38 +894,36 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       setPendingDesignPreset(preset);
       return;
     }
-    applyDesignPresetWithPolicy(preset, false);
+    applyDesignPresetWithPolicy(preset, false, { preserveActiveTheme: true });
   };
 
   const handleSelectThemeSpec = (theme: WebsiteThemeExtendedSpec) => {
+    const compat = evaluateDesignThemeCompatibility(activeDesignPresetSpec, theme);
+    if (!compat.compatible) {
+      setPendingThemeCompatibility({
+        theme,
+        reason:
+          compat.reason ||
+          `"${theme.name}" requires a compatible website design layout ("${compat.recommendedCompatibleDesign.name}").`,
+        recommendedCompatibleDesign: compat.recommendedCompatibleDesign,
+      });
+      return;
+    }
     applyThemeSpecWithPolicy(theme, true);
   };
 
   const handleResetToThemeDefaults = () => {
+    applyDesignPresetWithPolicy(activeDesignPresetSpec, false, {
+      preserveActiveTheme: true,
+    });
     updateDraft((prev) => ({
       ...prev,
-      primaryColor: activeThemeSpec.primaryColor,
-      accentColor: activeThemeSpec.accentColor,
-      secondaryAccentColor: activeThemeSpec.secondaryAccentColor,
-      canvasBg: activeThemeSpec.canvasBg,
-      websiteLayout: 'premium-tab-grid',
-      coverLayout: (activeThemeSpec.defaultCoverLayout as CoverLayoutStyle) || 'arch-frame',
-      fontPairing:
-        (activeThemeSpec.defaultFontPairing as FontPairingStyle) || 'cormorant-jakarta',
-      buttonStyle: 'rounded',
-      cardStyle: 'elevated',
-      sectionSpacing: 'balanced',
-      animationsEnabled: true,
-      animationId: activeThemeSpec.defaultAnimationId || 'liquid-silk',
-      backgroundPresetId: activeThemeSpec.defaultBackgroundPreset || 'clean-ivory',
       customBackgroundImageUrl: '',
       heroImageTransform: { ...DEFAULT_HERO_TRANSFORM },
-      creativeStudio: {
-        ...DEFAULT_CREATIVE_STUDIO_CONFIG,
-        lastEditedMode: 'quick_builder',
-      },
     }));
-    setStatusFeedback(`Restored "${activeThemeSpec.name}" default styling.`);
+    setStatusFeedback(
+      `Restored "${activeDesignPresetSpec.name}" default structure with "${activeThemeSpec.name}" colours.`
+    );
     window.setTimeout(() => setStatusFeedback(null), 3500);
   };
 
@@ -1415,7 +1479,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               Apply &ldquo;{pendingDesignPreset.name}&rdquo; Design?
             </h3>
             <p className="text-xs text-[#262626]/75 leading-relaxed">
-              This complete website design updates layout ({pendingDesignPreset.compositionLabel}), typography, frames, backdrop, navigation, and spacing. Choose whether to keep your saved customisations or reset to this design&rsquo;s defaults.
+              This complete website design updates layout ({pendingDesignPreset.compositionLabel}), typography, frames, navigation, and spacing while keeping your &ldquo;{activeThemeSpec.name}&rdquo; colour theme.
             </p>
             <div className="space-y-2 pt-1">
               <button
@@ -1424,11 +1488,11 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 onClick={() => {
                   const chosen = pendingDesignPreset;
                   setPendingDesignPreset(null);
-                  applyDesignPresetWithPolicy(chosen, true);
+                  applyDesignPresetWithPolicy(chosen, true, { preserveActiveTheme: true });
                 }}
                 className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
               >
-                Keep Customisations
+                Keep Saved Customisations
               </button>
               <button
                 type="button"
@@ -1436,7 +1500,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 onClick={() => {
                   const chosen = pendingDesignPreset;
                   setPendingDesignPreset(null);
-                  applyDesignPresetWithPolicy(chosen, false);
+                  applyDesignPresetWithPolicy(chosen, false, { preserveActiveTheme: true });
                 }}
                 className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer text-center"
               >
@@ -1445,6 +1509,106 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingDesignPreset(null)}
+                className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDesignCompatibility && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="design-theme-compatibility-modal"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+              Compatibility Notice · Switch Colour Theme?
+            </h3>
+            <p className="text-xs text-[#262626]/80 leading-relaxed">
+              {pendingDesignCompatibility.reason}
+            </p>
+            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#262626]">Compatible theme:</span>
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#782F40]">
+                <span
+                  className="w-3.5 h-3.5 rounded-full border border-black/15"
+                  style={{ backgroundColor: pendingDesignCompatibility.recommendedCompatibleTheme.primaryColor }}
+                />
+                {pendingDesignCompatibility.recommendedCompatibleTheme.name}
+              </span>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                data-testid="confirm-design-compatibility-btn"
+                onClick={() => {
+                  const chosen = pendingDesignCompatibility;
+                  setPendingDesignCompatibility(null);
+                  applyDesignPresetWithPolicy(chosen.preset, false, {
+                    preserveActiveTheme: false,
+                    overrideThemeSpec: chosen.recommendedCompatibleTheme,
+                  });
+                }}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
+              >
+                Apply {pendingDesignCompatibility.preset.name} &amp; Switch Theme
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingDesignCompatibility(null)}
+                className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingThemeCompatibility && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="theme-design-compatibility-modal"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+              Compatibility Notice · Switch Website Design?
+            </h3>
+            <p className="text-xs text-[#262626]/80 leading-relaxed">
+              {pendingThemeCompatibility.reason}
+            </p>
+            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#262626]">Compatible design:</span>
+              <span className="font-bold text-[#782F40]">
+                {pendingThemeCompatibility.recommendedCompatibleDesign.name}
+              </span>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                data-testid="confirm-theme-compatibility-btn"
+                onClick={() => {
+                  const chosen = pendingThemeCompatibility;
+                  setPendingThemeCompatibility(null);
+                  applyDesignPresetWithPolicy(chosen.recommendedCompatibleDesign, false, {
+                    preserveActiveTheme: false,
+                    overrideThemeSpec: chosen.theme,
+                  });
+                }}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
+              >
+                Apply {pendingThemeCompatibility.theme.name} &amp; Switch Design
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingThemeCompatibility(null)}
                 className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
               >
                 Cancel
@@ -2018,84 +2182,105 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             )}
 
             {/* ============================================================ */}
-            {/* STEP 2: COMPLETE WEBSITE TEMPLATES (30)                      */}
+            {/* STEP 2: DESIGN & THEME (30 DESIGNS + 23 COLOUR THEMES)        */}
             {/* ============================================================ */}
             {currentStep === 2 && (
               <div className="space-y-4" data-testid="wizard-step2-designs-panel">
-                <div className="border-b border-[#E4D5C3] pb-3">
-                  <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                    2. Choose Your Design
-                  </h1>
-                  <p className="text-xs text-[#262626]/70 mt-0.5">
-                    Select a complete ready-made website template. Every design configures your layout, typography, colours, hero, and section flow automatically.
-                  </p>
+                <div className="border-b border-[#E4D5C3] pb-3 flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+                      2. Design &amp; Theme
+                    </h1>
+                    <p className="text-xs text-[#262626]/70 mt-0.5">
+                      Pick a website layout structure and pair it with any compatible colour theme. Both update your live preview immediately.
+                    </p>
+                  </div>
+                  {(activeDesignPresetSpec.minTierOrder > hostEntitlements.tierOrder ||
+                    activeThemeSpec.minTierOrder > hostEntitlements.tierOrder) && (
+                    <span
+                      data-testid="wizard-step2-eligibility-indicator"
+                      className="text-[11px] font-semibold text-[#782F40] whitespace-nowrap"
+                    >
+                      Private preview active · Plan upgrade needed to publish
+                    </span>
+                  )}
                 </div>
 
-                {/* Collection Filter */}
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: 'all', label: 'All Styles' },
-                        { id: 'royal_traditional', label: 'Royal & Traditional' },
-                        { id: 'editorial_minimal', label: 'Editorial & Minimal' },
-                        { id: 'visual_story', label: 'Visual & Story' },
-                      ] as const
-                    ).map((col) => (
-                      <button
-                        key={col.id}
-                        type="button"
-                        data-testid={`wizard-collection-filter-${col.id}`}
-                        onClick={() => setDesignCollectionFilter(col.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                          designCollectionFilter === col.id
-                            ? 'bg-[#262626] text-white border-[#262626]'
-                            : 'bg-white text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
-                        }`}
-                      >
-                        {col.label}
-                      </button>
-                    ))}
-                  </div>
+                {/* Sticky Colour Theme Toolbar & Compact Filters (Pinned flush on lg+ scroll, natural on mobile) */}
+                <div className="lg:sticky lg:-top-6 lg:z-10 bg-white lg:-mx-6 lg:px-6 lg:pt-4 lg:pb-2.5 pt-0.5 pb-2 space-y-2.5 lg:border-b lg:border-[#E4D5C3]/60">
+                  <CompactColourThemeSelector
+                    themes={ALL_WEBSITE_THEMES}
+                    selectedThemeId={activeThemeSpec.id}
+                    activeDesignPreset={activeDesignPresetSpec}
+                    hostTierOrder={hostEntitlements.tierOrder}
+                    canUseExclusiveShahiThemes={hostEntitlements.canUseExclusiveShahiThemes}
+                    onSelectTheme={handleSelectThemeSpec}
+                  />
 
-                  {/* Membership Eligibility Filter */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: 'all', label: `All (${ALL_WEBSITE_DESIGN_PRESETS.length})` },
-                        { id: 'unlocked', label: 'Unlocked on Plan' },
-                        { id: 'shubh', label: 'Shubh' },
-                        { id: 'samriddhi', label: 'Samriddhi' },
-                        { id: 'saubhagya', label: 'Saubhagya' },
-                        { id: 'utsav', label: 'Utsav' },
-                        { id: 'maharaja', label: 'Maharaja' },
-                        { id: 'rajsi', label: 'Rajsi' },
-                        { id: 'shahi', label: 'Shahi' },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        data-testid={`wizard-tier-filter-${tab.id}`}
-                        onClick={() => setDesignPresetFilter(tab.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                          designPresetFilter === tab.id
-                            ? 'bg-[#782F40] text-white border-[#782F40]'
-                            : 'bg-[#FAF7F2] text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
-                        }`}
+                  {/* Compact Design Style + Membership Eligibility Filters */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(
+                        [
+                          { id: 'all', label: 'All Styles' },
+                          { id: 'royal_traditional', label: 'Royal' },
+                          { id: 'editorial_minimal', label: 'Editorial' },
+                          { id: 'visual_story', label: 'Visual Story' },
+                        ] as const
+                      ).map((col) => (
+                        <button
+                          key={col.id}
+                          type="button"
+                          data-testid={`wizard-collection-filter-${col.id}`}
+                          onClick={() => setDesignCollectionFilter(col.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                            designCollectionFilter === col.id
+                              ? 'bg-[#262626] text-white border-[#262626]'
+                              : 'bg-white text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
+                          }`}
+                        >
+                          {col.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor="wizard-tier-filter" className="text-[11px] text-[#262626]/70 font-medium whitespace-nowrap">
+                        Plan:
+                      </label>
+                      <select
+                        id="wizard-tier-filter"
+                        data-testid="wizard-tier-filter-select"
+                        value={designPresetFilter}
+                        onChange={(e) =>
+                          setDesignPresetFilter(
+                            e.target.value as 'all' | 'unlocked' | MembershipTierSlug
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] cursor-pointer focus:outline-none focus:border-[#782F40]"
                       >
-                        {tab.label}
-                      </button>
-                    ))}
+                        <option value="all">All ({ALL_WEBSITE_DESIGN_PRESETS.length})</option>
+                        <option value="unlocked">Included on Plan</option>
+                        <option value="shubh">Shubh</option>
+                        <option value="samriddhi">Samriddhi</option>
+                        <option value="saubhagya">Saubhagya</option>
+                        <option value="utsav">Utsav</option>
+                        <option value="maharaja">Maharaja</option>
+                        <option value="rajsi">Rajsi</option>
+                        <option value="shahi">Shahi</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
 
+                {/* Rendered Website Design Gallery */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {filteredDesignPresets.map((preset) => {
                     const isSelected =
                       (draft.designPresetId || draft.creativeStudio?.designPresetId) ===
                       preset.id;
                     const isUnlocked = preset.minTierOrder <= hostEntitlements.tierOrder;
+                    const themeCompatible = isThemeCompatibleWithPreset(preset, activeThemeSpec);
 
                     return (
                       <button
@@ -2110,27 +2295,38 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                         }`}
                       >
                         <div className="p-2.5 pb-0">
-                          <WebsiteDesignThumbnail preset={preset} selected={isSelected} />
+                          <WebsiteDesignThumbnail
+                            preset={preset}
+                            activeTheme={activeThemeSpec}
+                            heroImage={draft.heroImage}
+                            coupleImage={draft.coupleImage}
+                            sampleTitle={draft.celebrationTitle || activeProfile.shortTag}
+                            sampleNames={displayHonorees}
+                            sampleDate={draft.weddingDate || '18 Dec 2027'}
+                            sampleCity={draft.city || 'Udaipur'}
+                            selected={isSelected}
+                          />
                         </div>
                         <div className="px-3 py-2.5 flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="text-sm font-bold text-[#262626] truncate">
                               {preset.orderIndex}. {preset.name}
                             </div>
+                            <div className="text-[11px] text-[#262626]/65 truncate">
+                              {preset.compositionLabel}
+                              {!themeCompatible && ' · Switches theme'}
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold">
                             {isSelected && (
-                              <span className="text-[11px] font-bold text-[#782F40] inline-flex items-center gap-0.5">
+                              <span className="text-[#782F40] inline-flex items-center gap-0.5">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Selected</span>
                               </span>
                             )}
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                                isUnlocked
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                  : 'bg-[#FAF7F2] text-[#782F40] border-[#E4D5C3]'
-                              }`}
+                              className={
+                                isUnlocked ? 'text-emerald-800' : 'text-[#782F40]'
+                              }
                             >
                               {isUnlocked ? 'Included' : preset.tierLabel}
                             </span>
@@ -2144,17 +2340,17 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             )}
 
             {/* ============================================================ */}
-            {/* STEP 3: PERSONALISE YOUR WEBSITE (BEGINNER-FRIENDLY)         */}
+            {/* STEP 3: PERSONALISE YOUR WEBSITE                             */}
             {/* ============================================================ */}
             {currentStep === 3 && (
               <div className="space-y-5" data-testid="wizard-step3-personalise-panel">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
                   <div>
                     <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                      3. Personalise Your Website
+                      3. Personalise Website
                     </h1>
                     <p className="text-xs text-[#262626]/70">
-                      Choose a colour palette, add photographs, write your story, and choose which sections to display.
+                      Add your cover photographs, write your welcome message and moments, curate your gallery, and choose which sections to display.
                     </p>
                   </div>
                   <button
@@ -2165,99 +2361,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Restore Default Design</span>
                   </button>
-                </div>
-
-                {/* Colour Themes (23) & Quick Colour Swatches — Updates Palette Only */}
-                <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#782F40]">
-                      <Palette className="w-3.5 h-3.5 text-[#B89A5E]" />
-                      <span>Colour Themes ({ALL_WEBSITE_THEMES.length})</span>
-                    </div>
-                    <span className="text-[11px] text-[#262626]/65">
-                      Changes palette colours without altering your layout
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {SUGGESTED_COLOUR_PALETTES.map((pal) => {
-                      const active =
-                        draft.primaryColor === pal.primaryColor &&
-                        draft.accentColor === pal.accentColor &&
-                        draft.canvasBg === pal.canvasBg;
-                      return (
-                        <button
-                          key={pal.id}
-                          type="button"
-                          onClick={() =>
-                            updateDraft({
-                              primaryColor: pal.primaryColor,
-                              accentColor: pal.accentColor,
-                              canvasBg: pal.canvasBg,
-                            })
-                          }
-                          className={`p-2 rounded-lg border text-left cursor-pointer flex items-center gap-2 ${
-                            active
-                              ? 'border-[#782F40] bg-white ring-1 ring-[#782F40]'
-                              : 'border-[#E4D5C3] bg-white/80 hover:border-[#782F40]/50'
-                          }`}
-                        >
-                          <div className="flex items-center -space-x-1 shrink-0">
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-white"
-                              style={{ backgroundColor: pal.primaryColor }}
-                            />
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-white"
-                              style={{ backgroundColor: pal.accentColor }}
-                            />
-                          </div>
-                          <span className="text-[11px] font-semibold truncate">{pal.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1 pt-1">
-                    {ALL_WEBSITE_THEMES.map((theme) => {
-                      const isSelected = draft.selectedThemeId === theme.id;
-                      const isUnlocked = theme.minTierOrder <= hostEntitlements.tierOrder;
-                      return (
-                        <button
-                          key={theme.id}
-                          type="button"
-                          data-testid={`wizard-colour-theme-${theme.id}`}
-                          onClick={() => handleSelectThemeSpec(theme)}
-                          className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all flex items-center justify-between gap-2 ${
-                            isSelected
-                              ? 'border-[#782F40] ring-2 ring-[#782F40]/30 shadow-xs'
-                              : 'border-[#E4D5C3] hover:border-[#782F40]/60'
-                          }`}
-                          style={{
-                            backgroundColor: theme.canvasBg,
-                            color: theme.textColor,
-                          }}
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold truncate">{theme.name}</div>
-                            <div className="text-[10px] opacity-75">
-                              {isSelected ? 'Selected ✓' : isUnlocked ? 'Included' : 'Premium'}
-                            </div>
-                          </div>
-                          <div className="flex items-center -space-x-1 shrink-0">
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-black/20"
-                              style={{ backgroundColor: theme.primaryColor }}
-                            />
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-black/20"
-                              style={{ backgroundColor: theme.accentColor }}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
 
                 {/* Cover & Honoree Photographs */}

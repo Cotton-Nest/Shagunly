@@ -657,7 +657,8 @@ export function evaluateStudioReadiness(params: {
   const presetCoversTheme = Boolean(
     activeDesignPreset &&
       !presetRequiresHigherTier &&
-      activeDesignPreset.recommendedThemeId === activeTheme.id
+      resolveWebsiteThemeSpec(activeDesignPreset.recommendedThemeId, ALL_WEBSITE_THEMES)
+        .id === activeTheme.id
   );
   const themeRequiresHigherTier =
     !presetCoversTheme && activeTheme.minTierOrder > entitlements.tierOrder;

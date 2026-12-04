@@ -52,6 +52,8 @@ import type {
 import { SHAGUNLY_IMAGES, WISHLIST_CATEGORIES } from '../data/shagunlyData';
 import {
   ALL_WEBSITE_THEMES,
+  resolveWebsiteThemeSpec,
+  type WebsiteThemeExtendedSpec,
 } from '../data/websiteThemes';
 import {
   ALL_WEBSITE_DESIGN_PRESETS,
@@ -73,7 +75,12 @@ import { DemoWeddingView } from './DemoWeddingView';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
+import { CompactColourThemeSelector } from './studio/CompactColourThemeSelector';
 import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
+import {
+  evaluateDesignThemeCompatibility,
+  isThemeCompatibleWithPreset,
+} from '../utils/designThemeCompatibility';
 import {
   WEBSITE_SECTION_CATALOG,
   resolveEffectiveWebsiteLayout,
@@ -135,7 +142,7 @@ export type StudioToolTabId =
   | 'card_sync'
   | 'privacy';
 
-type AppearanceSubTabId = 'auto_designs' | 'themes' | 'cover';
+type AppearanceSubTabId = 'design_and_theme' | 'cover';
 
 function normalizeStudioToolId(tool?: StudioToolTabId): CanonicalStudioSectionId {
   switch (tool) {
@@ -169,8 +176,7 @@ function normalizeStudioToolId(tool?: StudioToolTabId): CanonicalStudioSectionId
 
 function resolveInitialAppearanceSubTab(tool?: StudioToolTabId): AppearanceSubTabId {
   if (tool === 'cover') return 'cover';
-  if (tool === 'themes' || tool === 'colours') return 'themes';
-  return 'auto_designs';
+  return 'design_and_theme';
 }
 
 const STUDIO_TOOL_ITEMS: Array<{
@@ -180,7 +186,7 @@ const STUDIO_TOOL_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'general', label: '1. General Details', shortLabel: 'General Details', icon: Sliders },
-  { id: 'themes', label: '2. Theme & Appearance', shortLabel: 'Theme & Design', icon: Palette },
+  { id: 'themes', label: '2. Design & Theme', shortLabel: 'Design & Theme', icon: Palette },
   { id: 'identity', label: '3. Website Identity', shortLabel: 'Website Identity', icon: Crown },
   { id: 'itinerary', label: '4. Itinerary', shortLabel: 'Itinerary', icon: Calendar },
   { id: 'location', label: '5. Location', shortLabel: 'Location', icon: MapPin },
@@ -320,11 +326,18 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     resolveInitialAppearanceSubTab(initialTool)
   );
   const [pendingDesignPreset, setPendingDesignPreset] = useState<WebsiteDesignPresetSpec | null>(null);
+  const [pendingDesignCompatibility, setPendingDesignCompatibility] = useState<{
+    preset: WebsiteDesignPresetSpec;
+    reason: string;
+    recommendedCompatibleTheme: WebsiteThemeExtendedSpec;
+  } | null>(null);
+  const [pendingThemeCompatibility, setPendingThemeCompatibility] = useState<{
+    theme: WebsiteThemeExtendedSpec;
+    reason: string;
+    recommendedCompatibleDesign: WebsiteDesignPresetSpec;
+  } | null>(null);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [previewMode, setPreviewMode] = useState<'draft' | 'published'>('draft');
-  const [themeFilter, setThemeFilter] = useState<
-    'all' | 'standard' | 'premium' | 'exclusive' | 'recommended'
-  >('all');
   const [presetCollectionFilter, setPresetCollectionFilter] = useState<
     'all' | 'royal_traditional' | 'editorial_minimal' | 'visual_story'
   >('all');
@@ -534,6 +547,20 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     return entitlements.tierOrder < minTier || indexInOrderedCatalog >= entitlements.unlockedThemesLimit;
   };
 
+  const activeStudioThemeSpec = useMemo(
+    () =>
+      resolveWebsiteThemeSpec(
+        snapshot.themeId,
+        enabledThemes as unknown as WebsiteThemeExtendedSpec[]
+      ),
+    [snapshot.themeId, enabledThemes]
+  );
+
+  const activeStudioDesignPreset = useMemo(
+    () => resolveWebsiteDesignPresetSpec(snapshot.themeConfig.designPresetId),
+    [snapshot.themeConfig.designPresetId]
+  );
+
   const applyThemeWithCustomisationPolicy = (
     theme: WeddingThemeSpec,
     _keepCustomisations: boolean
@@ -555,19 +582,30 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         canvasBg: theme.canvasBg,
         textColor: theme.textColor || '#1C1412',
         borderColor: theme.borderColor || '#E5D3B3',
+        backgroundConfig: {
+          ...prev.themeConfig.backgroundConfig,
+          styleType: 'pattern',
+          presetId: theme.defaultBackgroundPreset || 'clean-ivory',
+          gradientCss: undefined,
+          overlayColor: theme.canvasBg,
+        },
         creativeStudio: normalizeCreativeStudioConfig(prev.themeConfig.creativeStudio),
       },
     }));
     onNotify(
       isLocked
         ? `Previewing "${theme.name}" colour theme in private draft (${theme.tierCategory === 'exclusive' ? 'Shahi Exclusive' : 'Premium'} · upgrade before publishing).`
-        : `Updated website colour palette to "${theme.name}" while preserving your selected template design.`
+        : `Updated website colour palette to "${theme.name}" while preserving your website design structure.`
     );
   };
 
   const applyDesignPresetWithCustomisationPolicy = (
     preset: WebsiteDesignPresetSpec,
-    keepCustomisations: boolean
+    keepCustomisations: boolean,
+    options?: {
+      preserveActiveTheme?: boolean;
+      overrideThemeSpec?: WebsiteThemeExtendedSpec;
+    }
   ) => {
     const mappedButtonStyle: TenantThemeConfig['buttonStyle'] =
       preset.buttonStyle === 'pill' ? 'soft-pill' : preset.buttonStyle;
@@ -580,7 +618,19 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     const mappedSpacing: TenantThemeConfig['sectionSpacing'] =
       preset.sectionSpacing === 'compact' ? 'cozy' : preset.sectionSpacing;
 
+    const shouldPreserveTheme = Boolean(options?.preserveActiveTheme);
+    const chosenOverrideTheme = options?.overrideThemeSpec;
+
     commitSnapshotUpdate((prev) => {
+      const currentTheme = resolveWebsiteThemeSpec(
+        prev.themeId,
+        enabledThemes as unknown as WebsiteThemeExtendedSpec[]
+      );
+      const nextThemeSpec = shouldPreserveTheme
+        ? currentTheme
+        : chosenOverrideTheme ||
+          resolveWebsiteThemeSpec(preset.recommendedThemeId, ALL_WEBSITE_THEMES);
+
       const sectionOrderMap = new Map<WebsiteSectionId, number>();
       preset.sectionOrder.forEach((secId, idx) => sectionOrderMap.set(secId, idx));
       const nextSections = [...(prev.themeConfig.sections || [])]
@@ -595,10 +645,10 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
       return {
         ...prev,
-        themeId: preset.recommendedThemeId,
+        themeId: nextThemeSpec.id,
         themeConfig: {
           ...prev.themeConfig,
-          themeId: preset.recommendedThemeId,
+          themeId: nextThemeSpec.id,
           designPresetId: preset.id,
           compositionType: preset.compositionType,
           websiteLayout: preset.websiteLayout as WebsiteLayoutStyleId,
@@ -609,12 +659,20 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           heroImageWidthMode: preset.heroImageWidthMode,
           heroDecorIntensity: preset.heroDecorIntensity,
           coverLayout: preset.coverLayout,
-          primaryColor: preset.palette.primaryColor,
-          accentColor: preset.palette.accentColor,
-          secondaryAccentColor: preset.palette.secondaryAccentColor,
-          canvasBg: preset.palette.canvasBg,
-          textColor: preset.palette.textColor,
-          borderColor: preset.palette.borderColor,
+          primaryColor: shouldPreserveTheme
+            ? prev.themeConfig.primaryColor || nextThemeSpec.primaryColor
+            : nextThemeSpec.primaryColor,
+          accentColor: shouldPreserveTheme
+            ? prev.themeConfig.accentColor || nextThemeSpec.accentColor
+            : nextThemeSpec.accentColor,
+          secondaryAccentColor: shouldPreserveTheme
+            ? prev.themeConfig.secondaryAccentColor || nextThemeSpec.secondaryAccentColor
+            : nextThemeSpec.secondaryAccentColor,
+          canvasBg: shouldPreserveTheme
+            ? prev.themeConfig.canvasBg || nextThemeSpec.canvasBg
+            : nextThemeSpec.canvasBg,
+          textColor: nextThemeSpec.textColor,
+          borderColor: nextThemeSpec.borderColor,
           fontPairing: preset.fontPairing,
           fontScale: preset.fontScale,
           buttonStyle: mappedButtonStyle,
@@ -627,13 +685,23 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           animationsEnabled: preset.animationId !== 'none',
           backgroundConfig: {
             ...prev.themeConfig.backgroundConfig,
-            styleType: preset.backgroundConfig.styleType || 'solid',
-            presetId: preset.backgroundConfig.presetId || 'clean-ivory',
-            gradientCss: preset.backgroundConfig.gradientCss,
+            styleType: shouldPreserveTheme
+              ? 'pattern'
+              : preset.backgroundConfig.styleType || 'solid',
+            presetId: shouldPreserveTheme
+              ? nextThemeSpec.defaultBackgroundPreset || 'clean-ivory'
+              : preset.backgroundConfig.presetId ||
+                nextThemeSpec.defaultBackgroundPreset ||
+                'clean-ivory',
+            gradientCss: shouldPreserveTheme
+              ? undefined
+              : preset.backgroundConfig.gradientCss,
             patternScalePct: preset.backgroundConfig.patternScalePct ?? 100,
             backgroundPosition: preset.backgroundConfig.backgroundPosition || 'center',
             opacityPct: preset.backgroundConfig.opacityPct ?? 100,
-            overlayColor: preset.palette.canvasBg,
+            overlayColor: shouldPreserveTheme
+              ? prev.themeConfig.canvasBg || nextThemeSpec.canvasBg
+              : nextThemeSpec.canvasBg,
           },
           sections: nextSections,
           creativeStudio: keepCustomisations
@@ -657,14 +725,30 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       };
     });
     setAnimationTriggerKey((k) => k + 1);
+    const appliedThemeName = shouldPreserveTheme
+      ? activeStudioThemeSpec.name
+      : chosenOverrideTheme?.name ||
+        resolveWebsiteThemeSpec(preset.recommendedThemeId, ALL_WEBSITE_THEMES).name;
     onNotify(
-      keepCustomisations
-        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}) while keeping saved customisations.`
-        : `Applied "${preset.name}" website design (${preset.compositionLabel}).`
+      shouldPreserveTheme
+        ? `Applied "${preset.name}" website design while keeping your "${appliedThemeName}" colour theme.`
+        : `Applied "${preset.name}" website design with "${appliedThemeName}" colour theme.`
     );
   };
 
   const handleSelectDesignPreset = (preset: WebsiteDesignPresetSpec) => {
+    const compat = evaluateDesignThemeCompatibility(preset, activeStudioThemeSpec);
+    if (!compat.compatible) {
+      setPendingDesignCompatibility({
+        preset,
+        reason:
+          compat.reason ||
+          `"${preset.name}" requires switching your active colour theme to "${compat.recommendedCompatibleTheme.name}".`,
+        recommendedCompatibleTheme: compat.recommendedCompatibleTheme,
+      });
+      return;
+    }
+
     if (
       preset.id !== snapshot.themeConfig.designPresetId &&
       hasManualCustomisations(snapshot.themeConfig.creativeStudio)
@@ -672,50 +756,37 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
       setPendingDesignPreset(preset);
       return;
     }
-    applyDesignPresetWithCustomisationPolicy(preset, false);
+    applyDesignPresetWithCustomisationPolicy(preset, false, {
+      preserveActiveTheme: true,
+    });
   };
 
   const handleSelectTheme = (theme: WeddingThemeSpec, _indexInOrderedCatalog: number) => {
+    const compat = evaluateDesignThemeCompatibility(
+      activeStudioDesignPreset,
+      theme as WebsiteThemeExtendedSpec
+    );
+    if (!compat.compatible) {
+      setPendingThemeCompatibility({
+        theme: theme as WebsiteThemeExtendedSpec,
+        reason:
+          compat.reason ||
+          `"${theme.name}" requires switching your website design layout to "${compat.recommendedCompatibleDesign.name}".`,
+        recommendedCompatibleDesign: compat.recommendedCompatibleDesign,
+      });
+      return;
+    }
     applyThemeWithCustomisationPolicy(theme, true);
   };
 
   const handleResetThemeToDefault = () => {
-    const targetTheme =
-      enabledThemes.find((t) => t.id === snapshot.themeId) || enabledThemes[0];
-    if (!targetTheme) return;
-    commitSnapshotUpdate((prev) => ({
-      ...prev,
-      themeId: targetTheme.id,
-      themeConfig: {
-        ...prev.themeConfig,
-        primaryColor: targetTheme.primaryColor,
-        accentColor: targetTheme.accentColor,
-        secondaryAccentColor: targetTheme.secondaryAccentColor || targetTheme.accentColor,
-        canvasBg: targetTheme.canvasBg,
-        textColor: targetTheme.textColor || '#1C1412',
-        borderColor: targetTheme.borderColor || '#E5D3B3',
-        coverLayout: targetTheme.defaultCoverLayout,
-        fontPairing: targetTheme.defaultFontPairing,
-        buttonStyle: 'rounded',
-        cardStyle: 'elevated',
-        sectionSpacing: 'balanced',
-        animationsEnabled: true,
-        animationId: targetTheme.defaultAnimationId || 'soft-reveal',
-        backgroundConfig: {
-          styleType: 'pattern',
-          presetId: targetTheme.defaultBackgroundPreset || 'clean-ivory',
-          customImageUrl: '',
-          customImageBrightnessPct: 18,
-          overlayColor: targetTheme.canvasBg,
-        },
-        creativeStudio: {
-          ...DEFAULT_CREATIVE_STUDIO_CONFIG,
-          lastEditedMode: 'quick_builder',
-        },
-      },
-    }));
+    applyDesignPresetWithCustomisationPolicy(activeStudioDesignPreset, false, {
+      preserveActiveTheme: true,
+    });
     setAnimationTriggerKey((k) => k + 1);
-    onNotify(`Reset visual styles to "${targetTheme.name}" defaults.`);
+    onNotify(
+      `Restored "${activeStudioDesignPreset.name}" default layout with "${activeStudioThemeSpec.name}" colours.`
+    );
   };
 
   const slugCheck = checkSlugAvailability(
@@ -981,23 +1052,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     };
   }, [previewMode, activeWedding, snapshot, slugCheck.normalizedSlug, isDualHonoree]);
 
-  // Filtered themes for panel
-  const filteredThemesWithIndex = useMemo(() => {
-    return enabledThemes
-      .map((theme, idx) => ({ theme, idx }))
-      .filter(({ theme }) => {
-        if (themeFilter === 'standard') return theme.tierCategory === 'standard';
-        if (themeFilter === 'premium') return theme.tierCategory === 'premium';
-        if (themeFilter === 'exclusive') return theme.tierCategory === 'exclusive';
-        if (themeFilter === 'recommended') {
-          return (
-            !theme.allowedCategories ||
-            theme.allowedCategories.includes(snapshot.celebrationCategory)
-          );
-        }
-        return true;
-      });
-  }, [enabledThemes, themeFilter, snapshot.celebrationCategory]);
+  // Filtered designs count helper kept clean via inline filters
 
   // Personalised Website Identity & Live Browser/WhatsApp Preview metadata
   const currentIdentity: WebsiteIdentityConfig = useMemo(
@@ -1331,24 +1386,23 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
             ref={studioControlScrollRef}
             className="p-5 max-h-[760px] overflow-y-auto space-y-5"
           >
-            {/* 2. THEME & APPEARANCE (AUTO MODE: TEMPLATES, COLOUR THEMES & COVER PHOTOS) */}
+            {/* 2. DESIGN & THEME (MERGED DESIGN + COLOUR SWATCHES + COVER PHOTOS) */}
             {activeTool === 'themes' && (
               <div className="space-y-4">
                 <div>
                   <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                    Design &amp; Colour Theme
+                    Design &amp; Theme
                   </h3>
                   <p className="text-xs text-[#262626]/70 mt-0.5">
-                    Pick a complete website template, switch colour themes, or update your cover &amp; portrait photographs.
+                    Pick a website structure and pair it with any compatible colour theme, or update your cover &amp; portrait photographs.
                   </p>
                 </div>
 
-                {/* Design & Colour Sub-Tabs */}
-                <div className="flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
+                {/* Merged Design & Theme vs Cover Photos Sub-Tabs */}
+                <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
                   {(
                     [
-                      { id: 'auto_designs', label: 'Choose Your Design (30)' },
-                      { id: 'themes', label: 'Colour Themes (23)' },
+                      { id: 'design_and_theme', label: 'Design & Theme' },
                       { id: 'cover', label: 'Cover & Photos' },
                     ] as const
                   ).map((sub) => (
@@ -1368,65 +1422,67 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                   ))}
                 </div>
 
-                {appearanceSubTab === 'auto_designs' && (
+                {appearanceSubTab === 'design_and_theme' && (
                   <div className="space-y-3" data-testid="studio-auto-designs-panel">
-                    <p className="text-xs text-[#262626]/70">
-                      Each template configures your layout, typography, hero framing, sections &amp; colours together. Preview all 30 freely in your draft.
-                    </p>
+                    {/* Compact Colour Theme Selector Toolbar */}
+                    <CompactColourThemeSelector
+                      themes={enabledThemes as unknown as WebsiteThemeExtendedSpec[]}
+                      selectedThemeId={activeStudioThemeSpec.id}
+                      activeDesignPreset={activeStudioDesignPreset}
+                      hostTierOrder={entitlements.tierOrder}
+                      canUseExclusiveShahiThemes={entitlements.canUseExclusiveShahiThemes}
+                      onSelectTheme={(theme) =>
+                        handleSelectTheme(
+                          theme,
+                          Math.max(0, enabledThemes.findIndex((t) => t.id === theme.id))
+                        )
+                      }
+                    />
 
-                    {/* Collection Filters */}
-                    <div className="flex flex-wrap gap-1.5">
-                      {(
-                        [
-                          { id: 'all', label: 'All Styles' },
-                          { id: 'royal_traditional', label: 'Royal & Traditional' },
-                          { id: 'editorial_minimal', label: 'Editorial & Minimal' },
-                          { id: 'visual_story', label: 'Visual & Story' },
-                        ] as const
-                      ).map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => setPresetCollectionFilter(c.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                            presetCollectionFilter === c.id
-                              ? 'bg-[#262626] text-white'
-                              : 'bg-[#FAF7F2] text-[#262626]/80 border border-[#E4D5C3]'
-                          }`}
-                        >
-                          {c.label}
-                        </button>
-                      ))}
-                    </div>
+                    {/* Compact Design Style + Plan Filters */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            { id: 'all', label: 'All Styles' },
+                            { id: 'royal_traditional', label: 'Royal' },
+                            { id: 'editorial_minimal', label: 'Editorial' },
+                            { id: 'visual_story', label: 'Visual Story' },
+                          ] as const
+                        ).map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => setPresetCollectionFilter(c.id)}
+                            className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                              presetCollectionFilter === c.id
+                                ? 'bg-[#262626] text-white'
+                                : 'bg-[#FAF7F2] text-[#262626]/80 border border-[#E4D5C3]'
+                            }`}
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
 
-                    {/* Membership Tier Eligibility Filters */}
-                    <div className="flex flex-wrap gap-1.5">
-                      {(
-                        [
-                          { id: 'all', label: 'All (30)' },
-                          { id: 'unlocked', label: 'Unlocked on Plan' },
-                          { id: 'shubh', label: 'Shubh (3)' },
-                          { id: 'samriddhi', label: 'Samriddhi (6)' },
-                          { id: 'saubhagya', label: 'Saubhagya (12)' },
-                          { id: 'utsav', label: 'Utsav (18)' },
-                          { id: 'maharaja', label: 'Maharaja (24)' },
-                          { id: 'rajsi', label: 'Rajsi (27)' },
-                          { id: 'shahi', label: 'Shahi (30)' },
-                        ] as const
-                      ).map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setPresetTierFilter(t.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                            presetTierFilter === t.id
-                              ? 'bg-[#782F40] text-white'
-                              : 'bg-[#FAF7F2] text-[#262626]/80 border border-[#E4D5C3]'
-                          }`}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
+                      <select
+                        aria-label="Filter designs by plan"
+                        value={presetTierFilter}
+                        onChange={(e) =>
+                          setPresetTierFilter(e.target.value as typeof presetTierFilter)
+                        }
+                        className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] cursor-pointer"
+                      >
+                        <option value="all">All ({ALL_WEBSITE_DESIGN_PRESETS.length})</option>
+                        <option value="unlocked">Included on Plan</option>
+                        <option value="shubh">Shubh (3)</option>
+                        <option value="samriddhi">Samriddhi (6)</option>
+                        <option value="saubhagya">Saubhagya (12)</option>
+                        <option value="utsav">Utsav (18)</option>
+                        <option value="maharaja">Maharaja (24)</option>
+                        <option value="rajsi">Rajsi (27)</option>
+                        <option value="shahi">Shahi (30)</option>
+                      </select>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2.5">
@@ -1476,6 +1532,11 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       }).map((preset) => {
                         const isSelected = snapshot.themeConfig.designPresetId === preset.id;
                         const isUnlocked = entitlements.tierOrder >= preset.minTierOrder;
+                        const themeCompatible = isThemeCompatibleWithPreset(
+                          preset,
+                          activeStudioThemeSpec
+                        );
+
                         return (
                           <button
                             key={preset.id}
@@ -1490,6 +1551,9 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                           >
                             <WebsiteDesignThumbnail
                               preset={preset}
+                              activeTheme={activeStudioThemeSpec}
+                              heroImage={snapshot.heroImage}
+                              coupleImage={snapshot.coupleImage}
                               sampleTitle={
                                 snapshot.themeConfig.celebrationTitle ||
                                 activeCategoryProfile.shortTag
@@ -1499,130 +1563,34 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                   ? `${snapshot.partnerOne} & ${snapshot.partnerTwo}`
                                   : snapshot.partnerOne || activeWedding.coupleNames
                               }
+                              sampleDate={snapshot.weddingDate || '18 Dec 2027'}
+                              sampleCity={snapshot.city || 'Udaipur'}
+                              selected={isSelected}
                             />
                             <div className="flex items-center justify-between gap-2">
-                              <h4 className="font-serif-luxury text-sm font-bold text-[#1C1412] truncate">
-                                {preset.orderIndex}. {preset.name}
-                              </h4>
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="min-w-0">
+                                <h4 className="font-serif-luxury text-sm font-bold text-[#1C1412] truncate">
+                                  {preset.orderIndex}. {preset.name}
+                                </h4>
+                                <p className="text-[11px] text-[#262626]/65 truncate">
+                                  {preset.compositionLabel}
+                                  {!themeCompatible && ' · Switches theme'}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold">
                                 {isSelected && (
-                                  <span className="px-2 py-0.5 rounded bg-[#782F40] text-white text-[10px] font-bold">
-                                    Selected
-                                  </span>
+                                  <span className="text-[#782F40]">Selected</span>
                                 )}
                                 <span
-                                  className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                                    isUnlocked
-                                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                      : 'bg-[#FAF7F2] text-[#782F40] border border-[#E4D5C3]'
-                                  }`}
+                                  className={
+                                    isUnlocked ? 'text-emerald-800' : 'text-[#782F40]'
+                                  }
                                 >
                                   {isUnlocked ? 'Included' : preset.tierLabel}
                                 </span>
                               </div>
                             </div>
                           </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {appearanceSubTab === 'themes' && (
-                  <div className="space-y-4">
-                    <p className="text-xs text-[#262626]/70">
-                      Switch colour palette only — your selected template layout, typography, and photographs stay intact. Preview all themes freely in your draft.
-                    </p>
-
-                    {/* Theme Filters */}
-                    <div className="flex flex-wrap gap-1.5">
-                      {(
-                        [
-                          { id: 'all', label: `All (${enabledThemes.length})` },
-                          { id: 'recommended', label: 'For This Occasion' },
-                          { id: 'standard', label: 'Standard' },
-                          { id: 'premium', label: 'Premium' },
-                          { id: 'exclusive', label: 'Shahi Exclusive' },
-                        ] as const
-                      ).map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setThemeFilter(f.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                            themeFilter === f.id
-                              ? 'bg-[#782F40] text-white'
-                              : 'bg-[#FAF7F2] text-[#262626]/80 border border-[#E4D5C3]'
-                          }`}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {filteredThemesWithIndex.map(({ theme, idx }) => {
-                        const isSelected = snapshot.themeId === theme.id;
-                        const isLocked = isThemeLockedForMembership(theme, idx);
-
-                        return (
-                          <div
-                            key={theme.id}
-                            className={`rounded-xl border p-3.5 transition-all ${
-                              isSelected
-                                ? 'ring-2 ring-[#782F40] border-[#782F40]'
-                                : 'border-[#E4D5C3]'
-                            }`}
-                            style={{
-                              backgroundColor: theme.canvasBg,
-                              color: theme.textColor,
-                            }}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="space-y-0.5 min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <h4 className="font-serif-luxury text-base font-bold leading-snug">
-                                    {theme.name}
-                                  </h4>
-                                  <span className="px-1.5 py-0.5 rounded bg-black/5 text-[9px] font-bold uppercase tracking-wider">
-                                    {isLocked
-                                      ? theme.tierCategory === 'exclusive'
-                                        ? 'Shahi'
-                                        : 'Premium'
-                                      : 'Included'}
-                                  </span>
-                                </div>
-                                <p className="text-[11px] opacity-80 leading-snug">
-                                  {theme.tagline}
-                                </p>
-                              </div>
-
-                              <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                                <span
-                                  className="w-4 h-4 rounded-full border border-black/20"
-                                  style={{ backgroundColor: theme.primaryColor }}
-                                />
-                                <span
-                                  className="w-4 h-4 rounded-full border border-black/20"
-                                  style={{ backgroundColor: theme.accentColor }}
-                                />
-                              </div>
-                            </div>
-
-                            <div className="mt-2.5 pt-2 border-t border-black/10 flex items-center justify-end">
-                              <button
-                                type="button"
-                                onClick={() => handleSelectTheme(theme, idx)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
-                                style={{
-                                  backgroundColor: theme.primaryColor,
-                                  color: theme.isDarkTheme ? '#0F1A36' : '#FFFFFF',
-                                }}
-                              >
-                                {isSelected ? 'Active ✓' : 'Apply Colours'}
-                              </button>
-                            </div>
-                          </div>
                         );
                       })}
                     </div>
@@ -3805,7 +3773,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                             onClick={() => {
                               setActiveTool(chk.jumpTo!);
                               if ('openDesignTab' in chk && chk.openDesignTab) {
-                                setAppearanceSubTab('auto_designs');
+                                setAppearanceSubTab('design_and_theme');
                               }
                             }}
                             className="px-2 py-0.5 rounded bg-white border border-[#E4D5C3] text-[10px] font-semibold text-[#782F40] cursor-pointer"
@@ -4103,7 +4071,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
               Apply &ldquo;{pendingDesignPreset.name}&rdquo; Design?
             </h3>
             <p className="text-xs text-[#262626]/75 leading-relaxed">
-              You have saved customisations on this website. Choose whether to apply this design while keeping your existing customisations, or reset cleanly to the new design defaults.
+              You have saved customisations on this website. Choose whether to apply this design while keeping your existing customisations and &ldquo;{activeStudioThemeSpec.name}&rdquo; colour theme, or reset cleanly to the new design defaults.
             </p>
             <div className="space-y-2 pt-1">
               <button
@@ -4112,7 +4080,9 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                 onClick={() => {
                   const chosen = pendingDesignPreset;
                   setPendingDesignPreset(null);
-                  applyDesignPresetWithCustomisationPolicy(chosen, true);
+                  applyDesignPresetWithCustomisationPolicy(chosen, true, {
+                    preserveActiveTheme: true,
+                  });
                 }}
                 className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
               >
@@ -4124,7 +4094,9 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                 onClick={() => {
                   const chosen = pendingDesignPreset;
                   setPendingDesignPreset(null);
-                  applyDesignPresetWithCustomisationPolicy(chosen, false);
+                  applyDesignPresetWithCustomisationPolicy(chosen, false, {
+                    preserveActiveTheme: true,
+                  });
                 }}
                 className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer text-center"
               >
@@ -4133,6 +4105,104 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
               <button
                 type="button"
                 onClick={() => setPendingDesignPreset(null)}
+                className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDesignCompatibility && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="studio-design-compatibility-modal"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-[#E4D5C3] max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+              Compatibility Notice · Switch Colour Theme?
+            </h3>
+            <p className="text-xs text-[#262626]/80 leading-relaxed">
+              {pendingDesignCompatibility.reason}
+            </p>
+            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#262626]">Compatible theme:</span>
+              <span className="font-bold text-[#782F40]">
+                {pendingDesignCompatibility.recommendedCompatibleTheme.name}
+              </span>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = pendingDesignCompatibility;
+                  setPendingDesignCompatibility(null);
+                  applyDesignPresetWithCustomisationPolicy(chosen.preset, false, {
+                    preserveActiveTheme: false,
+                    overrideThemeSpec: chosen.recommendedCompatibleTheme,
+                  });
+                }}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
+              >
+                Apply {pendingDesignCompatibility.preset.name} &amp; Switch Theme
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingDesignCompatibility(null)}
+                className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingThemeCompatibility && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="studio-theme-compatibility-modal"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-[#E4D5C3] max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
+              Compatibility Notice · Switch Website Design?
+            </h3>
+            <p className="text-xs text-[#262626]/80 leading-relaxed">
+              {pendingThemeCompatibility.reason}
+            </p>
+            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#262626]">Compatible design:</span>
+              <span className="font-bold text-[#782F40]">
+                {pendingThemeCompatibility.recommendedCompatibleDesign.name}
+              </span>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = pendingThemeCompatibility;
+                  setPendingThemeCompatibility(null);
+                  applyDesignPresetWithCustomisationPolicy(
+                    chosen.recommendedCompatibleDesign,
+                    false,
+                    {
+                      preserveActiveTheme: false,
+                      overrideThemeSpec: chosen.theme,
+                    }
+                  );
+                }}
+                className="w-full px-4 py-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer text-center"
+              >
+                Apply {pendingThemeCompatibility.theme.name} &amp; Switch Design
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingThemeCompatibility(null)}
                 className="w-full px-4 py-2 rounded-lg text-xs font-medium text-[#262626]/70 hover:text-[#262626] cursor-pointer text-center"
               >
                 Cancel
