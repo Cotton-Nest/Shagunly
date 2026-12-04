@@ -965,7 +965,10 @@ export function validateWebsiteDesignForPublish(params: {
   const presetEntitled = Boolean(preset && preset.minTierOrder <= entitlements.tierOrder);
   const themeSpec = themeId ? resolveWebsiteThemeSpec(themeId) : undefined;
   const presetCoversTheme = Boolean(
-    presetEntitled && preset?.recommendedThemeId === themeSpec?.id
+    presetEntitled &&
+      preset &&
+      themeSpec &&
+      resolveWebsiteThemeSpec(preset.recommendedThemeId, ALL_WEBSITE_THEMES).id === themeSpec.id
   );
   if (
     themeSpec &&

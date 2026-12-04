@@ -19,10 +19,10 @@ export interface WebsiteDesignThumbnailProps {
 
 /**
  * Realistic rendered miniature website thumbnail showcasing the genuine structural
- * composition, typography pairing, frame geometry, and real celebration imagery
- * of each of the 30 ShagunShri designs — tinted seamlessly by any compatible Colour Theme.
+ * composition, variant geometry, typography pairing, frame shape, and real celebration
+ * imagery of each of the 60 ShagunShri designs — tinted seamlessly by any compatible Colour Theme.
  */
-export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
+export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = React.memo(({
   preset,
   activeTheme,
   heroImage,
@@ -34,14 +34,12 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
   compact = false,
   selected = false,
 }) => {
-  const { compositionType } = preset;
+  const { compositionType, compositionVariant, heroPhotoPlacement } = preset;
 
   const isThemeCompatible = activeTheme
     ? isThemeCompatibleWithPreset(preset, activeTheme)
     : false;
 
-  // Use the customer's selected Colour Theme palette on compatible thumbnails
-  // so changing themes updates both the live preview and thumbnail aesthetics cleanly.
   const effectivePalette =
     activeTheme && isThemeCompatible
       ? {
@@ -79,15 +77,15 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
   const headingFontClass =
     preset.fontPairing === 'bodoni-jakarta' || preset.fontPairing === 'playfair-dm'
       ? 'font-serif-luxury tracking-tight'
-      : preset.fontPairing === 'fraunces-manrope'
-      ? 'font-serif-luxury'
       : 'font-serif-luxury';
 
   const navBg =
     preset.navStyle === 'dark-velvet'
       ? '#160E15'
       : preset.navStyle === 'minimal-transparent'
-      ? 'transparent'
+      ? effectivePalette.isDarkTheme
+        ? 'rgba(20,14,18,0.65)'
+        : 'transparent'
       : `${effectivePalette.surfaceBg}EA`;
 
   const navTextColor =
@@ -95,16 +93,37 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
       ? '#F7E7CE'
       : effectivePalette.primaryColor;
 
+  const btnTextColor = effectivePalette.isDarkTheme ? '#171214' : '#FFFFFF';
+
   const photoContainerStyle: React.CSSProperties = {
     borderColor: effectivePalette.accentColor,
     borderRadius: frameRadius,
     backgroundColor: `${effectivePalette.primaryColor}18`,
   };
 
+  const isWeddingContext = /wedding|nikah|anand|vivaah|shaadi|engagement|ring/i.test(sampleTitle);
+  const milestoneLabels = isWeddingContext
+    ? [
+        { label: 'Mehendi', sub: 'Day 1' },
+        { label: 'Sangeet', sub: 'Evening' },
+        { label: 'Ceremony', sub: 'Main' },
+      ]
+    : [
+        { label: 'Welcome', sub: 'Arrival' },
+        { label: 'Moments', sub: 'Main' },
+        { label: 'Feast', sub: 'Dinner' },
+      ];
+
+  const isSplitReversed =
+    compositionType === 'asymmetric-content'
+      ? heroPhotoPlacement !== 'left'
+      : compositionVariant === 'split-right' || heroPhotoPlacement === 'right';
+
   return (
     <div
       data-testid={`design-thumbnail-${preset.id}`}
       data-composition={compositionType}
+      data-composition-variant={compositionVariant || ''}
       className={`w-full rounded-xl border overflow-hidden select-none relative transition-colors ${
         compact ? 'h-32' : 'h-40'
       } ${selected ? 'ring-2 ring-[#782F40]/40' : ''}`}
@@ -146,11 +165,13 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
       {/* Rendered Miniature Composition Body */}
       <div className="p-2.5 h-[calc(100%-1.25rem)] flex flex-col justify-between gap-1.5">
         {compositionType === 'split-screen' ||
-        compositionType === 'asymmetric-content' ? (
+        (compositionType === 'asymmetric-content' &&
+          compositionVariant !== 'centered-postcard' &&
+          compositionVariant !== 'asymmetric-dual') ? (
           <div className="grid grid-cols-12 gap-2 items-center flex-1 min-h-0">
             <div
               className={`col-span-7 space-y-1 ${
-                compositionType === 'asymmetric-content' ? 'order-2 pl-1' : 'pr-1'
+                isSplitReversed ? 'order-2 pl-1' : 'pr-1'
               }`}
             >
               <div
@@ -170,9 +191,10 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
               </div>
               <div className="flex items-center gap-1 pt-0.5">
                 <span
-                  className="inline-block px-1.5 py-0.5 text-[6px] font-bold text-white"
+                  className="inline-block px-1.5 py-0.5 text-[6px] font-bold"
                   style={{
                     backgroundColor: effectivePalette.primaryColor,
+                    color: btnTextColor,
                     borderRadius: preset.buttonStyle === 'pill' ? '999px' : '3px',
                   }}
                 >
@@ -191,7 +213,7 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
             </div>
             <div
               className={`col-span-5 h-full border overflow-hidden relative ${
-                compositionType === 'asymmetric-content' ? 'order-1' : ''
+                isSplitReversed ? 'order-1' : ''
               }`}
               style={photoContainerStyle}
             >
@@ -201,6 +223,49 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
                 aria-hidden="true"
                 className="w-full h-full object-cover"
               />
+            </div>
+          </div>
+        ) : compositionType === 'asymmetric-content' && compositionVariant === 'centered-postcard' ? (
+          <div
+            className="flex-1 rounded-lg border p-1.5 grid grid-cols-12 gap-2 items-center min-h-0"
+            style={{
+              borderColor: effectivePalette.accentColor,
+              backgroundColor: effectivePalette.surfaceBg,
+            }}
+          >
+            <div className="col-span-5 h-full border overflow-hidden" style={photoContainerStyle}>
+              <img src={portraitSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+            </div>
+            <div className="col-span-7 space-y-0.5">
+              <div className="text-[6px] font-bold uppercase tracking-wider truncate" style={{ color: effectivePalette.accentColor }}>
+                {sampleTitle}
+              </div>
+              <div className={`${headingFontClass} text-[11px] font-bold truncate`} style={{ color: effectivePalette.primaryColor }}>
+                {sampleNames}
+              </div>
+              <div className="text-[6px] opacity-75 truncate">
+                {sampleDate} · {sampleCity}
+              </div>
+            </div>
+          </div>
+        ) : compositionType === 'asymmetric-content' && compositionVariant === 'asymmetric-dual' ? (
+          <div className="grid grid-cols-12 gap-2 items-center flex-1 min-h-0">
+            <div className="col-span-6 space-y-1">
+              <div className="text-[6px] font-bold uppercase tracking-wider truncate" style={{ color: effectivePalette.accentColor }}>
+                {sampleTitle}
+              </div>
+              <div className={`${headingFontClass} text-[11px] font-bold truncate`} style={{ color: effectivePalette.primaryColor }}>
+                {sampleNames}
+              </div>
+              <div className="text-[6px] opacity-75 truncate">{sampleDate}</div>
+            </div>
+            <div className="col-span-6 grid grid-cols-2 gap-1 h-full">
+              <div className="border overflow-hidden translate-y-1" style={photoContainerStyle}>
+                <img src={portraitSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+              </div>
+              <div className="border overflow-hidden -translate-y-0.5" style={photoContainerStyle}>
+                <img src={coverSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+              </div>
             </div>
           </div>
         ) : compositionType === 'full-width-cinematic' ? (
@@ -280,20 +345,27 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
             </div>
             <div className="grid grid-cols-12 gap-1.5 flex-1 min-h-0">
               <div
-                className="col-span-7 border rounded p-1.5 flex flex-col justify-between"
+                className={`col-span-7 border rounded p-1.5 flex flex-col justify-between ${
+                  compositionVariant === 'editorial-spread' ? 'order-2' : ''
+                }`}
                 style={{
                   borderColor: effectivePalette.borderColor,
                   backgroundColor: effectivePalette.surfaceBg,
                 }}
               >
                 <div className="text-[6.5px] font-semibold leading-snug opacity-85 line-clamp-2">
-                  Two families gather in celebration and warm blessings.
+                  Joyful celebration, cherished memories, and warm blessings.
                 </div>
                 <div className="text-[6px] font-bold" style={{ color: effectivePalette.accentColor }}>
                   {sampleDate} · Itinerary
                 </div>
               </div>
-              <div className="col-span-5 border overflow-hidden" style={photoContainerStyle}>
+              <div
+                className={`col-span-5 border overflow-hidden ${
+                  compositionVariant === 'editorial-spread' ? 'order-1' : ''
+                }`}
+                style={photoContainerStyle}
+              >
                 <img src={portraitSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
               </div>
             </div>
@@ -330,17 +402,32 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
               </span>
               <span className="text-[6px] opacity-65 shrink-0">{sampleDate}</span>
             </div>
-            <div className="grid grid-cols-4 gap-1 flex-1 min-h-0">
-              {[portraitSrc, coverSrc, venueSrc, journeySrc].map((src, idx) => (
-                <div
-                  key={idx}
-                  className="border overflow-hidden rounded"
-                  style={{ borderColor: effectivePalette.accentColor }}
-                >
-                  <img src={src} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+            {compositionVariant === 'gallery-staggered' ? (
+              <div className="grid grid-cols-12 gap-1 flex-1 min-h-0">
+                <div className="col-span-6 border overflow-hidden rounded" style={{ borderColor: effectivePalette.accentColor }}>
+                  <img src={portraitSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
                 </div>
-              ))}
-            </div>
+                <div className="col-span-6 grid grid-cols-3 gap-0.5">
+                  {[coverSrc, venueSrc, journeySrc].map((src, idx) => (
+                    <div key={idx} className="border overflow-hidden rounded" style={{ borderColor: effectivePalette.accentColor }}>
+                      <img src={src} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-4 gap-1 flex-1 min-h-0">
+                {[portraitSrc, coverSrc, venueSrc, journeySrc].map((src, idx) => (
+                  <div
+                    key={idx}
+                    className="border overflow-hidden rounded"
+                    style={{ borderColor: idx % 2 === 0 ? effectivePalette.accentColor : effectivePalette.primaryColor }}
+                  >
+                    <img src={src} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ) : compositionType === 'timeline-celebration' ? (
           <div className="flex-1 flex flex-col justify-between gap-1 min-h-0">
@@ -354,11 +441,7 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
               <span className="text-[6px] opacity-70 shrink-0">{sampleCity}</span>
             </div>
             <div className="grid grid-cols-3 gap-1 flex-1 min-h-0">
-              {[
-                { label: 'Mehendi', sub: 'Day 1' },
-                { label: 'Sangeet', sub: 'Evening' },
-                { label: 'Pheras', sub: 'Muhurat' },
-              ].map((step, i) => (
+              {milestoneLabels.map((step, i) => (
                 <div
                   key={step.label}
                   className="rounded border p-1 flex flex-col justify-between"
@@ -378,8 +461,49 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
               ))}
             </div>
           </div>
+        ) : compositionType === 'royal-architectural' && compositionVariant === 'palace-windows' ? (
+          <div className="flex-1 flex flex-col justify-between items-center gap-1 min-h-0">
+            <div className="grid grid-cols-3 gap-1 w-full flex-1 min-h-0 items-end">
+              {[portraitSrc, venueSrc, coverSrc].map((src, idx) => (
+                <div
+                  key={idx}
+                  className="border overflow-hidden rounded-t-full rounded-b-sm h-full"
+                  style={{ borderColor: effectivePalette.accentColor }}
+                >
+                  <img src={src} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+                </div>
+              ))}
+            </div>
+            <div
+              className={`${headingFontClass} text-[10.5px] font-bold truncate max-w-full`}
+              style={{ color: effectivePalette.primaryColor }}
+            >
+              {sampleNames}
+            </div>
+          </div>
+        ) : compositionType === 'modular-card' ? (
+          <div
+            className="flex-1 rounded-lg border-2 p-1.5 grid grid-cols-12 gap-2 items-center min-h-0"
+            style={{
+              borderColor: compositionVariant === 'modular-deco' ? effectivePalette.accentColor : effectivePalette.borderColor,
+              backgroundColor: effectivePalette.surfaceBg,
+            }}
+          >
+            <div className="col-span-7 space-y-0.5">
+              <div className="text-[6px] font-bold uppercase tracking-wider truncate" style={{ color: effectivePalette.accentColor }}>
+                {sampleTitle}
+              </div>
+              <div className={`${headingFontClass} text-[11px] font-bold truncate`} style={{ color: effectivePalette.primaryColor }}>
+                {sampleNames}
+              </div>
+              <div className="text-[6px] opacity-75 truncate">{sampleDate}</div>
+            </div>
+            <div className="col-span-5 h-full border overflow-hidden" style={photoContainerStyle}>
+              <img src={portraitSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+            </div>
+          </div>
         ) : (
-          /* Centered Invitation / Royal Architectural / Traditional Decorative / Modular Card */
+          /* Centered Invitation / Royal Architectural / Traditional Decorative */
           <div className="flex-1 flex flex-col items-center justify-center text-center gap-1 min-h-0">
             <div className="w-12 h-11 border overflow-hidden shrink-0" style={photoContainerStyle}>
               <img
@@ -403,7 +527,7 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
 
         {/* Bottom Realistic Mini Section Tiles Strip */}
         <div className="grid grid-cols-3 gap-1 shrink-0">
-          {['Ceremonies', '42d · 11h', 'Gift Wishlist'].map((tile, i) => (
+          {['Schedule', '42d · 11h', 'Wishlist'].map((tile, i) => (
             <div
               key={tile}
               className="py-0.5 px-1 rounded border text-[6px] font-semibold text-center truncate tabular-nums"
@@ -420,4 +544,6 @@ export const WebsiteDesignThumbnail: React.FC<WebsiteDesignThumbnailProps> = ({
       </div>
     </div>
   );
-};
+});
+
+WebsiteDesignThumbnail.displayName = 'WebsiteDesignThumbnail';

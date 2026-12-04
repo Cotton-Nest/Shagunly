@@ -183,13 +183,14 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 
-  // Step 2 UI filters
+  // Step 2 UI filters & incremental pagination
   const [designCollectionFilter, setDesignCollectionFilter] = useState<
     'all' | 'royal_traditional' | 'editorial_minimal' | 'visual_story'
   >('all');
   const [designPresetFilter, setDesignPresetFilter] = useState<
     'all' | 'unlocked' | MembershipTierSlug
   >('all');
+  const [visibleDesignCount, setVisibleDesignCount] = useState<number>(12);
 
   // Step 3 UI state
   const [showPrivacySettings, setShowPrivacySettings] = useState<boolean>(false);
@@ -523,6 +524,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     );
   }, [draft.designPresetId, draft.creativeStudio?.designPresetId]);
 
+  const recommendedThemeForActiveDesign: WebsiteThemeExtendedSpec = useMemo(() => {
+    return resolveWebsiteThemeSpec(
+      activeDesignPresetSpec.recommendedThemeId,
+      ALL_WEBSITE_THEMES
+    );
+  }, [activeDesignPresetSpec.recommendedThemeId]);
+
   const previewWeddingData = useMemo(
     () => convertWizardDraftToPreviewWeddingData(draft, activeThemeSpec),
     [draft, activeThemeSpec]
@@ -620,6 +628,15 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       return preset.minTierOrder <= targetOrder;
     });
   }, [designCollectionFilter, designPresetFilter, hostEntitlements.tierOrder]);
+
+  useEffect(() => {
+    setVisibleDesignCount(12);
+  }, [designCollectionFilter, designPresetFilter]);
+
+  const paginatedDesignPresets = useMemo(
+    () => filteredDesignPresets.slice(0, visibleDesignCount),
+    [filteredDesignPresets, visibleDesignCount]
+  );
 
   const displayHonorees = formatHonoreeDisplayNames(
     draft.partnerOne.trim() || 'Your Celebration',
@@ -1972,7 +1989,11 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-[#262626] mb-1">
                       {activeProfile.honoreeTwoLabel}{' '}
-                      {activeProfile.requireSecondHonoree ? '*' : '(Optional)'}
+                      {activeProfile.requireSecondHonoree
+                        ? '*'
+                        : activeProfile.honoreeTwoLabel.includes('(Optional)')
+                        ? ''
+                        : '(Optional)'}
                     </label>
                     <input
                       type="text"
@@ -2182,7 +2203,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             )}
 
             {/* ============================================================ */}
-            {/* STEP 2: DESIGN & THEME (30 DESIGNS + 23 COLOUR THEMES)        */}
+            {/* STEP 2: DESIGN & THEME (60 DESIGNS + 40 COLOUR THEMES)        */}
             {/* ============================================================ */}
             {currentStep === 2 && (
               <div className="space-y-4" data-testid="wizard-step2-designs-panel">
@@ -2215,6 +2236,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     hostTierOrder={hostEntitlements.tierOrder}
                     canUseExclusiveShahiThemes={hostEntitlements.canUseExclusiveShahiThemes}
                     onSelectTheme={handleSelectThemeSpec}
+                    recommendedThemeName={recommendedThemeForActiveDesign.name}
+                    isUsingRecommendedTheme={
+                      activeThemeSpec.id === recommendedThemeForActiveDesign.id
+                    }
+                    onUseRecommendedTheme={() =>
+                      applyThemeSpecWithPolicy(recommendedThemeForActiveDesign, true)
+                    }
                   />
 
                   {/* Compact Design Style + Membership Eligibility Filters */}
@@ -2261,13 +2289,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                       >
                         <option value="all">All ({ALL_WEBSITE_DESIGN_PRESETS.length})</option>
                         <option value="unlocked">Included on Plan</option>
-                        <option value="shubh">Shubh</option>
-                        <option value="samriddhi">Samriddhi</option>
-                        <option value="saubhagya">Saubhagya</option>
-                        <option value="utsav">Utsav</option>
-                        <option value="maharaja">Maharaja</option>
-                        <option value="rajsi">Rajsi</option>
-                        <option value="shahi">Shahi</option>
+                        <option value="shubh">Shubh (6)</option>
+                        <option value="samriddhi">Samriddhi (12)</option>
+                        <option value="saubhagya">Saubhagya (24)</option>
+                        <option value="utsav">Utsav (36)</option>
+                        <option value="maharaja">Maharaja (48)</option>
+                        <option value="rajsi">Rajsi (54)</option>
+                        <option value="shahi">Shahi (60)</option>
                       </select>
                     </div>
                   </div>
@@ -2275,7 +2303,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
 
                 {/* Rendered Website Design Gallery */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {filteredDesignPresets.map((preset) => {
+                  {paginatedDesignPresets.map((preset) => {
                     const isSelected =
                       (draft.designPresetId || draft.creativeStudio?.designPresetId) ===
                       preset.id;
@@ -2336,6 +2364,22 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     );
                   })}
                 </div>
+
+                {filteredDesignPresets.length > paginatedDesignPresets.length && (
+                  <div className="pt-2 flex flex-col items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="load-more-designs-btn"
+                      onClick={() => setVisibleDesignCount((c) => c + 12)}
+                      className="px-4 py-2 rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#782F40] text-xs font-semibold text-[#782F40] cursor-pointer transition-colors"
+                    >
+                      Load More Designs ({filteredDesignPresets.length - paginatedDesignPresets.length} more)
+                    </button>
+                    <span className="text-[11px] text-[#262626]/60 tabular-nums">
+                      Showing {paginatedDesignPresets.length} of {filteredDesignPresets.length} website designs
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 

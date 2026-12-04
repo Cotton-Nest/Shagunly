@@ -94,7 +94,7 @@ import {
 } from '../services/providerIndependentGiftingEngine';
 import { renderWebsiteSectionTileIcon } from './CelebrationSectionTile';
 import { PremiumTabGridLayout } from './PremiumTabGridLayout';
-import { HeroDesignRenderer } from './HeroDesignRenderer';
+import { HeroDesignRenderer, HeroCountdownBlock } from './HeroDesignRenderer';
 import { HeroDecorativeDivider } from './HeroSvgMotifs';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import {
@@ -495,6 +495,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const canvasBg = resolvedConfig.canvasBg || activeTheme.canvasBg;
   const textColor = resolvedConfig.textColor || activeTheme.textColor;
   const borderColor = resolvedConfig.borderColor || activeTheme.borderColor;
+  const primaryBtnTextColor = activeTheme.isDarkTheme ? '#171214' : '#FFFFFF';
   const heroBannerGradient =
     activeTheme.heroBannerGradient ||
     `linear-gradient(135deg, ${canvasBg} 0%, ${activeTheme.surfaceBg} 100%)`;
@@ -2360,6 +2361,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <div
             key="countdown"
             data-layout-element="section:countdown"
+            data-countdown-style={resolvedConfig.countdownStyle || 'royal-boxes'}
             style={getSavedElementStyle('section:countdown')}
           >
             <section
@@ -2367,79 +2369,25 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 border-b ${animationEntranceClass}`}
               style={{ borderColor }}
             >
-              <div
-                className="rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4"
-                style={cardVariantStyle}
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
-                    style={{ backgroundColor: primaryColor }}
-                  >
-                    <Clock className="w-5 h-5" style={{ color: accentColor }} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
-                      {customHeading ||
-                        (phase5Countdown.phase === 'celebration_day'
-                          ? tLabel(guestLang, 'countdown_title_today')
-                          : phase5Countdown.phase === 'post_celebration'
-                          ? tLabel(guestLang, 'countdown_title_post')
-                          : tLabel(guestLang, 'countdown_title_upcoming'))}
-                    </div>
-                    <div className="text-xs opacity-80">
-                      {customSubtitle ||
-                        (guestLang === 'hi'
-                          ? phase5Countdown.headlineHi
-                          : phase5Countdown.headlineEn)}
-                    </div>
-                    <div className="text-[11px] opacity-65 mt-0.5">
-                      {guestLang === 'hi'
-                        ? phase5Countdown.sublineHi
-                        : phase5Countdown.sublineEn}
-                    </div>
-                  </div>
-                </div>
-                {phase5Countdown.phase === 'upcoming' ? (
-                  <div className="flex items-center gap-3 tabular-nums">
-                    <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
-                      <div className="text-xl font-bold" style={{ color: primaryColor }}>
-                        {phase5Countdown.days || countdown.days}
-                      </div>
-                      <div className="text-[10px] uppercase tracking-wider opacity-70">
-                        {tLabel(guestLang, 'countdown_days')}
-                      </div>
-                    </div>
-                    <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
-                      <div className="text-xl font-bold" style={{ color: primaryColor }}>
-                        {phase5Countdown.hours || countdown.hours}
-                      </div>
-                      <div className="text-[10px] uppercase tracking-wider opacity-70">
-                        {tLabel(guestLang, 'countdown_hours')}
-                      </div>
-                    </div>
-                    <div className="px-4 py-2 rounded-xl border text-center" style={{ borderColor, backgroundColor: canvasBg }}>
-                      <div className="text-xl font-bold" style={{ color: primaryColor }}>
-                        {phase5Countdown.minutes}
-                      </div>
-                      <div className="text-[10px] uppercase tracking-wider opacity-70">
-                        {tLabel(guestLang, 'countdown_minutes')}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    className="px-4 py-2 rounded-xl border text-xs font-bold"
-                    style={{ borderColor: accentColor, color: primaryColor, backgroundColor: canvasBg }}
-                  >
-                    {phase5Countdown.phase === 'celebration_day'
-                      ? guestLang === 'hi'
-                        ? 'शुभ उत्सव आज है!'
-                        : 'Auspicious Celebration Today!'
-                      : tLabel(guestLang, 'post_celebration_badge')}
-                  </div>
-                )}
-              </div>
+              <HeroCountdownBlock
+                variant={resolvedConfig.countdownStyle || 'royal-boxes'}
+                guestLang={guestLang}
+                phase5Countdown={phase5Countdown}
+                fallbackDays={countdown.days}
+                fallbackHours={countdown.hours}
+                accentColor={accentColor}
+                primaryColor={primaryColor}
+                surfaceBg={activeTheme.surfaceBg || canvasBg}
+                borderColor={borderColor}
+                darkSurface={Boolean(activeTheme.isDarkTheme)}
+                customHeading={customHeading}
+                customSubtitle={
+                  customSubtitle ||
+                  (guestLang === 'hi'
+                    ? phase5Countdown.headlineHi
+                    : phase5Countdown.headlineEn)
+                }
+              />
             </section>
           </div>
         );
@@ -2712,10 +2660,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`px-5 py-2.5 text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 ${buttonRadiusClass}`}
-                  style={{ backgroundColor: primaryColor }}
+                  className={`px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 shrink-0 ${buttonRadiusClass}`}
+                  style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                 >
-                  <MapPin className="w-4 h-4" style={{ color: accentColor }} />
+                  <MapPin className="w-4 h-4" />
                   <span>Open Venue in Maps</span>
                 </a>
               )}
@@ -2836,7 +2784,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     {customHeading || tLabel(guestLang, 'section_gifting_title')}
                   </h3>
                   <p className="text-xs sm:text-sm opacity-80 max-w-2xl">
-                    Scan {demoData.coupleNames}’s direct UPI QR code (<code>{demoUpiId}</code>) to send any auspicious Shagun amount with zero platform commission.
+                    Optional voluntary blessing preview for {demoData.coupleNames} (interactive preview — 0% ShagunShri commission when voluntary gifting is enabled by the host).
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -2854,10 +2802,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openContributionSimulator(null, 2101, true)}
-                    className={`px-5 py-2.5 text-xs sm:text-sm font-semibold text-white cursor-pointer flex items-center gap-2 shadow-xs ${buttonRadiusClass}`}
-                    style={{ backgroundColor: primaryColor }}
+                    className={`px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer flex items-center gap-2 shadow-xs ${buttonRadiusClass}`}
+                    style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                   >
-                    <QrCode className="w-4 h-4" style={{ color: accentColor }} />
+                    <QrCode className="w-4 h-4" />
                     <span>{tLabel(guestLang, 'hero_SendShagun')}</span>
                   </button>
                 </div>
@@ -3144,16 +3092,16 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </p>
               </div>
               {platformSettings.guestbookEnabled !== false && !privacy.disableGuestbook && (
-                <button
+                  <button
                   type="button"
                   onClick={() => {
                     setWishErrorMsg(null);
                     setGuestbookModalOpen(true);
                   }}
-                  className={`px-4 py-2.5 text-white text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer inline-flex items-center gap-2 ${buttonRadiusClass}`}
-                  style={{ backgroundColor: primaryColor }}
+                  className={`px-4 py-2.5 text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer inline-flex items-center gap-2 ${buttonRadiusClass}`}
+                  style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                 >
-                  <MessageSquareHeart className="w-4 h-4" style={{ color: accentColor }} />
+                  <MessageSquareHeart className="w-4 h-4" />
                   <span>{tLabel(guestLang, 'section_guestbook_write_btn')}</span>
                 </button>
               )}
@@ -3283,10 +3231,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                       setMemSuccessNotice(null);
                       setMemoryModalOpen(true);
                     }}
-                    className={`px-4 py-2 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
-                    style={{ backgroundColor: primaryColor }}
+                    className={`px-4 py-2 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                    style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                   >
-                    <Sparkles className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                    <Sparkles className="w-3.5 h-3.5" />
                     <span>{tLabel(guestLang, 'section_memories_contribute_btn')}</span>
                   </button>
                 )}
@@ -3411,10 +3359,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenWebInvitationCard(activeCard.cardSlug)}
-                  className={`min-h-[44px] px-5 py-2.5 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${buttonRadiusClass}`}
-                  style={{ backgroundColor: primaryColor }}
+                  className={`min-h-[44px] px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${buttonRadiusClass}`}
+                  style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                 >
-                  <ExternalLink className="w-4 h-4" style={{ color: accentColor }} />
+                  <ExternalLink className="w-4 h-4" />
                   <span>{tLabel(guestLang, 'tile_digital_invite_open_card')}</span>
                 </button>
               )}
@@ -3432,12 +3380,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                         key={c.id}
                         type="button"
                         onClick={() => setActiveCardPreviewIndex(idx)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                          idx === safeCardIndex ? 'text-white' : ''
-                        }`}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer"
                         style={
                           idx === safeCardIndex
-                            ? { backgroundColor: primaryColor, borderColor: primaryColor }
+                            ? { backgroundColor: primaryColor, borderColor: primaryColor, color: primaryBtnTextColor }
                             : { borderColor, backgroundColor: canvasBg }
                         }
                       >
@@ -3501,8 +3447,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenWebInvitationCard(activeCard.cardSlug)}
-                        className={`min-h-[44px] px-5 py-2.5 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer ${buttonRadiusClass}`}
-                        style={{ backgroundColor: primaryColor }}
+                        className={`min-h-[44px] px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer ${buttonRadiusClass}`}
+                        style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                       >
                         <span>{tLabel(guestLang, 'tile_digital_invite_open_card')}</span>
                         <ArrowRight className="w-4 h-4" />
@@ -3576,7 +3522,60 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         const footerGreeting =
           resolvedConfig.creativeStudio?.footerMessage ||
           (guestLang === 'hi' ? 'सस्नेह,' : 'With love,');
-        const footerVariant = resolvedConfig.footerVariant || 'signature-classic';
+        const rawFooterVariant = resolvedConfig.footerVariant || 'classic-centered';
+        const isMinimalFooter =
+          rawFooterVariant === 'minimal-signature' || rawFooterVariant === 'compact-minimal';
+        const isRoyalCrestFooter =
+          rawFooterVariant === 'royal-crest' || rawFooterVariant === 'royal-emblem';
+        const isEditorialColFooter = rawFooterVariant === 'editorial-column';
+
+        const footerLinksRow = (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] opacity-80">
+            <span className="font-mono">/{routePrefix}/{demoData.slug}</span>
+
+            {!showWhiteLabelFooter && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isStudioPreview) {
+                        if (onOpenPlatformHome) {
+                          onOpenPlatformHome();
+                        } else {
+                          onOpenCreateStudio();
+                        }
+                      }
+                    }}
+                    className="underline underline-offset-2 hover:opacity-100 cursor-pointer font-semibold"
+                    style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
+                  >
+                    Powered by ShagunShri
+                  </button>
+                  <span className="italic opacity-80">Shagun se sapno tak...</span>
+                </span>
+              </>
+            )}
+
+            {!isStudioPreview && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportSubmittedMsg(null);
+                    setReportModalOpen(true);
+                  }}
+                  className="underline underline-offset-2 hover:opacity-100 cursor-pointer"
+                >
+                  Report Inappropriate Content
+                </button>
+              </>
+            )}
+          </div>
+        );
+
         return (
           <div
             key="footer"
@@ -3585,84 +3584,101 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           >
             <footer
               data-celebration-footer="true"
-              data-footer-variant={footerVariant}
+              data-footer-variant={rawFooterVariant}
               data-creative-element="section:footer"
               className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${
-                footerVariant === 'compact-minimal' ? 'py-6' : 'py-10'
-              } border-t text-center space-y-3 ${creativeSectionStyle.className}`}
+                isMinimalFooter ? 'py-6' : 'py-10'
+              } border-t ${isEditorialColFooter ? 'text-left' : 'text-center space-y-3'} ${creativeSectionStyle.className}`}
               style={{
-                borderColor:
-                  footerVariant === 'royal-emblem' ? accentColor : borderColor,
-                backgroundColor:
-                  footerVariant === 'royal-emblem' ? `${activeTheme.surfaceBg}AA` : undefined,
+                borderColor: isRoyalCrestFooter ? accentColor : borderColor,
+                backgroundColor: isRoyalCrestFooter ? `${activeTheme.surfaceBg}AA` : undefined,
                 ...creativeSectionStyle.style,
               }}
             >
-            <div className="space-y-1">
-              <p
-                data-creative-element="text:footerMessage"
-                className={`${footerMessageStyle.className || 'font-serif-luxury italic'} text-sm opacity-75`}
-                style={footerMessageStyle.style}
-              >
-                {footerGreeting}
-              </p>
-              <p
-                className={`${headingFontClass} text-lg sm:text-xl font-bold`}
-                style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
-              >
-                {demoData.coupleNames}
-              </p>
-            </div>
-
-            <div
-              className="w-16 h-px mx-auto opacity-45"
-              style={{ backgroundColor: accentColor }}
-            />
-
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] opacity-75">
-              <span className="font-mono">/{routePrefix}/{demoData.slug}</span>
-
-              {!showWhiteLabelFooter && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isStudioPreview) {
-                          if (onOpenPlatformHome) {
-                            onOpenPlatformHome();
-                          } else {
-                            onOpenCreateStudio();
-                          }
-                        }
-                      }}
-                      className="underline underline-offset-2 hover:opacity-100 cursor-pointer font-semibold"
+              {isEditorialColFooter ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                  <div>
+                    <p
+                      data-creative-element="text:footerMessage"
+                      className={`${footerMessageStyle.className || 'font-serif-luxury italic'} text-xs opacity-75`}
+                      style={footerMessageStyle.style}
+                    >
+                      {footerGreeting}
+                    </p>
+                    <p
+                      className={`${headingFontClass} text-lg font-bold`}
                       style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
                     >
-                      Powered by ShagunShri
-                    </button>
-                    <span className="italic opacity-80">Shagun se sapno tak...</span>
-                  </span>
-                </>
-              )}
-
-              {!isStudioPreview && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReportSubmittedMsg(null);
-                      setReportModalOpen(true);
+                      {demoData.coupleNames}
+                    </p>
+                  </div>
+                  <div className="text-xs opacity-75 sm:text-center">
+                    {demoData.weddingDate}
+                    {!privacy.hideVenue && demoData.city ? ` · ${demoData.city}` : ''}
+                  </div>
+                  <div className="sm:text-right">{footerLinksRow}</div>
+                </div>
+              ) : isRoyalCrestFooter ? (
+                <div
+                  className="rounded-2xl border-2 p-6 space-y-3"
+                  style={{ borderColor: accentColor, backgroundColor: activeTheme.surfaceBg }}
+                >
+                  <div
+                    className="w-10 h-10 rounded-full border mx-auto flex items-center justify-center font-serif-luxury text-xs font-bold"
+                    style={{
+                      borderColor: accentColor,
+                      color: activeTheme.isDarkTheme ? accentColor : primaryColor,
                     }}
-                    className="underline underline-offset-2 hover:opacity-100 cursor-pointer"
                   >
-                    Report Inappropriate Content
-                  </button>
+                    {celebrationInitials}
+                  </div>
+                  <div className="space-y-1">
+                    <p
+                      data-creative-element="text:footerMessage"
+                      className={`${footerMessageStyle.className || 'font-serif-luxury italic'} text-sm opacity-75`}
+                      style={footerMessageStyle.style}
+                    >
+                      {footerGreeting}
+                    </p>
+                    <p
+                      className={`${headingFontClass} text-xl font-bold`}
+                      style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
+                    >
+                      {demoData.coupleNames}
+                    </p>
+                  </div>
+                  {footerLinksRow}
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <p
+                      data-creative-element="text:footerMessage"
+                      className={`${footerMessageStyle.className || 'font-serif-luxury italic'} text-sm opacity-75`}
+                      style={footerMessageStyle.style}
+                    >
+                      {footerGreeting}
+                    </p>
+                    <p
+                      className={`${headingFontClass} ${
+                        isMinimalFooter ? 'text-base' : 'text-lg sm:text-xl'
+                      } font-bold`}
+                      style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
+                    >
+                      {demoData.coupleNames}
+                    </p>
+                  </div>
+
+                  {!isMinimalFooter && (
+                    <div
+                      className="w-16 h-px mx-auto opacity-45"
+                      style={{ backgroundColor: accentColor }}
+                    />
+                  )}
+
+                  {footerLinksRow}
                 </>
               )}
-            </div>
             </footer>
           </div>
         );
@@ -3839,7 +3855,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 resolvedConfig.navStyle === 'dark-velvet'
                   ? 'rgba(26, 16, 20, 0.94)'
                   : resolvedConfig.navStyle === 'minimal-transparent'
-                  ? 'rgba(255,255,255,0.45)'
+                  ? activeTheme.isDarkTheme
+                    ? 'rgba(20, 14, 18, 0.65)'
+                    : 'rgba(255,255,255,0.45)'
                   : `${activeTheme.surfaceBg}EB`,
               color:
                 resolvedConfig.navStyle === 'dark-velvet' ? '#FAF7F2' : undefined,
@@ -3858,7 +3876,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 type="button"
                 onClick={scrollToHeroTop}
                 title={`Back to top — ${demoData.coupleNames}`}
-                className="inline-flex items-center text-left min-w-0 cursor-pointer hover:opacity-90 transition-opacity focus:outline-none"
+                className="inline-flex items-center text-left min-w-0 shrink-0 cursor-pointer hover:opacity-90 transition-opacity focus:outline-none"
               >
                 <CelebrationMonogramBadge
                   mode={effectiveHeaderMode}
@@ -3885,7 +3903,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               (wishlistSectionRendered ||
                 (!isPostCelebrationGiftingClosed &&
                   modularTileSections.some((s) => s.id === 'direct_shagun'))) && (
-                <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+                <div className="hidden sm:flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
                   {effectiveHeaderMode !== 'none' && (
                     <span className="opacity-35 hidden sm:inline" aria-hidden="true">
                       ·
@@ -3907,17 +3925,17 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenSectionTile('direct_shagun')}
-                        className={`px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 text-white ${buttonRadiusClass}`}
-                        style={{ backgroundColor: primaryColor }}
+                        className={`px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                        style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                       >
-                        <QrCode className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                        <QrCode className="w-3.5 h-3.5" />
                         <span>{tLabel(guestLang, 'nav_gifting')}</span>
                       </button>
                     )}
                 </div>
               )
             ) : (
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
+              <div className="hidden sm:flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
                 {effectiveHeaderMode !== 'none' && (
                   <span className="opacity-35 hidden sm:inline mr-1" aria-hidden="true">
                     ·
@@ -4000,9 +4018,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     type="button"
                     onClick={() => setGuestLang('en')}
                     className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
-                      guestLang === 'en' ? 'text-white' : 'opacity-75'
+                      guestLang === 'en' ? '' : 'opacity-75'
                     }`}
-                    style={guestLang === 'en' ? { backgroundColor: primaryColor } : undefined}
+                    style={
+                      guestLang === 'en'
+                        ? { backgroundColor: primaryColor, color: primaryBtnTextColor }
+                        : undefined
+                    }
                   >
                     EN
                   </button>
@@ -4010,9 +4032,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     type="button"
                     onClick={() => setGuestLang('hi')}
                     className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
-                      guestLang === 'hi' ? 'text-white' : 'opacity-75'
+                      guestLang === 'hi' ? '' : 'opacity-75'
                     }`}
-                    style={guestLang === 'hi' ? { backgroundColor: primaryColor } : undefined}
+                    style={
+                      guestLang === 'hi'
+                        ? { backgroundColor: primaryColor, color: primaryBtnTextColor }
+                        : undefined
+                    }
                   >
                     हिंदी
                   </button>
@@ -4082,8 +4108,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleOpenSectionTile('memories')}
-                      className={`min-h-[44px] px-4 py-2 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${buttonRadiusClass}`}
-                      style={{ backgroundColor: primaryColor }}
+                      className={`min-h-[44px] px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${buttonRadiusClass}`}
+                      style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                     >
                       <BookOpen className="w-3.5 h-3.5" />
                       <span>{tLabel(guestLang, 'nav_memories')}</span>
@@ -4105,8 +4131,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 <>
                   <a
                     href="#sec-memories"
-                    className={`px-4 py-2 text-white text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
-                    style={{ backgroundColor: primaryColor }}
+                    className={`px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${buttonRadiusClass}`}
+                    style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
                   >
                     <BookOpen className="w-3.5 h-3.5" />
                     <span>{tLabel(guestLang, 'nav_memories')}</span>
@@ -4178,7 +4204,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           )}
         />
       ) : effectiveWebsiteLayout === 'elegant-tile-list' ? (
-        <main className="relative" data-website-layout="elegant-tile-list">
+        <main
+          className="relative"
+          data-website-layout="elegant-tile-list"
+          data-composition={resolvedConfig.compositionType || ''}
+          data-design-preset={resolvedConfig.designPresetId || ''}
+        >
           {!(isStudioPreview && activeTileSection) && (
             <>
               {orderedEnabledSections.some((s) => s.id === 'welcome') && renderSectionBlock('welcome')}
@@ -4377,7 +4408,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </main>
       ) : (
         /* CLASSIC CONTINUOUS 15-SECTION CELEBRATION RENDERER (Legacy & Opt-In Default) */
-        <main data-website-layout="classic-scroll">
+        <main
+          data-website-layout="classic-scroll"
+          data-composition={resolvedConfig.compositionType || ''}
+          data-design-preset={resolvedConfig.designPresetId || ''}
+        >
           {orderedEnabledSections.map((sec) => (
             <React.Fragment key={sec.id}>
               {sec.id === 'wishlist' && renderCustomBlocksSlot('before_wishlist')}
@@ -4412,8 +4447,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           <button
             type="button"
             onClick={handleToggleVisitorMusic}
-            className={`px-2.5 py-1.5 text-white font-semibold inline-flex items-center gap-1 cursor-pointer ${buttonRadiusClass}`}
-            style={{ backgroundColor: primaryColor }}
+            className={`px-2.5 py-1.5 font-semibold inline-flex items-center gap-1 cursor-pointer ${buttonRadiusClass}`}
+            style={{ backgroundColor: primaryColor, color: primaryBtnTextColor }}
             aria-label={isMusicPlaying ? 'Pause celebration music' : 'Play celebration music'}
           >
             {isMusicPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}

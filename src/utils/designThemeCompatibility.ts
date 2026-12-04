@@ -17,6 +17,12 @@ const LIGHT_ONLY_EDITORIAL_PRESET_IDS = new Set<string>([
   'ivory-elegance',
   'luxury-magazine',
   'eternal-royalty-design',
+  'modern-editorial-luxe',
+  'vintage-postcard',
+  'celebration-journal',
+  'floral-watercolour',
+  'editorial-collage',
+  'pearl-invitation',
 ]);
 
 export function getDesignThemePolarity(

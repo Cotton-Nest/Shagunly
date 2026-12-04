@@ -167,6 +167,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
       className="relative"
       data-website-layout="premium-tab-grid"
       data-composition={resolvedConfig.compositionType || ''}
+      data-design-preset={resolvedConfig.designPresetId || ''}
     >
       {!hideLandingUnderStudioPreview && (
         <>

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Clock } from 'lucide-react';
-import type { DemoWeddingData, TenantThemeConfig, WeddingThemeSpec } from '../data/shagunlyData';
+import { SHAGUNLY_IMAGES, type DemoWeddingData, type TenantThemeConfig, type WeddingThemeSpec } from '../data/shagunlyData';
 import {
   resolveHeroDesignSpec,
   resolveHeroDividerSpec,
@@ -13,6 +13,8 @@ import {
 import {
   resolveWebsiteDesignPresetSpec,
   type WebsiteCompositionType,
+  type WebsiteCompositionVariant,
+  type WebsiteCountdownStyle,
 } from '../data/websiteDesignPresets';
 import type { CelebrationCountdownSnapshot, SupportedLanguageCode } from '../utils/phase5EngagementEngine';
 import { tLabel } from '../utils/phase5EngagementEngine';
@@ -134,8 +136,8 @@ const HeroMonogramBadge: React.FC<{
   </span>
 );
 
-const HeroCountdownBlock: React.FC<{
-  variant: HeroCountdownVariant;
+export const HeroCountdownBlock: React.FC<{
+  variant: HeroCountdownVariant | WebsiteCountdownStyle | string;
   guestLang: SupportedLanguageCode;
   phase5Countdown?: CelebrationCountdownSnapshot;
   fallbackDays: number;
@@ -145,6 +147,8 @@ const HeroCountdownBlock: React.FC<{
   surfaceBg: string;
   borderColor: string;
   darkSurface: boolean;
+  customHeading?: string;
+  customSubtitle?: string;
 }> = ({
   variant,
   guestLang,
@@ -156,6 +160,8 @@ const HeroCountdownBlock: React.FC<{
   surfaceBg,
   borderColor,
   darkSurface,
+  customHeading,
+  customSubtitle,
 }) => {
   const days = phase5Countdown?.days ?? fallbackDays;
   const hours = phase5Countdown?.hours ?? fallbackHours;
@@ -166,17 +172,19 @@ const HeroCountdownBlock: React.FC<{
       : phase5Countdown?.phase === 'post_celebration'
       ? 'countdown_title_post'
       : 'countdown_title_upcoming';
-  const headingLabel = tLabel(guestLang, headingKey);
+  const headingLabel = customHeading || tLabel(guestLang, headingKey);
   const daysLabel = tLabel(guestLang, 'countdown_days');
   const hoursLabel = tLabel(guestLang, 'countdown_hours');
   const minutesLabel = tLabel(guestLang, 'countdown_minutes');
 
-  if (variant === 'inline-ribbon' || variant === 'editorial-strip') {
+  if (variant === 'inline-ribbon' || variant === 'minimal-inline' || variant === 'editorial-strip') {
+    const isEditorialStrip = variant === 'editorial-strip';
     return (
       <div
         aria-label={headingLabel}
-        className={`inline-flex flex-wrap items-center justify-center gap-3 sm:gap-5 px-4 py-2.5 ${
-          variant === 'editorial-strip' ? 'border-y w-full max-w-2xl mx-auto' : 'rounded-full border'
+        data-countdown-variant={variant}
+        className={`flex flex-wrap items-center justify-center gap-3 sm:gap-5 px-4 py-2.5 mx-auto ${
+          isEditorialStrip ? 'border-y w-full max-w-2xl' : 'inline-flex rounded-full border'
         }`}
         style={{
           borderColor: darkSurface ? 'rgba(243,216,155,0.4)' : borderColor,
@@ -184,7 +192,7 @@ const HeroCountdownBlock: React.FC<{
           color: darkSurface ? '#FFFFFF' : primaryColor,
         }}
       >
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest opacity-80">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest opacity-85">
           <Clock className="w-3.5 h-3.5" style={{ color: darkSurface ? '#F3D89B' : accentColor }} />
           {headingLabel}
         </span>
@@ -205,20 +213,24 @@ const HeroCountdownBlock: React.FC<{
     );
   }
 
+  const isFramedPillars = variant === 'arch-medals' || variant === 'framed-pillars';
   const cardBg = darkSurface ? 'rgba(18,12,14,0.62)' : surfaceBg;
-  const cardBorder = darkSurface ? 'rgba(243,216,155,0.45)' : borderColor;
+  const cardBorder = darkSurface ? 'rgba(243,216,155,0.45)' : isFramedPillars ? accentColor : borderColor;
   const numColor = darkSurface ? '#F6DFA8' : primaryColor;
   const labelColor = darkSurface ? '#F5F5F4' : undefined;
 
   return (
-    <div aria-label={headingLabel} className="space-y-2.5">
+    <div aria-label={headingLabel} data-countdown-variant={variant} className="space-y-2.5 text-center">
       <div
-        className="text-[11px] font-bold uppercase tracking-widest flex items-center justify-center gap-1.5 opacity-80"
+        className="text-[11px] font-bold uppercase tracking-widest flex items-center justify-center gap-1.5 opacity-85"
         style={{ color: labelColor }}
       >
         <Clock className="w-3.5 h-3.5" style={{ color: darkSurface ? '#F3D89B' : accentColor }} />
         <span>{headingLabel}</span>
       </div>
+      {customSubtitle && (
+        <p className="text-xs opacity-75">{customSubtitle}</p>
+      )}
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4 max-w-md mx-auto">
         {[
           { val: days, label: daysLabel },
@@ -227,8 +239,10 @@ const HeroCountdownBlock: React.FC<{
         ].map((item) => (
           <div
             key={item.label}
-            className={`px-3 py-3 text-center border transition-transform ${
-              variant === 'arch-medals' ? 'rounded-t-full rounded-b-xl' : 'rounded-2xl'
+            className={`px-3 py-3 text-center transition-transform ${
+              isFramedPillars
+                ? 'rounded-t-full rounded-b-xl border-2 shadow-xs'
+                : 'rounded-2xl border'
             }`}
             style={{
               backgroundColor: cardBg,
@@ -336,6 +350,8 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
   const effectiveComposition: WebsiteCompositionType | undefined =
     (resolvedConfig.compositionType as WebsiteCompositionType | undefined) ||
     designPresetSpec?.compositionType;
+  const effectiveVariant: WebsiteCompositionVariant | undefined =
+    designPresetSpec?.compositionVariant;
 
   const coverLayout = resolvedConfig.coverLayout;
   const coverLayoutImplicitFrame: HeroPhotoFrameId | undefined =
@@ -373,20 +389,63 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     identityConfig.customInitials
   );
 
-  // Respect explicit heroPhotoPlacement, compositionType, or Template coverLayout selection
+  // Assemble a guaranteed 4-photo strip so gallery-first, mosaic & collage designs
+  // always render their signature multi-photo geometry accurately on initial drafts.
+  const galleryHeroPhotos = useMemo(() => {
+    const candidates = [
+      coupleImageUrl,
+      heroImageUrl,
+      ...(demoData.gallery || []).map((g) => g.url),
+      SHAGUNLY_IMAGES.demoCouple,
+      SHAGUNLY_IMAGES.heroWedding,
+      SHAGUNLY_IMAGES.themePalace,
+      SHAGUNLY_IMAGES.goalHoneymoon,
+      SHAGUNLY_IMAGES.goalCulinary,
+    ].filter((url): url is string => Boolean(url && url.trim()));
+    const unique = Array.from(new Set(candidates));
+    let padIdx = 0;
+    while (unique.length < 4) {
+      unique.push(candidates[padIdx % Math.max(1, candidates.length)] || SHAGUNLY_IMAGES.heroWedding);
+      padIdx += 1;
+    }
+    return unique.slice(0, 4);
+  }, [coupleImageUrl, heroImageUrl, demoData.gallery]);
+
+  // Composition architecture takes canonical precedence over fallback placement hints
+  const compositionHasOwnHeroStructure =
+    effectiveComposition === 'gallery-first' ||
+    effectiveComposition === 'timeline-celebration' ||
+    effectiveComposition === 'editorial-magazine' ||
+    effectiveComposition === 'multi-photo-collage' ||
+    effectiveComposition === 'royal-architectural' ||
+    effectiveComposition === 'traditional-decorative' ||
+    effectiveComposition === 'modular-card' ||
+    effectiveComposition === 'full-width-cinematic' ||
+    effectiveComposition === 'centered-invitation';
+
   const effectivePhotoPlacement: HeroDesignSpec['photoPlacement'] =
-    resolvedConfig.heroPhotoPlacement === 'left'
-      ? 'left'
-      : resolvedConfig.heroPhotoPlacement === 'right'
-      ? 'right'
-      : resolvedConfig.heroPhotoPlacement === 'top'
-      ? 'above'
-      : resolvedConfig.heroPhotoPlacement === 'background'
-      ? 'full-bleed'
-      : effectiveComposition === 'full-width-cinematic'
+    effectiveComposition === 'full-width-cinematic'
       ? 'full-bleed'
       : effectiveComposition === 'gallery-first'
       ? 'above'
+      : effectiveComposition === 'centered-invitation' ||
+        effectiveComposition === 'royal-architectural' ||
+        effectiveComposition === 'traditional-decorative' ||
+        effectiveComposition === 'modular-card' ||
+        effectiveComposition === 'timeline-celebration'
+      ? 'inset'
+      : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'left'
+      ? 'left'
+      : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'right'
+      ? 'right'
+      : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'top'
+      ? 'above'
+      : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'background'
+      ? 'full-bleed'
+      : effectiveVariant === 'split-right' || effectiveVariant === 'asymmetric-dual'
+      ? 'right'
+      : effectiveVariant === 'split-left' || effectiveVariant === 'minimal-editorial'
+      ? 'left'
       : effectiveComposition === 'split-screen' || effectiveComposition === 'editorial-magazine'
       ? 'left'
       : effectiveComposition === 'asymmetric-content'
@@ -734,13 +793,13 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
           className="rounded-2xl"
           style={photoWrapperStyle}
         >
-          {isMultiCollageComposition && (demoData.gallery?.length ?? 0) > 0 ? (
+          {isMultiCollageComposition ? (
             <div className="grid grid-cols-12 gap-2.5 items-stretch">
               <div className="col-span-7">
                 <HeroFramedPhoto
                   frameId={frameSpec.id}
-                  src={coverSrc}
-                  alt={`${demoData.coupleNames} celebration cover`}
+                  src={galleryHeroPhotos[0]}
+                  alt={`${demoData.coupleNames} celebration highlight`}
                   primaryColor={primaryColor}
                   accentColor={accentColor}
                   secondaryAccentColor={secondaryAccentColor}
@@ -764,16 +823,17 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                 />
               </div>
               <div className="col-span-5 grid grid-rows-2 gap-2.5">
-                {(demoData.gallery || []).slice(0, 2).map((ph) => (
+                {galleryHeroPhotos.slice(1, 3).map((photoUrl, idx) => (
                   <div
-                    key={ph.id}
-                    className="rounded-xl overflow-hidden border"
+                    key={`collage-${idx}`}
+                    className="rounded-xl overflow-hidden border shadow-xs"
                     style={{ borderColor: accentColor }}
                   >
                     <OptimizedPicture
-                      src={ph.url}
-                      alt={ph.caption || demoData.coupleNames}
-                      className="w-full h-full object-cover"
+                      src={photoUrl}
+                      alt={`${demoData.coupleNames} gallery portrait ${idx + 2}`}
+                      className="w-full h-full object-cover aspect-[4/3]"
+                      loading="eager"
                     />
                   </div>
                 ))}
@@ -811,12 +871,51 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     );
   };
 
+  // Helper to assemble timeline celebration milestone cards neutrally for any celebration category
+  const timelineMilestones = useMemo(() => {
+    const events = demoData.events || [];
+    if (events.length >= 3) {
+      return events.slice(0, 3).map((ev, idx) => ({
+        title: ev.title,
+        subtitle: ev.time || ev.date || `Chapter ${idx + 1}`,
+        venue: ev.venue || demoData.city,
+      }));
+    }
+    const base = [
+      { title: 'Opening Gathering', subtitle: demoData.weddingDate, venue: demoData.city },
+      { title: occasionDisplay || 'Main Celebration', subtitle: resolvedConfig.celebrationTime || 'Evening', venue: demoData.city },
+      { title: 'Feast & Blessings', subtitle: 'Together in Joy', venue: demoData.city },
+    ];
+    if (events.length > 0) {
+      events.forEach((ev, idx) => {
+        if (base[idx]) {
+          base[idx] = {
+            title: ev.title,
+            subtitle: ev.time || ev.date || base[idx].subtitle,
+            venue: ev.venue || demoData.city,
+          };
+        }
+      });
+    }
+    return base;
+  }, [demoData.events, demoData.weddingDate, demoData.city, occasionDisplay, resolvedConfig.celebrationTime]);
+
+  const galleryFrameRadiusClass =
+    frameSpec.id === 'royal-arch' || frameSpec.id === 'lotus-arch' || frameSpec.id === 'palace-jharokha'
+      ? 'rounded-t-[90px] rounded-b-xl'
+      : frameSpec.id === 'oval-portrait'
+      ? 'rounded-full'
+      : frameSpec.id === 'art-deco-frame'
+      ? 'rounded-md'
+      : 'rounded-2xl';
+
   return (
     <section
       aria-label="Celebration Introduction"
       data-layout-block="block-a-introduction"
       data-hero-architecture={spec.architecture}
       data-composition={effectiveComposition || 'centered-invitation'}
+      data-composition-variant={effectiveVariant || ''}
       data-design-preset={resolvedConfig.designPresetId || ''}
       data-creative-element="section:welcome"
       className={`relative overflow-hidden border-b ${animationEntranceClass} ${heroSectionStyleProps.className}`}
@@ -901,9 +1000,369 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
           <div className="py-6 sm:py-10 space-y-6">
             {renderTextLockup(spec.textAlignment === 'left' ? 'left' : 'center')}
           </div>
+        ) : effectiveComposition === 'gallery-first' ? (
+          /* GALLERY-FIRST CANONICAL COMPOSITION: Horizontal 4-Photo Gallery Showcase Above Celebration Header */
+          <div
+            className="space-y-6"
+            data-gallery-first-hero="true"
+            data-gallery-variant={effectiveVariant || 'gallery-4-strip'}
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-3" style={{ borderColor }}>
+              <div className="min-w-0">
+                <span
+                  className="text-[11px] font-bold uppercase tracking-[0.22em] block"
+                  style={{ color: effectivePrimaryReadable }}
+                >
+                  {occasionDisplay}
+                </span>
+                <h1
+                  data-creative-element="text:coupleNames"
+                  className={`${coupleNamesStyleProps.className || headingFontClass} text-3xl sm:text-5xl font-bold tracking-tight leading-tight`}
+                  style={{
+                    color: isDarkHeroStage ? '#FFFFFF' : textColor,
+                    ...coupleNamesStyleProps.style,
+                  }}
+                >
+                  {demoData.coupleNames}
+                </h1>
+              </div>
+              <div className="text-xs font-semibold tabular-nums" style={{ color: effectivePrimaryReadable }}>
+                {demoData.weddingDate}
+                {!hideVenue && demoData.city ? ` · ${demoData.city}` : ''}
+              </div>
+            </div>
+
+            {effectiveVariant === 'gallery-staggered' ? (
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+                <div
+                  className={`md:col-span-6 border-2 overflow-hidden shadow-sm aspect-[4/3] ${galleryFrameRadiusClass}`}
+                  style={{ borderColor: accentColor }}
+                >
+                  <OptimizedPicture
+                    src={galleryHeroPhotos[0]}
+                    alt={`${demoData.coupleNames} featured portrait`}
+                    className="w-full h-full object-cover"
+                    loading="eager"
+                  />
+                </div>
+                <div className="md:col-span-6 grid grid-cols-3 gap-2.5 sm:gap-3 items-stretch">
+                  {galleryHeroPhotos.slice(1, 4).map((photoUrl, idx) => (
+                    <div
+                      key={`gal-stag-${idx}`}
+                      className={`border overflow-hidden aspect-[3/4] ${galleryFrameRadiusClass} ${
+                        idx === 1 ? 'sm:-translate-y-2' : 'sm:translate-y-1'
+                      }`}
+                      style={{ borderColor: accentColor }}
+                    >
+                      <OptimizedPicture
+                        src={photoUrl}
+                        alt={`${demoData.coupleNames} memory ${idx + 2}`}
+                        className="w-full h-full object-cover"
+                        loading="eager"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : effectiveVariant === 'gallery-mosaic' ? (
+              <div className="grid grid-cols-4 gap-2 sm:gap-3 items-end">
+                {galleryHeroPhotos.map((photoUrl, idx) => (
+                  <div
+                    key={`gal-mos-${idx}`}
+                    className={`border-2 overflow-hidden shadow-xs ${galleryFrameRadiusClass} ${
+                      idx % 2 === 0 ? 'aspect-[3/4]' : 'aspect-square sm:mb-2'
+                    }`}
+                    style={{ borderColor: accentColor }}
+                  >
+                    <OptimizedPicture
+                      src={photoUrl}
+                      alt={`${demoData.coupleNames} gallery frame ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                      loading="eager"
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              /* gallery-4-strip (Emerald Gallery signature 4 horizontally arranged photographs) */
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-3">
+                {galleryHeroPhotos.map((photoUrl, idx) => (
+                  <div
+                    key={`gal-strip-${idx}`}
+                    data-gallery-strip-item={idx + 1}
+                    onClick={() => isStudioPreview && onStudioSectionSelect?.('hero')}
+                    className={`border-2 overflow-hidden shadow-sm aspect-[3/4] ${galleryFrameRadiusClass} ${
+                      isStudioPreview ? 'cursor-pointer' : ''
+                    }`}
+                    style={{
+                      borderColor: idx % 2 === 0 ? accentColor : primaryColor,
+                      backgroundColor: activeTheme.surfaceBg,
+                    }}
+                  >
+                    <OptimizedPicture
+                      src={photoUrl}
+                      alt={`${demoData.coupleNames} photograph ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                      loading="eager"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="text-center space-y-2.5 max-w-2xl mx-auto pt-1">
+              {resolvedConfig.heroTagline && (
+                <p
+                  className="font-serif-luxury italic text-base sm:text-lg"
+                  style={{ color: effectivePrimaryReadable }}
+                >
+                  {resolvedConfig.heroTagline}
+                </p>
+              )}
+              {demoData.welcomeNote && (
+                <p className="text-sm sm:text-base opacity-90 leading-relaxed">
+                  {demoData.welcomeNote}
+                </p>
+              )}
+              {!isLayerHidden('layer:decorative_elements') && (
+                <HeroDecorativeDivider
+                  dividerId={dividerSpec.id}
+                  primaryColor={primaryColor}
+                  accentColor={accentColor}
+                  darkSurface={isDarkHeroStage}
+                  animated={animatedDivider}
+                />
+              )}
+            </div>
+          </div>
+        ) : effectiveComposition === 'timeline-celebration' ? (
+          /* TIMELINE CELEBRATION COMPOSITION: Portrait + Story & 3-Milestone Horizontal Sequence */
+          <div className="space-y-6" data-timeline-hero="true">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+              <div className="md:col-span-7">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+              <div className="md:col-span-5">{renderPhotoNode()}</div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {timelineMilestones.map((step, idx) => (
+                <div
+                  key={`${step.title}-${idx}`}
+                  className="rounded-2xl border p-3.5 text-left space-y-1 shadow-2xs"
+                  style={{
+                    borderColor: idx === 1 ? accentColor : borderColor,
+                    backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.55)' : activeTheme.surfaceBg,
+                    color: effectiveBodyColor,
+                  }}
+                >
+                  <div
+                    className="text-[10px] font-bold uppercase tracking-widest tabular-nums"
+                    style={{ color: effectivePrimaryReadable }}
+                  >
+                    0{idx + 1} · {step.subtitle}
+                  </div>
+                  <div className={`${headingFontClass} text-base font-bold truncate`}>
+                    {step.title}
+                  </div>
+                  <div className="text-xs opacity-75 truncate">{step.venue}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : effectiveComposition === 'editorial-magazine' ? (
+          /* EDITORIAL MAGAZINE COMPOSITION: Broadsheet Masthead Bar + Spread Card & Portrait */
+          <div className="space-y-5" data-editorial-hero="true">
+            <div
+              className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b"
+              style={{ borderColor: isDarkHeroStage ? 'rgba(243,216,155,0.4)' : borderColor }}
+            >
+              <span
+                className="text-[11px] font-bold uppercase tracking-[0.26em]"
+                style={{ color: effectivePrimaryReadable }}
+              >
+                {occasionDisplay} · {demoData.weddingDate}
+              </span>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] opacity-75">
+                {!hideVenue && demoData.city ? demoData.city : demoData.hashtag}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+              {effectiveVariant === 'editorial-spread' ? (
+                <>
+                  <div className="md:col-span-6">{renderPhotoNode()}</div>
+                  <div
+                    className="md:col-span-6 rounded-2xl border p-5 sm:p-7 flex flex-col justify-center"
+                    style={{
+                      borderColor,
+                      backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.52)' : activeTheme.surfaceBg,
+                    }}
+                  >
+                    {renderTextLockup(isCompactMobile ? 'center' : 'left')}
+                  </div>
+                </>
+              ) : effectiveVariant === 'editorial-collage' ? (
+                <>
+                  <div
+                    className="md:col-span-5 rounded-2xl border p-5 flex flex-col justify-center"
+                    style={{
+                      borderColor,
+                      backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.52)' : activeTheme.surfaceBg,
+                    }}
+                  >
+                    {renderTextLockup(isCompactMobile ? 'center' : 'left')}
+                  </div>
+                  <div className="md:col-span-7 grid grid-cols-12 gap-2.5">
+                    <div
+                      className="col-span-7 border overflow-hidden rounded-2xl aspect-[4/5]"
+                      style={{ borderColor: accentColor }}
+                    >
+                      <OptimizedPicture
+                        src={galleryHeroPhotos[0]}
+                        alt={demoData.coupleNames}
+                        className="w-full h-full object-cover"
+                        loading="eager"
+                      />
+                    </div>
+                    <div className="col-span-5 grid grid-rows-2 gap-2.5">
+                      {galleryHeroPhotos.slice(1, 3).map((src, idx) => (
+                        <div
+                          key={`ed-col-${idx}`}
+                          className="border overflow-hidden rounded-xl"
+                          style={{ borderColor: accentColor }}
+                        >
+                          <OptimizedPicture
+                            src={src}
+                            alt={`${demoData.coupleNames} editorial ${idx + 2}`}
+                            className="w-full h-full object-cover"
+                            loading="eager"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    className="md:col-span-7 rounded-2xl border p-5 sm:p-7 flex flex-col justify-center"
+                    style={{
+                      borderColor,
+                      backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.52)' : activeTheme.surfaceBg,
+                    }}
+                  >
+                    {renderTextLockup(isCompactMobile ? 'center' : 'left')}
+                  </div>
+                  <div className="md:col-span-5 flex flex-col justify-center">{renderPhotoNode()}</div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : effectiveComposition === 'royal-architectural' && effectiveVariant === 'palace-windows' ? (
+          /* ROYAL ARCHITECTURAL: 3 Palace Arch Windows Triptych + Royal Crest Lockup */
+          <div className="space-y-6" data-royal-palace-windows="true">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-4 max-w-3xl mx-auto items-end">
+              {galleryHeroPhotos.slice(0, 3).map((photoUrl, idx) => (
+                <div
+                  key={`arch-win-${idx}`}
+                  className={`border-2 overflow-hidden rounded-t-[120px] rounded-b-lg shadow-md ${
+                    idx === 1 ? 'aspect-[3/4] -translate-y-1.5' : 'aspect-[4/5]'
+                  }`}
+                  style={{ borderColor: isDarkHeroStage ? '#F3D89B' : accentColor }}
+                >
+                  <OptimizedPicture
+                    src={photoUrl}
+                    alt={`${demoData.coupleNames} palace window ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                    loading="eager"
+                  />
+                </div>
+              ))}
+            </div>
+            {renderTextLockup('center')}
+          </div>
+        ) : effectiveComposition === 'asymmetric-content' && effectiveVariant === 'centered-postcard' ? (
+          /* VINTAGE POSTCARD: Horizontal Stamped Postcard Platter */
+          <div
+            data-postcard-hero="true"
+            className="rounded-2xl border-2 p-5 sm:p-8 shadow-md relative"
+            style={{
+              borderColor: accentColor,
+              backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.58)' : activeTheme.surfaceBg,
+            }}
+          >
+            <div
+              className="hidden sm:flex absolute top-4 right-4 w-12 h-14 border border-dashed rounded-md flex-col items-center justify-center text-[9px] font-bold uppercase tracking-wider opacity-75"
+              style={{ borderColor: accentColor, color: effectivePrimaryReadable }}
+              aria-hidden="true"
+            >
+              <span>{monogramInitials}</span>
+              <span className="text-[7px] opacity-70">{demoData.city?.slice(0, 8)}</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+              <div className="md:col-span-5">{renderPhotoNode()}</div>
+              <div className="md:col-span-7">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+            </div>
+          </div>
+        ) : effectiveComposition === 'asymmetric-content' && effectiveVariant === 'asymmetric-dual' ? (
+          /* ASYMMETRIC DUAL: Split Copy Beside Offset Twin Portraits */
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+            <div className="md:col-span-6">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+            <div className="md:col-span-6 grid grid-cols-2 gap-3">
+              <div
+                className={`border-2 overflow-hidden aspect-[3/4] translate-y-2 shadow-sm ${galleryFrameRadiusClass}`}
+                style={{ borderColor: accentColor }}
+              >
+                <OptimizedPicture
+                  src={galleryHeroPhotos[0]}
+                  alt={demoData.coupleNames}
+                  className="w-full h-full object-cover"
+                  loading="eager"
+                />
+              </div>
+              <div
+                className={`border-2 overflow-hidden aspect-[3/4] -translate-y-2 shadow-sm ${galleryFrameRadiusClass}`}
+                style={{ borderColor: primaryColor }}
+              >
+                <OptimizedPicture
+                  src={galleryHeroPhotos[1]}
+                  alt={`${demoData.coupleNames} portrait`}
+                  className="w-full h-full object-cover"
+                  loading="eager"
+                />
+              </div>
+            </div>
+          </div>
+        ) : effectiveComposition === 'modular-card' ? (
+          /* MODULAR CARD PLATTER: Art Deco Stepped or Festive Elevated Interactive Platter */
+          <div
+            data-modular-card-hero="true"
+            className={`rounded-3xl p-5 sm:p-8 shadow-md ${
+              effectiveVariant === 'modular-deco' ? 'border-2' : 'border'
+            }`}
+            style={{
+              borderColor: effectiveVariant === 'modular-deco' ? accentColor : borderColor,
+              backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.62)' : activeTheme.surfaceBg,
+            }}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+              <div className="md:col-span-7">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+              <div className="md:col-span-5">{renderPhotoNode()}</div>
+            </div>
+          </div>
+        ) : effectiveComposition === 'traditional-decorative' ? (
+          /* TRADITIONAL DECORATIVE: Scroll Plaque / Festive Framed Portrait & Invocation */
+          <div
+            data-traditional-hero="true"
+            className="rounded-2xl border-2 p-5 sm:p-8 space-y-6 shadow-sm"
+            style={{
+              borderColor: accentColor,
+              backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.58)' : `${activeTheme.surfaceBg}EA`,
+            }}
+          >
+            {renderTextLockup('center')}
+            <div className="max-w-xl mx-auto">{renderPhotoNode()}</div>
+          </div>
         ) : isSplitHorizontal ? (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center">
-            {effectivePhotoPlacement === 'left' || effectiveComposition === 'editorial-magazine' ? (
+            {effectivePhotoPlacement === 'left' ? (
               <>
                 <div className="md:col-span-5">{renderPhotoNode()}</div>
                 <div className="md:col-span-7">{renderTextLockup('left')}</div>
@@ -920,6 +1379,11 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             <div className="max-w-2xl mx-auto">{renderPhotoNode()}</div>
             {renderTextLockup('center')}
           </div>
+        ) : effectiveComposition === 'minimal-typography' && effectiveVariant === 'minimal-editorial' ? (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center py-4">
+            <div className="md:col-span-8">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+            <div className="md:col-span-4">{renderPhotoNode()}</div>
+          </div>
         ) : effectiveComposition === 'minimal-typography' ? (
           <div className="space-y-8 py-4">
             {renderTextLockup('center')}
@@ -928,7 +1392,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         ) : (
           <div className="space-y-6 sm:space-y-7">
             {renderTextLockup('center')}
-            <div className={effectivePhotoPlacement === 'inset' ? 'max-w-2xl mx-auto' : ''}>
+            <div className={effectivePhotoPlacement === 'inset' ? 'max-w-xl mx-auto' : ''}>
               {renderPhotoNode()}
             </div>
           </div>
@@ -942,15 +1406,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             <div className="pt-1" data-countdown-style={resolvedConfig.countdownStyle || spec.countdownVariant}>
               <HeroCountdownBlock
                 variant={
-                  resolvedConfig.countdownStyle === 'pill-ribbon'
-                    ? 'inline-ribbon'
-                    : resolvedConfig.countdownStyle === 'editorial-bar'
-                    ? 'editorial-strip'
-                    : resolvedConfig.countdownStyle === 'arch-medals'
-                    ? 'arch-medals'
-                    : resolvedConfig.countdownStyle === 'classic-cards'
-                    ? 'cards'
-                    : spec.countdownVariant
+                  resolvedConfig.countdownStyle || spec.countdownVariant
                 }
                 guestLang={guestLang}
                 phase5Countdown={phase5Countdown}

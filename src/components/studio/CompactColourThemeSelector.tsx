@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Palette, Check, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { Palette, Check, ChevronDown, ChevronUp, Info, Sparkles } from 'lucide-react';
 import type { WebsiteThemeExtendedSpec } from '../../data/websiteThemes';
 import type { WebsiteDesignPresetSpec } from '../../data/websiteDesignPresets';
 import { isThemeCompatibleWithPreset } from '../../utils/designThemeCompatibility';
@@ -11,6 +11,9 @@ export interface CompactColourThemeSelectorProps {
   hostTierOrder: number;
   canUseExclusiveShahiThemes?: boolean;
   onSelectTheme: (theme: WebsiteThemeExtendedSpec) => void;
+  onUseRecommendedTheme?: () => void;
+  recommendedThemeName?: string;
+  isUsingRecommendedTheme?: boolean;
   compactHeaderNote?: string;
 }
 
@@ -31,6 +34,9 @@ export const CompactColourThemeSelector: React.FC<CompactColourThemeSelectorProp
   hostTierOrder,
   canUseExclusiveShahiThemes = false,
   onSelectTheme,
+  onUseRecommendedTheme,
+  recommendedThemeName,
+  isUsingRecommendedTheme = false,
   compactHeaderNote,
 }) => {
   const [showAllNames, setShowAllNames] = useState(false);
@@ -58,7 +64,7 @@ export const CompactColourThemeSelector: React.FC<CompactColourThemeSelectorProp
       data-testid="compact-colour-theme-selector"
       className="rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] p-3 space-y-2.5"
     >
-      {/* Header Row: Selected Theme Name + Subtle Eligibility + Expand Toggle */}
+      {/* Header Row: Selected Theme Name + Use Recommended Theme + Expand Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Palette className="w-3.5 h-3.5 text-[#782F40] shrink-0" />
@@ -78,19 +84,45 @@ export const CompactColourThemeSelector: React.FC<CompactColourThemeSelectorProp
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAllNames((prev) => !prev)}
-          data-testid="toggle-all-theme-names-btn"
-          className="text-[11px] font-semibold text-[#782F40] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <span>{showAllNames ? 'Compact Swatches' : `All ${themes.length} Names`}</span>
-          {showAllNames ? (
-            <ChevronUp className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronDown className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-2.5 shrink-0">
+          {onUseRecommendedTheme && (
+            <button
+              type="button"
+              onClick={onUseRecommendedTheme}
+              disabled={isUsingRecommendedTheme}
+              data-testid="use-recommended-theme-btn"
+              title={
+                recommendedThemeName
+                  ? `Apply recommended theme: ${recommendedThemeName}`
+                  : 'Apply recommended theme for selected design'
+              }
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                isUsingRecommendedTheme
+                  ? 'border-[#E4D5C3] bg-white/70 text-[#262626]/55 cursor-default'
+                  : 'border-[#782F40]/35 bg-white text-[#782F40] hover:bg-[#782F40]/5 cursor-pointer'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>
+                {isUsingRecommendedTheme ? 'Recommended Theme Active' : 'Use Recommended Theme'}
+              </span>
+            </button>
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAllNames((prev) => !prev)}
+            data-testid="toggle-all-theme-names-btn"
+            className="text-[11px] font-semibold text-[#782F40] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <span>{showAllNames ? 'Compact Swatches' : `All ${themes.length} Names`}</span>
+            {showAllNames ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Swatches Strip or Expanded Named Palette Grid */}
@@ -119,7 +151,7 @@ export const CompactColourThemeSelector: React.FC<CompactColourThemeSelectorProp
                     ? 'Included'
                     : TIER_SHORT_LABELS[theme.minTierOrder ?? 0] || 'Premium'
                 }${!compatible ? ' · Requires compatible layout' : ''}`}
-                className={`group relative w-8 h-8 rounded-lg border transition-all flex items-center justify-center cursor-pointer ${
+                className={`group relative w-7 h-7 rounded-lg border transition-all flex items-center justify-center cursor-pointer ${
                   isSelected
                     ? 'border-[#782F40] ring-2 ring-[#782F40]/45 scale-105 shadow-xs'
                     : compatible

@@ -1019,8 +1019,8 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                   Website Design &amp; Theme Entitlements
                 </div>
                 <div className="text-[#262626]/75 tabular-nums">
-                  {activeStudioEntitlements.headerDesignsLimit} of 30 Website Designs ·{' '}
-                  {activeStudioEntitlements.unlockedThemesLimit} of 23 Heritage Colour Themes ·{' '}
+                  {activeStudioEntitlements.headerDesignsLimit} of 60 Website Designs ·{' '}
+                  {activeStudioEntitlements.unlockedThemesLimit} of 40 Heritage Colour Themes ·{' '}
                   Built-in Mobile-Responsive Layouts &amp; Frames
                 </div>
                 {unlockedHeroNames.length > 0 && (
@@ -1449,7 +1449,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
             </div>
           )}
 
-          {/* 4. CELEBRATION THEMES (23 CURATED THEMES STUDIO VIEW) */}
+          {/* 4. CELEBRATION THEMES (40 CURATED COLOUR THEMES STUDIO VIEW) */}
           {activeSection === 'themes' && (
             <WebsiteCustomisationStudio
               initialTool="themes"

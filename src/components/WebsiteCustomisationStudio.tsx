@@ -344,6 +344,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
   const [presetTierFilter, setPresetTierFilter] = useState<
     'all' | 'unlocked' | 'shubh' | 'samriddhi' | 'saubhagya' | 'utsav' | 'maharaja' | 'rajsi' | 'shahi'
   >('all');
+  const [visibleDesignCount, setVisibleDesignCount] = useState<number>(12);
 
   // Snapshot state + session undo/redo stacks
   const [snapshot, setSnapshot] = useState<StudioDraftSnapshot>(() =>
@@ -559,6 +560,15 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
   const activeStudioDesignPreset = useMemo(
     () => resolveWebsiteDesignPresetSpec(snapshot.themeConfig.designPresetId),
     [snapshot.themeConfig.designPresetId]
+  );
+
+  const recommendedThemeForStudioDesign = useMemo(
+    () =>
+      resolveWebsiteThemeSpec(
+        activeStudioDesignPreset.recommendedThemeId,
+        enabledThemes as unknown as WebsiteThemeExtendedSpec[]
+      ),
+    [activeStudioDesignPreset.recommendedThemeId, enabledThemes]
   );
 
   const applyThemeWithCustomisationPolicy = (
@@ -1422,7 +1432,64 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                   ))}
                 </div>
 
-                {appearanceSubTab === 'design_and_theme' && (
+                {appearanceSubTab === 'design_and_theme' && (() => {
+                  const tierOrderFilterMap: Record<string, number> = {
+                    shubh: 0,
+                    samriddhi: 1,
+                    saubhagya: 2,
+                    utsav: 3,
+                    maharaja: 4,
+                    rajsi: 5,
+                    shahi: 6,
+                  };
+                  const filteredStudioPresets = ALL_WEBSITE_DESIGN_PRESETS.filter((p) => {
+                    if (presetCollectionFilter === 'royal_traditional') {
+                      if (
+                        !(
+                          p.compositionType === 'centered-invitation' ||
+                          p.compositionType === 'royal-architectural' ||
+                          p.compositionType === 'traditional-decorative'
+                        )
+                      ) {
+                        return false;
+                      }
+                    } else if (presetCollectionFilter === 'editorial_minimal') {
+                      if (
+                        !(
+                          p.compositionType === 'editorial-magazine' ||
+                          p.compositionType === 'minimal-typography' ||
+                          p.compositionType === 'split-screen' ||
+                          p.compositionType === 'asymmetric-content'
+                        )
+                      ) {
+                        return false;
+                      }
+                    } else if (presetCollectionFilter === 'visual_story') {
+                      if (
+                        !(
+                          p.compositionType === 'full-width-cinematic' ||
+                          p.compositionType === 'multi-photo-collage' ||
+                          p.compositionType === 'gallery-first' ||
+                          p.compositionType === 'timeline-celebration' ||
+                          p.compositionType === 'modular-card'
+                        )
+                      ) {
+                        return false;
+                      }
+                    }
+
+                    if (presetTierFilter === 'unlocked') {
+                      return entitlements.tierOrder >= p.minTierOrder;
+                    }
+                    if (presetTierFilter !== 'all') {
+                      const targetOrder = tierOrderFilterMap[presetTierFilter] ?? 6;
+                      return p.minTierOrder <= targetOrder;
+                    }
+                    return true;
+                  });
+                  const visibleStudioPresets = filteredStudioPresets.slice(0, visibleDesignCount);
+
+                  return (
                   <div className="space-y-3" data-testid="studio-auto-designs-panel">
                     {/* Compact Colour Theme Selector Toolbar */}
                     <CompactColourThemeSelector
@@ -1431,6 +1498,16 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       activeDesignPreset={activeStudioDesignPreset}
                       hostTierOrder={entitlements.tierOrder}
                       canUseExclusiveShahiThemes={entitlements.canUseExclusiveShahiThemes}
+                      recommendedThemeName={recommendedThemeForStudioDesign.name}
+                      isUsingRecommendedTheme={
+                        activeStudioThemeSpec.id === recommendedThemeForStudioDesign.id
+                      }
+                      onUseRecommendedTheme={() =>
+                        applyThemeWithCustomisationPolicy(
+                          recommendedThemeForStudioDesign as unknown as WeddingThemeSpec,
+                          true
+                        )
+                      }
                       onSelectTheme={(theme) =>
                         handleSelectTheme(
                           theme,
@@ -1453,7 +1530,10 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                           <button
                             key={c.id}
                             type="button"
-                            onClick={() => setPresetCollectionFilter(c.id)}
+                            onClick={() => {
+                              setPresetCollectionFilter(c.id);
+                              setVisibleDesignCount(12);
+                            }}
                             className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
                               presetCollectionFilter === c.id
                                 ? 'bg-[#262626] text-white'
@@ -1468,68 +1548,26 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       <select
                         aria-label="Filter designs by plan"
                         value={presetTierFilter}
-                        onChange={(e) =>
-                          setPresetTierFilter(e.target.value as typeof presetTierFilter)
-                        }
+                        onChange={(e) => {
+                          setPresetTierFilter(e.target.value as typeof presetTierFilter);
+                          setVisibleDesignCount(12);
+                        }}
                         className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] cursor-pointer"
                       >
                         <option value="all">All ({ALL_WEBSITE_DESIGN_PRESETS.length})</option>
                         <option value="unlocked">Included on Plan</option>
-                        <option value="shubh">Shubh (3)</option>
-                        <option value="samriddhi">Samriddhi (6)</option>
-                        <option value="saubhagya">Saubhagya (12)</option>
-                        <option value="utsav">Utsav (18)</option>
-                        <option value="maharaja">Maharaja (24)</option>
-                        <option value="rajsi">Rajsi (27)</option>
-                        <option value="shahi">Shahi (30)</option>
+                        <option value="shubh">Shubh (6)</option>
+                        <option value="samriddhi">Samriddhi (12)</option>
+                        <option value="saubhagya">Saubhagya (24)</option>
+                        <option value="utsav">Utsav (36)</option>
+                        <option value="maharaja">Maharaja (48)</option>
+                        <option value="rajsi">Rajsi (54)</option>
+                        <option value="shahi">Shahi (60)</option>
                       </select>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2.5">
-                      {ALL_WEBSITE_DESIGN_PRESETS.filter((p) => {
-                        if (presetCollectionFilter === 'royal_traditional') {
-                          if (
-                            !(
-                              p.compositionType === 'centered-invitation' ||
-                              p.compositionType === 'royal-architectural' ||
-                              p.compositionType === 'traditional-decorative'
-                            )
-                          ) {
-                            return false;
-                          }
-                        } else if (presetCollectionFilter === 'editorial_minimal') {
-                          if (
-                            !(
-                              p.compositionType === 'editorial-magazine' ||
-                              p.compositionType === 'minimal-typography' ||
-                              p.compositionType === 'split-screen' ||
-                              p.compositionType === 'asymmetric-content'
-                            )
-                          ) {
-                            return false;
-                          }
-                        } else if (presetCollectionFilter === 'visual_story') {
-                          if (
-                            !(
-                              p.compositionType === 'full-width-cinematic' ||
-                              p.compositionType === 'multi-photo-collage' ||
-                              p.compositionType === 'gallery-first' ||
-                              p.compositionType === 'timeline-celebration' ||
-                              p.compositionType === 'modular-card'
-                            )
-                          ) {
-                            return false;
-                          }
-                        }
-
-                        if (presetTierFilter === 'unlocked') {
-                          return entitlements.tierOrder >= p.minTierOrder;
-                        }
-                        if (presetTierFilter !== 'all') {
-                          return p.tierId === presetTierFilter;
-                        }
-                        return true;
-                      }).map((preset) => {
+                      {visibleStudioPresets.map((preset) => {
                         const isSelected = snapshot.themeConfig.designPresetId === preset.id;
                         const isUnlocked = entitlements.tierOrder >= preset.minTierOrder;
                         const themeCompatible = isThemeCompatibleWithPreset(
@@ -1594,8 +1632,25 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                         );
                       })}
                     </div>
+
+                    {filteredStudioPresets.length > visibleStudioPresets.length && (
+                      <div className="pt-1 flex flex-col items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid="studio-load-more-designs-btn"
+                          onClick={() => setVisibleDesignCount((c) => c + 12)}
+                          className="w-full py-2 rounded-xl border border-[#E4D5C3] bg-[#FAF7F2] hover:border-[#782F40] text-xs font-semibold text-[#782F40] cursor-pointer transition-colors"
+                        >
+                          Load More Designs ({filteredStudioPresets.length - visibleStudioPresets.length} more)
+                        </button>
+                        <span className="text-[11px] text-[#262626]/60 tabular-nums">
+                          Showing {visibleStudioPresets.length} of {filteredStudioPresets.length} designs
+                        </span>
+                      </div>
+                    )}
                   </div>
-                )}
+                  );
+                })()}
 
                 {appearanceSubTab === 'cover' && (
                   <div className="space-y-4">

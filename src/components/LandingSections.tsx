@@ -744,7 +744,7 @@ const STUDIO_EXPERIENCE_PILLARS = [
     summary:
       'Design an inviting digital home for your ceremony schedule, venue guide, photo gallery, and family welcome message.',
     highlights: [
-      '30 ready-made website designs & 23 heritage themes',
+      '60 ready-made website designs & 40 heritage colour themes',
       'No coding required · Mobile-responsive websites',
       'Full-screen mobile, tablet & desktop Website Preview',
     ],
