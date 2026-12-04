@@ -198,7 +198,7 @@ export const Hero: React.FC<HeroProps> = ({
 
       {/* Subtle architectural motif in corner */}
       <div
-        className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 opacity-16 shagun-anim-floating-elements"
+        className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 opacity-16"
         aria-hidden="true"
       >
         <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -218,10 +218,6 @@ export const Hero: React.FC<HeroProps> = ({
           <div className="lg:col-span-6 flex flex-col justify-center space-y-7 shagun-anim-liquid-silk">
             <div className="flex items-center gap-4">
               <div className="relative shrink-0">
-                <span
-                  aria-hidden="true"
-                  className="shagun-liquid-ripple-ring pointer-events-none absolute inset-0 rounded-full border border-[#B89A5E]/55"
-                />
                 <ShagunShriCircularLogo
                   variant="light"
                   className="relative z-10 w-20 h-20 sm:w-22 sm:h-22 rounded-full ring-1 ring-[#9C6A2C]/35 shadow-sm"

@@ -34,7 +34,7 @@ export const HeroDecorativeDivider: React.FC<HeroDecorativeDividerProps> = ({
   const strokeMain = darkSurface ? '#F3D89B' : accentColor;
   const strokeAlt = darkSurface ? '#FFFFFF' : primaryColor;
   const widthClass = compact ? 'w-28 h-4' : 'w-44 sm:w-56 h-7';
-  const animClass = animated ? 'shagun-anim-golden-particles' : '';
+  const animClass = animated ? 'shagun-anim-soft-reveal' : '';
 
   return (
     <div

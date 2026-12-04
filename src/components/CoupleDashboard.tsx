@@ -88,8 +88,8 @@ interface CoupleDashboardProps {
 const WORKSPACE_TITLES: Record<DashboardSectionId, string> = {
   overview: 'Celebration Overview',
   celebrations: 'My Celebrations',
-  website: 'Website Studio',
-  themes: 'Website Studio · Theme & Appearance',
+  website: 'Website Designer',
+  themes: 'Website Designer · Theme & Appearance',
   'card-studio': 'Digital Invitations',
   guests: 'Guests & RSVP',
   wishlist: 'Gift Wishlist',
@@ -637,7 +637,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                 {[
                   {
                     id: 'website' as DashboardSectionId,
-                    title: 'Website Studio',
+                    title: 'Website Designer',
                     description: 'Edit themes, itinerary, gallery & tiles',
                     meta: `Theme: ${activeTheme.name}`,
                     icon: Globe,
@@ -752,11 +752,10 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                   </div>
                 </div>
                 <div>
-                  <div className="text-[#262626]/60">Studio Allowances</div>
+                  <div className="text-[#262626]/60">Design Allowances</div>
                   <div className="font-bold text-[#262626] tabular-nums mt-0.5">
-                    {activeStudioEntitlements.headerDesignsLimit} Headers ·{' '}
-                    {activeStudioEntitlements.photoFramesLimit} Frames ·{' '}
-                    {activeStudioEntitlements.dividersLimit} Dividers
+                    {activeStudioEntitlements.headerDesignsLimit} Website Designs ·{' '}
+                    {activeStudioEntitlements.unlockedThemesLimit} Themes
                   </div>
                 </div>
                 <div>
@@ -1013,21 +1012,20 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
               </div>
             </div>
 
-            {/* Header & Hero Collection Allowances */}
+            {/* Website Design & Theme Allowances */}
             <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="space-y-1">
                 <div className="font-bold text-[#782F40]">
-                  Header &amp; Hero Design Collection Entitlements
+                  Website Design &amp; Theme Entitlements
                 </div>
                 <div className="text-[#262626]/75 tabular-nums">
-                  {activeStudioEntitlements.headerDesignsLimit} of 30 Header Designs ·{' '}
-                  {activeStudioEntitlements.photoFramesLimit} of 15 Photograph Frames ·{' '}
-                  {activeStudioEntitlements.dividersLimit} of 25 Decorative Dividers ·{' '}
-                  {activeStudioEntitlements.unlockedThemesLimit} of 23 Website Themes
+                  {activeStudioEntitlements.headerDesignsLimit} of 30 Website Designs ·{' '}
+                  {activeStudioEntitlements.unlockedThemesLimit} of 23 Heritage Colour Themes ·{' '}
+                  Built-in Mobile-Responsive Layouts &amp; Frames
                 </div>
                 {unlockedHeroNames.length > 0 && (
                   <div className="text-[11px] font-semibold text-emerald-800">
-                    ₹99 Individual Celebration Unlocks on “{activeWedding.coupleNames}”:{' '}
+                    Preserved Purchased Entitlements on “{activeWedding.coupleNames}” (Flagged for Authorised Migration):{' '}
                     {unlockedHeroNames.join(', ')}
                   </div>
                 )}
@@ -1037,7 +1035,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                 onClick={() => setActiveSection('website')}
                 className="px-3.5 py-2 rounded-lg bg-white border border-[#E4D5C3] hover:border-[#782F40] text-xs font-semibold text-[#782F40] cursor-pointer shrink-0"
               >
-                Open Header Studio
+                Open Website Designer
               </button>
             </div>
           </div>
@@ -1778,7 +1776,7 @@ export const CoupleDashboard: React.FC<CoupleDashboardProps> = ({
                     onClick={() => setActiveSection('website')}
                     className="px-3.5 py-2 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3] text-xs font-semibold text-[#782F40] cursor-pointer"
                   >
-                    Open Website Studio Memories Manager →
+                    Open Website Designer Memories Manager →
                   </button>
                 </div>
 

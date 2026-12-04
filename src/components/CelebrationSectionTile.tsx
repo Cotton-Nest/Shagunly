@@ -134,15 +134,8 @@ export const CelebrationSectionTile = React.forwardRef<
           />
         )}
 
-        {/* Icon Carrier with Gentle Liquid Ring Aura */}
+        {/* Icon Carrier */}
         <div className="relative flex items-center justify-center">
-          {highlight && animationsEnabled && (
-            <span
-              aria-hidden="true"
-              className="shagun-liquid-ripple-ring pointer-events-none absolute inset-0 rounded-2xl border"
-              style={{ borderColor: `${accentColor}70` }}
-            />
-          )}
           <div
             className="relative z-10 w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105"
             style={{

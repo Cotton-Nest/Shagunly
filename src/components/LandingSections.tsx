@@ -548,13 +548,13 @@ export const WeddingThemeShowcaseSection: React.FC<{
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
             <div className="max-w-3xl space-y-3">
               <div className="text-xs font-semibold text-[#782F40]">
-                Website Customisation Studio · {WEDDING_THEMES.length} Original Indian Celebration Themes
+                Website Designer · {WEDDING_THEMES.length} Original Indian Celebration Themes
               </div>
               <h2 className="font-serif-luxury text-3xl sm:text-4xl lg:text-5xl font-bold text-[#262626]">
                 Rich, Colourful Indian Celebration Aesthetics
               </h2>
               <p className="text-sm sm:text-base text-[#262626]/75 leading-relaxed">
-                From Banarasi Sindoor Crimson, Jaipur Gulabi Pink, and Haldi Marigold Sunshine to Maharani Palace and Imperial Gold—customise colours, typography pairings, 6 cover layouts, backdrops, and liquid motion inside the Studio.
+                From Banarasi Sindoor Crimson, Jaipur Gulabi Pink, and Haldi Marigold Sunshine to Maharani Palace and Imperial Gold—choose ready-made website designs and personalise your colours, photographs, and story effortlessly inside the Website Designer.
               </p>
             </div>
 
@@ -744,9 +744,9 @@ const STUDIO_EXPERIENCE_PILLARS = [
     summary:
       'Design an inviting digital home for your ceremony schedule, venue guide, photo gallery, and family welcome message.',
     highlights: [
-      '30 complete website designs & 23 heritage themes',
-      'Effortless Auto Mode & creative Manual Mode',
-      'Full-screen mobile, tablet & desktop preview',
+      '30 ready-made website designs & 23 heritage themes',
+      'No coding required · Mobile-responsive websites',
+      'Full-screen mobile, tablet & desktop Website Preview',
     ],
   },
   {

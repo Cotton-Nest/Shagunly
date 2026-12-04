@@ -105,15 +105,13 @@ import {
   resolveEffectiveMonogramStyle,
 } from '../utils/celebrationBrandingEngine';
 import {
+  resolveCreativeElementLayoutProps,
   resolveCreativeTextStyleProps,
   resolveCreativeSectionStyleProps,
   type CreativeBlockType,
   type CreativeCustomBlock,
-  type CreativeSelectionDescriptor,
-  type EditableTextFieldKey,
 } from '../utils/creativeStudioEngine';
 import { CreativeCustomBlockRenderer } from './studio/CreativeCustomBlockRenderer';
-import { CanvasInteractiveElement } from './studio/CanvasInteractiveElement';
 
 const LazyWeddingCardCanvasPreview = React.lazy(() =>
   import('./WeddingCardCanvasPreview').then((m) => ({
@@ -148,23 +146,6 @@ interface DemoWeddingViewProps {
   hideStudioStatusStrip?: boolean;
   studioScrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onOverlayOpenChange?: (isOpen: boolean) => void;
-  isCreativeCanvas?: boolean;
-  selectedCreativeElementId?: string | null;
-  onSelectCreativeElement?: (selection: CreativeSelectionDescriptor) => void;
-  onInlineTextUpdate?: (fieldKey: EditableTextFieldKey, value: string) => void;
-  onUpdateCustomBlockText?: (
-    blockId: string,
-    field: 'headingText' | 'bodyText' | 'quoteAttribution' | 'buttonLabel',
-    value: string
-  ) => void;
-  onMoveCustomBlock?: (blockId: string, direction: -1 | 1) => void;
-  onDuplicateCustomBlock?: (blockId: string) => void;
-  onToggleCustomBlockVisibility?: (blockId: string) => void;
-  onRemoveCustomBlock?: (blockId: string) => void;
-  onInsertCustomBlockAtSlot?: (
-    slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
-  ) => void;
-  onBlankCanvasAddElement?: () => void;
 }
 
 /**
@@ -380,17 +361,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   hideStudioStatusStrip = false,
   studioScrollContainerRef,
   onOverlayOpenChange,
-  isCreativeCanvas = false,
-  selectedCreativeElementId = null,
-  onSelectCreativeElement,
-  onInlineTextUpdate,
-  onUpdateCustomBlockText,
-  onMoveCustomBlock,
-  onDuplicateCustomBlock,
-  onToggleCustomBlockVisibility,
-  onRemoveCustomBlock,
-  onInsertCustomBlockAtSlot,
-  onBlankCanvasAddElement,
 }) => {
   const {
     weddingCards,
@@ -601,23 +571,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     ? ''
     : activeAnimationId === 'liquid-silk'
     ? 'animate-liquid-silk'
-    : activeAnimationId === 'liquid-gold-shimmer'
-    ? 'animate-liquid-gold-shimmer shagun-liquid-sheen-ambient'
-    : activeAnimationId === 'liquid-aura'
+    : activeAnimationId === 'liquid-gold-shimmer' || activeAnimationId === 'liquid-aura'
     ? 'animate-liquid-silk'
     : activeAnimationId === 'royal-curtain' ||
       activeAnimationId === 'palace-arch' ||
       activeAnimationId === 'cinematic-palace' ||
       activeAnimationId === 'luxury-opening'
     ? 'animate-palace-rise'
-    : activeAnimationId === 'floral-entrance' ||
-      activeAnimationId === 'floating-elements' ||
-      activeAnimationId === 'festive-confetti'
-    ? 'animate-floral-float'
-    : activeAnimationId === 'golden-particles' ||
-      activeAnimationId === 'layered-entrance' ||
-      activeAnimationId === 'premium-layered'
-    ? 'animate-golden-pulse'
     : activeAnimationId === 'gentle-slide'
     ? 'animate-gentle-slide'
     : 'animate-soft-reveal';
@@ -1951,7 +1911,14 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     entitlements.canRemoveBranding && Boolean(resolvedConfig.hideShagunShriBranding);
   const directShagunSectionRendered = orderedEnabledSections.some((s) => s.id === 'direct_shagun');
   const wishlistSectionRendered = orderedEnabledSections.some((s) => s.id === 'wishlist');
-  const [inlineCanvasField, setInlineCanvasField] = useState<EditableTextFieldKey | null>(null);
+  const getSavedElementStyle = (elementId: string) => {
+    const resolved = resolveCreativeElementLayoutProps(
+      resolvedConfig.creativeStudio,
+      elementId,
+      isStudioPreview ? studioViewport : undefined
+    );
+    return Object.keys(resolved.wrapperStyle).length > 0 ? resolved.wrapperStyle : undefined;
+  };
 
   const customBlocksList = useMemo(
     () => resolvedConfig.creativeStudio?.customBlocks || [],
@@ -1962,16 +1929,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
   ) => {
     const slotBlocks = [...customBlocksList]
-      .filter((b) => (b.slot || 'after_hero') === slot && (isCreativeCanvas || b.enabled !== false))
+      .filter((b) => (b.slot || 'after_hero') === slot && b.enabled !== false)
       .sort((a, b) => (a.orderIndex ?? a.order ?? 0) - (b.orderIndex ?? b.order ?? 0));
-    if (slotBlocks.length === 0 && !isCreativeCanvas) return null;
-
-    const slotLabelMap: Record<typeof slot, string> = {
-      after_hero: 'After Hero Banner',
-      before_wishlist: 'Above Gift Wishlist',
-      after_wishlist: 'Below Gift Wishlist',
-      before_footer: 'Above Website Footer',
-    };
+    if (slotBlocks.length === 0) return null;
 
     return (
       <div
@@ -1999,39 +1959,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             defaultInitials={celebrationInitials}
             galleryPhotos={demoData.gallery}
             isDarkTheme={Boolean(activeTheme.isDarkTheme)}
-            isStudioInteractive={isCreativeCanvas}
-            isSelected={selectedCreativeElementId === `block:${block.id}`}
-            onSelectBlock={(blockId) =>
-              onSelectCreativeElement?.({
-                kind: 'block',
-                elementId: `block:${blockId}`,
-                blockId,
-                label: `Custom Block (${block.type.replace(/_/g, ' ')})`,
-              })
-            }
-            onUpdateBlockText={onUpdateCustomBlockText}
-            onMoveBlock={onMoveCustomBlock}
-            onDuplicateBlock={onDuplicateCustomBlock}
-            onToggleBlockVisibility={onToggleCustomBlockVisibility}
-            onRemoveBlock={onRemoveCustomBlock}
             renderFunctionalModule={renderBlankCanvasModule}
           />
         ))}
-        {isCreativeCanvas && onInsertCustomBlockAtSlot && (
-          <div className="flex justify-center py-1">
-            <button
-              type="button"
-              data-testid={`insert-block-slot-${slot}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onInsertCustomBlockAtSlot(slot);
-              }}
-              className="px-3.5 py-1.5 rounded-full border border-dashed border-[#B89A5E] bg-[#FAF7F2]/90 hover:bg-[#782F40] hover:text-white hover:border-[#782F40] text-[#782F40] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-            >
-              <span>+ Add Custom Block ({slotLabelMap[slot]})</span>
-            </button>
-          </div>
-        )}
       </div>
     );
   };
@@ -2119,10 +2049,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               onStudioSectionSelect={
                 onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined
               }
-              isCreativeCanvas={isCreativeCanvas}
-              selectedCreativeElementId={selectedCreativeElementId}
-              onSelectCreativeElement={onSelectCreativeElement}
-              onInlineTextUpdate={onInlineTextUpdate}
               renderOrnamentMotif={() => (
                 <ThemeOrnamentMotif
                   styleType={activeTheme.ornamentStyle}
@@ -2478,17 +2404,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
 
       case 'countdown':
         return (
-          <CanvasInteractiveElement
+          <div
             key="countdown"
-            elementId="section:countdown"
-            creativeConfigOverride={resolvedConfig.creativeStudio}
-            viewportOverride={studioViewport}
-            selection={{
-              kind: 'section',
-              elementId: 'section:countdown',
-              sectionId: 'countdown',
-              label: 'Celebration Countdown',
-            }}
+            data-layout-element="section:countdown"
+            style={getSavedElementStyle('section:countdown')}
           >
             <section
               id="sec-countdown"
@@ -2569,7 +2488,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 )}
               </div>
             </section>
-          </CanvasInteractiveElement>
+          </div>
         );
 
       case 'schedule': {
@@ -2663,21 +2582,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             id="sec-story"
             key="story"
             data-creative-element="section:story"
-            onClick={() => {
-              if (isCreativeCanvas) {
-                onSelectCreativeElement?.({
-                  kind: 'section',
-                  elementId: 'section:story',
-                  sectionId: 'story',
-                  label: 'Our Story Section',
-                });
-              }
-            }}
-            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim} ${creativeSectionStyle.className} ${
-              isCreativeCanvas && selectedCreativeElementId === 'section:story'
-                ? 'ring-2 ring-inset ring-[#782F40]'
-                : ''
-            }`}
+            className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim} ${creativeSectionStyle.className}`}
             style={{ borderColor, ...creativeSectionStyle.style }}
           >
             {!hasStoryText && milestonesList.length === 0 ? (
@@ -2698,120 +2603,28 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </div>
                   <h2
                     data-creative-element="text:storyHeading"
-                    onClick={(e) => {
-                      if (!isCreativeCanvas) return;
-                      e.stopPropagation();
-                      onSelectCreativeElement?.({
-                        kind: 'text',
-                        elementId: 'text:storyHeading',
-                        textFieldKey: 'storyHeading',
-                        sectionId: 'story',
-                        label: 'Story Section Heading',
-                      });
-                    }}
-                    className={`${storyHeadingStyle.className || headingFontClass} text-3xl sm:text-4xl font-bold ${
-                      isCreativeCanvas
-                        ? `cursor-pointer rounded-lg px-1 transition-all ${
-                            selectedCreativeElementId === 'text:storyHeading'
-                              ? 'ring-2 ring-[#782F40]'
-                              : 'hover:ring-1 hover:ring-[#B89A5E]'
-                          }`
-                        : ''
-                    }`}
+                    className={`${storyHeadingStyle.className || headingFontClass} text-3xl sm:text-4xl font-bold`}
                     style={storyHeadingStyle.style}
                   >
                     {customHeading || activeProfile.storyHeading}
                   </h2>
                   {demoData.storyExcerpt && (
-                    isCreativeCanvas && inlineCanvasField === 'storyExcerpt' ? (
-                      <input
-                        type="text"
-                        value={demoData.storyExcerpt}
-                        onChange={(e) => onInlineTextUpdate?.('storyExcerpt', e.target.value)}
-                        onBlur={() => setInlineCanvasField(null)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === 'Escape') setInlineCanvasField(null);
-                        }}
-                        autoFocus
-                        className="w-full px-3 py-1.5 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-lg italic"
-                      />
-                    ) : (
-                      <p
-                        data-creative-element="text:storyExcerpt"
-                        onClick={(e) => {
-                          if (!isCreativeCanvas) return;
-                          e.stopPropagation();
-                          onSelectCreativeElement?.({
-                            kind: 'text',
-                            elementId: 'text:storyExcerpt',
-                            textFieldKey: 'storyExcerpt',
-                            sectionId: 'story',
-                            label: 'Story Highlight Quote',
-                          });
-                        }}
-                        onDoubleClick={(e) => {
-                          if (!isCreativeCanvas || !onInlineTextUpdate) return;
-                          e.stopPropagation();
-                          setInlineCanvasField('storyExcerpt');
-                        }}
-                        className={`${storyExcerptStyle.className || 'font-serif-luxury italic'} text-xl sm:text-2xl ${
-                          isCreativeCanvas
-                            ? `cursor-pointer rounded-lg px-1 transition-all ${
-                                selectedCreativeElementId === 'text:storyExcerpt'
-                                  ? 'ring-2 ring-[#782F40]'
-                                  : 'hover:ring-1 hover:ring-[#B89A5E]'
-                              }`
-                            : ''
-                        }`}
-                        style={{ color: primaryColor, ...storyExcerptStyle.style }}
-                      >
-                        “{demoData.storyExcerpt}”
-                      </p>
-                    )
+                    <p
+                      data-creative-element="text:storyExcerpt"
+                      className={`${storyExcerptStyle.className || 'font-serif-luxury italic'} text-xl sm:text-2xl`}
+                      style={{ color: primaryColor, ...storyExcerptStyle.style }}
+                    >
+                      “{demoData.storyExcerpt}”
+                    </p>
                   )}
                   {(demoData.fullStory || demoData.storyExcerpt) && (
-                    isCreativeCanvas && inlineCanvasField === 'fullStory' ? (
-                      <textarea
-                        rows={4}
-                        value={demoData.fullStory || demoData.storyExcerpt}
-                        onChange={(e) => onInlineTextUpdate?.('fullStory', e.target.value)}
-                        onBlur={() => setInlineCanvasField(null)}
-                        autoFocus
-                        className="w-full px-3 py-2 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-sm"
-                      />
-                    ) : (
-                      <p
-                        data-creative-element="text:fullStory"
-                        onClick={(e) => {
-                          if (!isCreativeCanvas) return;
-                          e.stopPropagation();
-                          onSelectCreativeElement?.({
-                            kind: 'text',
-                            elementId: 'text:fullStory',
-                            textFieldKey: 'fullStory',
-                            sectionId: 'story',
-                            label: 'Full Story Paragraph',
-                          });
-                        }}
-                        onDoubleClick={(e) => {
-                          if (!isCreativeCanvas || !onInlineTextUpdate) return;
-                          e.stopPropagation();
-                          setInlineCanvasField('fullStory');
-                        }}
-                        className={`text-sm sm:text-base opacity-80 leading-relaxed ${fullStoryStyle.className} ${
-                          isCreativeCanvas
-                            ? `cursor-pointer rounded-lg px-1 transition-all ${
-                                selectedCreativeElementId === 'text:fullStory'
-                                  ? 'ring-2 ring-[#782F40]'
-                                  : 'hover:ring-1 hover:ring-[#B89A5E]'
-                              }`
-                            : ''
-                        }`}
-                        style={fullStoryStyle.style}
-                      >
-                        {demoData.fullStory || demoData.storyExcerpt}
-                      </p>
-                    )
+                    <p
+                      data-creative-element="text:fullStory"
+                      className={`text-sm sm:text-base opacity-80 leading-relaxed ${fullStoryStyle.className}`}
+                      style={fullStoryStyle.style}
+                    >
+                      {demoData.fullStory || demoData.storyExcerpt}
+                    </p>
                   )}
                 </div>
                 {resolvedConfig.sectionVisibility.milestones && milestonesList.length > 0 && (
@@ -2868,7 +2681,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   Photo Gallery Being Curated
                 </h3>
                 <p className="text-xs sm:text-sm opacity-75 max-w-md mx-auto">
-                  No celebration photographs have been added yet. Add portraits in Website Studio → Photo Gallery.
+                  No celebration photographs have been added yet. Add portraits in Website Designer → Photo Gallery.
                 </p>
               </div>
             ) : (
@@ -3776,98 +3589,27 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             id="sec-thank_you"
             key="thank_you"
             data-creative-element="section:thank_you"
-            onClick={() => {
-              if (isCreativeCanvas) {
-                onSelectCreativeElement?.({
-                  kind: 'section',
-                  elementId: 'section:thank_you',
-                  sectionId: 'thank_you',
-                  label: 'Thank You Section',
-                });
-              }
-            }}
-            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} text-center space-y-5 ${modalSectionAnim} ${creativeSectionStyle.className} ${
-              isCreativeCanvas && selectedCreativeElementId === 'section:thank_you'
-                ? 'ring-2 ring-inset ring-[#782F40]'
-                : ''
-            }`}
+            className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} text-center space-y-5 ${modalSectionAnim} ${creativeSectionStyle.className}`}
             style={creativeSectionStyle.style}
           >
             <Heart className="w-6 h-6 mx-auto" style={{ color: primaryColor }} />
             <h2
               data-creative-element="text:thankYouHeading"
-              onClick={(e) => {
-                if (!isCreativeCanvas) return;
-                e.stopPropagation();
-                onSelectCreativeElement?.({
-                  kind: 'text',
-                  elementId: 'text:thankYouHeading',
-                  textFieldKey: 'thankYouHeading',
-                  sectionId: 'thank_you',
-                  label: 'Thank You Heading',
-                });
-              }}
-              className={`${thankYouHeadingStyle.className || headingFontClass} text-3xl sm:text-4xl font-bold ${
-                isCreativeCanvas
-                  ? `cursor-pointer rounded-lg px-1 transition-all ${
-                      selectedCreativeElementId === 'text:thankYouHeading'
-                        ? 'ring-2 ring-[#782F40]'
-                        : 'hover:ring-1 hover:ring-[#B89A5E]'
-                    }`
-                  : ''
-              }`}
+              className={`${thankYouHeadingStyle.className || headingFontClass} text-3xl sm:text-4xl font-bold`}
               style={thankYouHeadingStyle.style}
             >
               {customHeading || `With Gratitude, ${demoData.coupleNames}`}
             </h2>
-            {isCreativeCanvas && inlineCanvasField === 'thankYouNote' ? (
-              <textarea
-                rows={3}
-                value={
-                  demoData.thankYouNote ||
-                  'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'
-                }
-                onChange={(e) => onInlineTextUpdate?.('thankYouNote', e.target.value)}
-                onBlur={() => setInlineCanvasField(null)}
-                autoFocus
-                className="w-full max-w-2xl mx-auto px-3 py-2 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-sm"
-              />
-            ) : (
-              <p
-                data-creative-element="text:thankYouNote"
-                onClick={(e) => {
-                  if (!isCreativeCanvas) return;
-                  e.stopPropagation();
-                  onSelectCreativeElement?.({
-                    kind: 'text',
-                    elementId: 'text:thankYouNote',
-                    textFieldKey: 'thankYouNote',
-                    sectionId: 'thank_you',
-                    label: 'Thank You Message',
-                  });
-                }}
-                onDoubleClick={(e) => {
-                  if (!isCreativeCanvas || !onInlineTextUpdate) return;
-                  e.stopPropagation();
-                  setInlineCanvasField('thankYouNote');
-                }}
-                className={`max-w-2xl mx-auto text-sm sm:text-base opacity-80 leading-relaxed ${
-                  thankYouNoteStyle.className || 'font-serif-luxury italic'
-                } text-xl ${
-                  isCreativeCanvas
-                    ? `cursor-pointer rounded-lg px-1 transition-all ${
-                        selectedCreativeElementId === 'text:thankYouNote'
-                          ? 'ring-2 ring-[#782F40]'
-                          : 'hover:ring-1 hover:ring-[#B89A5E]'
-                      }`
-                    : ''
-                }`}
-                style={thankYouNoteStyle.style}
-              >
-                “{demoData.thankYouNote ||
-                  'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'}”
-              </p>
-            )}
+            <p
+              data-creative-element="text:thankYouNote"
+              className={`max-w-2xl mx-auto text-sm sm:text-base opacity-80 leading-relaxed ${
+                thankYouNoteStyle.className || 'font-serif-luxury italic'
+              } text-xl`}
+              style={thankYouNoteStyle.style}
+            >
+              “{demoData.thankYouNote ||
+                'From the bottom of our hearts, thank you for celebrating our new beginning and blessing the dreams that will shape our life together.'}”
+            </p>
           </section>
         );
       }
@@ -3883,18 +3625,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           (guestLang === 'hi' ? 'सस्नेह,' : 'With love,');
         const footerVariant = resolvedConfig.footerVariant || 'signature-classic';
         return (
-          <CanvasInteractiveElement
+          <div
             key="footer"
-            elementId="section:footer"
-            creativeConfigOverride={resolvedConfig.creativeStudio}
-            viewportOverride={studioViewport}
-            enableResize={false}
-            selection={{
-              kind: 'section',
-              elementId: 'section:footer',
-              sectionId: 'footer',
-              label: 'Website Footer',
-            }}
+            data-layout-element="section:footer"
+            style={getSavedElementStyle('section:footer')}
           >
             <footer
               data-celebration-footer="true"
@@ -3912,51 +3646,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               }}
             >
             <div className="space-y-1">
-              {isCreativeCanvas && inlineCanvasField === 'footerMessage' ? (
-                <input
-                  type="text"
-                  value={footerGreeting}
-                  onChange={(e) => onInlineTextUpdate?.('footerMessage', e.target.value)}
-                  onBlur={() => setInlineCanvasField(null)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === 'Escape') setInlineCanvasField(null);
-                  }}
-                  autoFocus
-                  className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white text-[#1C1412] text-sm text-center"
-                />
-              ) : (
-                <p
-                  data-creative-element="text:footerMessage"
-                  onClick={(e) => {
-                    if (!isCreativeCanvas) return;
-                    e.stopPropagation();
-                    onSelectCreativeElement?.({
-                      kind: 'text',
-                      elementId: 'text:footerMessage',
-                      textFieldKey: 'footerMessage',
-                      sectionId: 'footer',
-                      label: 'Footer Message',
-                    });
-                  }}
-                  onDoubleClick={(e) => {
-                    if (!isCreativeCanvas || !onInlineTextUpdate) return;
-                    e.stopPropagation();
-                    setInlineCanvasField('footerMessage');
-                  }}
-                  className={`${footerMessageStyle.className || 'font-serif-luxury italic'} text-sm opacity-75 ${
-                    isCreativeCanvas
-                      ? `cursor-pointer rounded-lg px-1.5 py-0.5 inline-block transition-all ${
-                          selectedCreativeElementId === 'text:footerMessage'
-                            ? 'ring-2 ring-[#782F40]'
-                            : 'hover:ring-1 hover:ring-[#B89A5E]'
-                        }`
-                      : ''
-                  }`}
-                  style={footerMessageStyle.style}
-                >
-                  {footerGreeting}
-                </p>
-              )}
+              <p
+                data-creative-element="text:footerMessage"
+                className={`${footerMessageStyle.className || 'font-serif-luxury italic'} text-sm opacity-75`}
+                style={footerMessageStyle.style}
+              >
+                {footerGreeting}
+              </p>
               <p
                 className={`${headingFontClass} text-lg sm:text-xl font-bold`}
                 style={{ color: activeTheme.isDarkTheme ? accentColor : primaryColor }}
@@ -4015,7 +3711,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               )}
             </div>
             </footer>
-          </CanvasInteractiveElement>
+          </div>
         );
       }
 
@@ -4024,17 +3720,18 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     }
   };
 
-  const isBlankCanvasMode =
-    resolvedConfig.creativeStudio?.canvasState === 'blank_empty' ||
-    Boolean(resolvedConfig.creativeStudio?.isBlankCanvas);
-
   const blankCanvasBlocks = useMemo(
     () =>
       [...customBlocksList]
-        .filter((b) => isCreativeCanvas || b.enabled !== false)
+        .filter((b) => b.enabled !== false)
         .sort((a, b) => (a.orderIndex ?? a.order ?? 0) - (b.orderIndex ?? b.order ?? 0)),
-    [customBlocksList, isCreativeCanvas]
+    [customBlocksList]
   );
+
+  const hasSavedBlankCanvasBlocks =
+    (resolvedConfig.creativeStudio?.canvasState === 'blank_empty' ||
+      Boolean(resolvedConfig.creativeStudio?.isBlankCanvas)) &&
+    blankCanvasBlocks.length > 0;
 
   return (
     <div
@@ -4045,7 +3742,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       data-cover-layout={coverLayout}
       data-design-preset={resolvedConfig.designPresetId || ''}
       data-composition={resolvedConfig.compositionType || ''}
-      data-canvas-state={isBlankCanvasMode ? 'blank_empty' : 'designed'}
       className={`min-h-screen ${bodyFontClass} ${
         resolvedConfig.fontScale === 'compact'
           ? 'text-[15px]'
@@ -4136,98 +3832,30 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
         </div>
       )}
 
-      {isBlankCanvasMode ? (
-        <main
-          data-blank-canvas="true"
-          data-canvas-state="blank_empty"
-          className="relative min-h-[72vh] max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6"
-        >
-          {blankCanvasBlocks.length === 0 ? (
-            isCreativeCanvas ? (
-              <div
-                data-testid="blank-canvas-empty-state"
-                className="min-h-[58vh] rounded-2xl border-2 border-dashed border-[#B89A5E]/65 bg-white/55 flex flex-col items-center justify-center p-8 text-center space-y-4"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-[#782F40]/10 text-[#782F40] flex items-center justify-center">
-                  <Plus className="w-6 h-6" />
-                </div>
-                <div className="space-y-1.5 max-w-md">
-                  <h2 className={`${headingFontClass} text-2xl font-bold text-[#1C1412]`}>
-                    Blank Celebration Canvas
-                  </h2>
-                  <p className="text-xs text-[#1C1412]/70 leading-relaxed">
-                    Start freely from an empty canvas. Add headings, photographs, layouts, RSVP, Itinerary, or Gift Wishlist modules anywhere you choose.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  data-testid="blank-canvas-add-element-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onBlankCanvasAddElement) {
-                      onBlankCanvasAddElement();
-                    } else {
-                      onInsertCustomBlockAtSlot?.('after_hero');
-                    }
-                  }}
-                  className="px-5 py-2.5 rounded-xl bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Element to Canvas</span>
-                </button>
-              </div>
-            ) : (
-              <div
-                data-testid="blank-canvas-empty-public"
-                className="min-h-[65vh] flex flex-col items-center justify-center p-8 text-center"
-              >
-                {isAuthorizedOwnerOrAdmin && (
-                  <p className="text-xs opacity-50">
-                    Blank Canvas active — add elements inside Manual Mode to populate this celebration page.
-                  </p>
-                )}
-              </div>
-            )
-          ) : (
-            <div className="space-y-6">
-              <CreativeCustomBlockRenderer
-                blocks={blankCanvasBlocks}
-                creativeConfig={resolvedConfig.creativeStudio}
-                studioViewport={studioViewport}
-                primaryColor={primaryColor}
-                accentColor={accentColor}
-                canvasBg={canvasBg}
-                surfaceBg={activeTheme.surfaceBg}
-                textColor={textColor}
-                borderColor={borderColor}
-                headingFontClass={headingFontClass}
-                bodyFontClass={bodyFontClass}
-                celebrationTitleDisplay={resolvedConfig.celebrationTitle || activeProfile.shortTag}
-                celebrationDateDisplay={demoData.weddingDate}
-                honoreeDisplayName={demoData.coupleNames}
-                defaultInitials={celebrationInitials}
-                galleryPhotos={demoData.gallery}
-                isDarkTheme={Boolean(activeTheme.isDarkTheme)}
-                isCreativeCanvas={isCreativeCanvas}
-                selectedElementId={selectedCreativeElementId}
-                onSelectElement={onSelectCreativeElement}
-                onUpdateBlockText={onUpdateCustomBlockText}
-                onMoveBlock={onMoveCustomBlock}
-                onDuplicateBlock={onDuplicateCustomBlock}
-                onToggleBlockVisibility={onToggleCustomBlockVisibility}
-                onRemoveBlock={onRemoveCustomBlock}
-                onInsertBlockAtSlot={
-                  isCreativeCanvas
-                    ? () =>
-                        onBlankCanvasAddElement
-                          ? onBlankCanvasAddElement()
-                          : onInsertCustomBlockAtSlot?.('after_hero')
-                    : undefined
-                }
-                renderFunctionalModule={renderBlankCanvasModule}
-              />
-            </div>
-          )}
+      {hasSavedBlankCanvasBlocks ? (
+        <main className="relative min-h-[72vh] max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+          <div className="space-y-6">
+            <CreativeCustomBlockRenderer
+              blocks={blankCanvasBlocks}
+              creativeConfig={resolvedConfig.creativeStudio}
+              studioViewport={studioViewport}
+              primaryColor={primaryColor}
+              accentColor={accentColor}
+              canvasBg={canvasBg}
+              surfaceBg={activeTheme.surfaceBg}
+              textColor={textColor}
+              borderColor={borderColor}
+              headingFontClass={headingFontClass}
+              bodyFontClass={bodyFontClass}
+              celebrationTitleDisplay={resolvedConfig.celebrationTitle || activeProfile.shortTag}
+              celebrationDateDisplay={demoData.weddingDate}
+              honoreeDisplayName={demoData.coupleNames}
+              defaultInitials={celebrationInitials}
+              galleryPhotos={demoData.gallery}
+              isDarkTheme={Boolean(activeTheme.isDarkTheme)}
+              renderFunctionalModule={renderBlankCanvasModule}
+            />
+          </div>
         </main>
       ) : (
         <>
@@ -4585,10 +4213,6 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           renderWishlistSection={() => renderSectionBlock('wishlist')}
           renderFooterSection={() => renderSectionBlock('footer')}
           renderExpandedSectionBody={(sectionId) => renderSectionBlock(sectionId, { inModal: true })}
-          isCreativeCanvas={isCreativeCanvas}
-          selectedCreativeElementId={selectedCreativeElementId}
-          onSelectCreativeElement={onSelectCreativeElement}
-          onInlineTextUpdate={onInlineTextUpdate}
           renderCustomBlocksSlot={renderCustomBlocksSlot}
           renderOrnamentMotif={() => (
             <ThemeOrnamentMotif
@@ -5441,7 +5065,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </div>
             ) : isVerifyingModalSecurity ? (
               <div className="py-10 text-center space-y-3">
-                <ShieldCheck className="w-8 h-8 text-[#782F40] mx-auto animate-pulse" />
+                <ShieldCheck className="w-8 h-8 text-[#782F40] mx-auto" />
                 <div className="text-sm font-bold text-[#262626]">
                   Verifying Live Secure QR Lock &amp; Payment Governance...
                 </div>

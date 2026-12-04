@@ -252,7 +252,7 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
             <span className="text-[#B89A5E]">·</span>
             <span className="inline-flex items-center gap-1.5">
               <Palette className="w-4 h-4 text-[#782F40]" />
-              6-Step Self-Service Website Studio
+              6-Step Website Designer · No Coding Required
             </span>
           </div>
 
@@ -640,9 +640,9 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                 </tr>
                 <tr>
                   <td className="p-3.5 font-semibold text-[#262626]">
-                    Header &amp; Hero Designs
+                    Ready-Made Website Designs
                     <div className="text-[11px] font-normal text-[#262626]/60">
-                      Independent hero layouts (Shahi includes 3 Exclusives)
+                      Complete mobile-responsive designs (Shahi includes 3 Exclusives)
                     </div>
                   </td>
                   {enabledPlans.map((plan) => (
@@ -653,7 +653,12 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                   ))}
                 </tr>
                 <tr className="bg-[#FAF7F2]/50">
-                  <td className="p-3.5 font-semibold text-[#262626]">Photograph Frame Styles</td>
+                  <td className="p-3.5 font-semibold text-[#262626]">
+                    Built-In Photograph Frame Styling
+                    <div className="text-[11px] font-normal text-[#262626]/60">
+                      Pre-configured automatically with each website design
+                    </div>
+                  </td>
                   {enabledPlans.map((plan) => (
                     <td key={plan.id} className="p-3.5 text-center font-semibold text-[#262626]">
                       {plan.photoFramesAllowance ?? TIER_FRAME_ALLOWANCE[plan.tierOrder] ?? 2} / 15
@@ -661,7 +666,12 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3.5 font-semibold text-[#262626]">Decorative Dividers</td>
+                  <td className="p-3.5 font-semibold text-[#262626]">
+                    Built-In Decorative Motifs &amp; Dividers
+                    <div className="text-[11px] font-normal text-[#262626]/60">
+                      Curated culturally-aligned accents included per template
+                    </div>
+                  </td>
                   {enabledPlans.map((plan) => (
                     <td key={plan.id} className="p-3.5 text-center font-semibold text-[#262626]">
                       {plan.dividersAllowance ?? TIER_DIVIDER_ALLOWANCE[plan.tierOrder] ?? 3} / 25
@@ -1164,7 +1174,7 @@ export const MembershipPricingView: React.FC<MembershipPricingViewProps> = ({
                           {isHeroSingleAddOn && qty > 0 && (
                             <div className="pt-2 border-t border-[#E4D5C3] text-xs space-y-1">
                               <label className="block text-[11px] font-semibold text-[#782F40]">
-                                Select 1 Non-Exclusive Hero Design to Unlock for “{activeWedding.coupleNames}”:
+                                Preserved Legacy Celebration Design Add-On for “{activeWedding.coupleNames}”:
                               </label>
                               <select
                                 value={selectedHeroDesignForBuilder}

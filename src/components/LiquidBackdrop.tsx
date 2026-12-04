@@ -29,27 +29,27 @@ export const LiquidAmbientCanvas: React.FC<LiquidAmbientCanvasProps> = ({
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 overflow-hidden select-none ${className}`}
     >
-      {/* Top-right organic morphing liquid silk pool */}
+      {/* Top-right subtle warm silk radial glow */}
       <div
-        className="shagun-liquid-blob-a absolute -top-24 -right-20 w-[380px] h-[380px] sm:w-[500px] sm:h-[500px] blur-3xl"
+        className="rounded-full absolute -top-24 -right-20 w-[380px] h-[380px] sm:w-[500px] sm:h-[500px] blur-3xl"
         style={{
           background: `radial-gradient(circle at 35% 35%, ${accentColor}, ${primaryColor} 72%, transparent 100%)`,
           opacity: opacityScale,
         }}
       />
 
-      {/* Bottom-left organic morphing champagne-gold liquid mist */}
+      {/* Bottom-left subtle champagne-gold radial mist */}
       <div
-        className="shagun-liquid-blob-b absolute -bottom-28 -left-24 w-[340px] h-[340px] sm:w-[460px] sm:h-[460px] blur-3xl"
+        className="rounded-full absolute -bottom-28 -left-24 w-[340px] h-[340px] sm:w-[460px] sm:h-[460px] blur-3xl"
         style={{
           background: `radial-gradient(circle at 60% 45%, ${secondaryColor}, ${accentColor} 68%, transparent 100%)`,
           opacity: opacityScale * 0.92,
         }}
       />
 
-      {/* Center subtle breathing lotus-gold radial halo */}
+      {/* Center subtle lotus-gold radial halo */}
       <div
-        className="shagun-anim-liquid-aura absolute top-1/3 left-1/2 -translate-x-1/2 w-[540px] h-[260px] rounded-full blur-3xl"
+        className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[540px] h-[260px] rounded-full blur-3xl"
         style={{
           background: `radial-gradient(ellipse at center, ${accentColor}30 0%, transparent 72%)`,
           opacity: darkSurface ? 0.45 : 0.65,

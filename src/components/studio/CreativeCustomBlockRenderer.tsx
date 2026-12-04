@@ -1,20 +1,11 @@
 import React from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Clock,
-  Copy,
-  EyeOff,
-  Lock,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import { Clock, Sparkles } from 'lucide-react';
 import {
   type CreativeBlockPlacementSlot,
   type CreativeBlockType,
   type CreativeCustomBlock,
-  type CreativeSelectionDescriptor,
   type CreativeStudioDesignConfig,
+  resolveCreativeElementLayoutProps,
   resolveCreativeSectionStyleProps,
   resolveCreativeTextStyleProps,
 } from '../../utils/creativeStudioEngine';
@@ -23,7 +14,6 @@ import {
   HeroFramedPhoto,
 } from '../HeroSvgMotifs';
 import { CelebrationMonogramBadge } from '../CelebrationMonogramBadge';
-import { CanvasInteractiveElement } from './CanvasInteractiveElement';
 import type {
   CelebrationPhoto,
   MonogramStyleId,
@@ -50,24 +40,7 @@ export interface CreativeCustomBlockRendererProps {
   honoreeDisplayName?: string;
   defaultInitials?: string;
   galleryPhotos?: CelebrationPhoto[];
-  isInteractiveCanvas?: boolean;
-  isStudioInteractive?: boolean;
-  isCreativeCanvas?: boolean;
-  isSelected?: boolean;
-  selectedElementId?: string | null;
-  onSelectElement?: (selection: CreativeSelectionDescriptor) => void;
-  onSelectBlock?: (blockId: string) => void;
-  onUpdateBlockText?: (
-    blockId: string,
-    field: 'headingText' | 'bodyText' | 'quoteAttribution' | 'buttonLabel',
-    value: string
-  ) => void;
-  onMoveBlock?: (blockId: string, direction: -1 | 1) => void;
-  onDuplicateBlock?: (blockId: string) => void;
-  onToggleBlockVisibility?: (blockId: string) => void;
-  onRemoveBlock?: (blockId: string) => void;
   onNavigateTargetSection?: (target: WebsiteSectionId | 'wishlist' | 'top') => void;
-  onInsertBlockAtSlot?: (slot: CreativeBlockPlacementSlot) => void;
   renderFunctionalModule?: (
     moduleType: CreativeBlockType,
     block: CreativeCustomBlock
@@ -161,31 +134,17 @@ export const CreativeCustomBlockRenderer: React.FC<
   honoreeDisplayName = 'Celebration',
   defaultInitials = 'A & A',
   galleryPhotos = [],
-  isInteractiveCanvas = false,
-  isStudioInteractive = false,
-  isCreativeCanvas = false,
-  isSelected: singleIsSelected = false,
-  selectedElementId = null,
-  onSelectElement,
-  onSelectBlock,
-  onUpdateBlockText,
-  onMoveBlock,
-  onDuplicateBlock,
-  onToggleBlockVisibility,
-  onRemoveBlock,
   onNavigateTargetSection,
-  onInsertBlockAtSlot,
   renderFunctionalModule,
 }) => {
-  const interactive = Boolean(isInteractiveCanvas || isStudioInteractive || isCreativeCanvas);
   const rawList: CreativeCustomBlock[] = singleBlock
     ? [singleBlock]
     : Array.isArray(blocks)
     ? blocks
     : [];
-  const visibleBlocks = rawList.filter((b) => interactive || b.enabled !== false);
+  const visibleBlocks = rawList.filter((b) => b.enabled !== false);
 
-  if (visibleBlocks.length === 0 && !interactive) return null;
+  if (visibleBlocks.length === 0) return null;
 
   return (
     <div
@@ -194,11 +153,6 @@ export const CreativeCustomBlockRenderer: React.FC<
     >
       {visibleBlocks.map((block) => {
         const elementId = `block:${block.id}`;
-        const isSelected =
-          interactive &&
-          (singleIsSelected ||
-            selectedElementId === block.id ||
-            selectedElementId === elementId);
         const containerProps = resolveCreativeSectionStyleProps(block.containerStyle);
         const textProps = resolveCreativeTextStyleProps(block.textStyle);
         const photoStyle = block.photoStyle;
@@ -216,24 +170,17 @@ export const CreativeCustomBlockRenderer: React.FC<
             ? 'w-full'
             : 'max-w-4xl mx-auto';
 
-        const handleBlockClick = (e: React.MouseEvent) => {
-          if (!interactive) return;
-          e.stopPropagation();
-          onSelectBlock?.(block.id);
-          onSelectElement?.({
-            kind: 'block',
-            id: block.id,
-            elementId,
-            label: block.label || 'Custom Block',
-            blockId: block.id,
-          });
-        };
-
         const effectiveZ =
           creativeConfig?.elementLayouts?.[elementId]?.zIndex ??
           creativeConfig?.layerMeta?.[elementId]?.zIndex ??
           block.zIndex ??
           10;
+
+        const savedLayoutStyle = resolveCreativeElementLayoutProps(
+          creativeConfig,
+          elementId,
+          studioViewport
+        ).wrapperStyle;
 
         const isModuleBlock =
           block.type === 'itinerary' ||
@@ -248,29 +195,16 @@ export const CreativeCustomBlockRenderer: React.FC<
           block.type === 'footer';
 
         return (
-          <CanvasInteractiveElement
+          <div
             key={block.id}
-            elementId={elementId}
-            creativeConfigOverride={creativeConfig}
-            viewportOverride={studioViewport}
-            locked={Boolean(block.locked)}
-            selection={{
-              kind: 'block',
-              id: block.id,
-              elementId,
-              label: block.label || 'Custom Block',
-              blockId: block.id,
-            }}
-            style={{ zIndex: effectiveZ }}
+            data-layout-element={elementId}
+            style={{ ...savedLayoutStyle, zIndex: effectiveZ }}
             className={maxWidthClass}
           >
             <section
               data-creative-block-id={block.id}
               data-creative-block-type={block.type}
-              onClick={handleBlockClick}
-              className={`relative transition-all duration-150 ${containerProps.className} ${
-                block.enabled === false ? 'opacity-50' : ''
-              }`}
+              className={`relative transition-all duration-150 ${containerProps.className}`}
               style={{
                 ...containerProps.inlineStyle,
                 ...(resolvedBlockBg ? { backgroundColor: resolvedBlockBg } : {}),
@@ -282,70 +216,6 @@ export const CreativeCustomBlockRenderer: React.FC<
                   : {}),
               }}
             >
-              {/* Interactive Canvas Block Quick Actions (Right side) */}
-              {interactive && isSelected && (
-                <div
-                  data-canvas-ui="true"
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute -top-8 right-0 z-40 inline-flex items-center gap-1 rounded-lg bg-[#782F40] px-2 py-1 text-[10px] font-semibold text-white shadow-md"
-                >
-                  {block.locked && <Lock className="w-3 h-3 text-amber-200" />}
-                  {!block.locked && (
-                    <>
-                      {onMoveBlock && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onMoveBlock(block.id, -1)}
-                            title="Move Block Up"
-                            className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
-                          >
-                            <ArrowUp className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onMoveBlock(block.id, 1)}
-                            title="Move Block Down"
-                            className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
-                          >
-                            <ArrowDown className="w-3 h-3" />
-                          </button>
-                        </>
-                      )}
-                      {onDuplicateBlock && (
-                        <button
-                          type="button"
-                          onClick={() => onDuplicateBlock(block.id)}
-                          title="Duplicate Block"
-                          className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
-                      )}
-                      {onToggleBlockVisibility && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleBlockVisibility(block.id)}
-                          title="Hide Block"
-                          className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
-                        >
-                          <EyeOff className="w-3 h-3" />
-                        </button>
-                      )}
-                      {onRemoveBlock && (
-                        <button
-                          type="button"
-                          onClick={() => onRemoveBlock(block.id)}
-                          title="Remove Block"
-                          className="p-0.5 rounded hover:bg-red-500/80 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
 
               {/* 1. HEADING / CELEBRATION NAME / HONOREE NAMES / DATE */}
               {(block.type === 'heading' ||
@@ -374,43 +244,21 @@ export const CreativeCustomBlockRenderer: React.FC<
 
                 return (
                   <div className="py-3 px-4 text-center">
-                    {interactive && isSelected && !block.locked && onUpdateBlockText ? (
-                      <input
-                        type="text"
-                        value={block.headingText ?? defaultText}
-                        onChange={(e) =>
-                          onUpdateBlockText(block.id, 'headingText', e.target.value)
-                        }
-                        aria-label={`Edit ${block.label}`}
-                        className={`w-full bg-transparent border-b border-dashed border-[#782F40]/60 focus:outline-none text-center ${
-                          block.type === 'celebration_name' || block.type === 'celebration_date'
-                            ? bodyFontClass
-                            : headingFontClass
-                        } ${sizeDefault} ${textProps.className}`}
-                        style={{
-                          color:
-                            block.textColor ||
-                            (block.type === 'honoree_names' ? textColor : primaryColor),
-                          ...textProps.inlineStyle,
-                        }}
-                      />
-                    ) : (
-                      <h3
-                        className={`${
-                          block.type === 'celebration_name' || block.type === 'celebration_date'
-                            ? bodyFontClass
-                            : headingFontClass
-                        } ${sizeDefault} ${textProps.className}`}
-                        style={{
-                          color:
-                            block.textColor ||
-                            (block.type === 'honoree_names' ? textColor : primaryColor),
-                          ...textProps.inlineStyle,
-                        }}
-                      >
-                        {displayVal}
-                      </h3>
-                    )}
+                    <h3
+                      className={`${
+                        block.type === 'celebration_name' || block.type === 'celebration_date'
+                          ? bodyFontClass
+                          : headingFontClass
+                      } ${sizeDefault} ${textProps.className}`}
+                      style={{
+                        color:
+                          block.textColor ||
+                          (block.type === 'honoree_names' ? textColor : primaryColor),
+                        ...textProps.inlineStyle,
+                      }}
+                    >
+                      {displayVal}
+                    </h3>
                   </div>
                 );
               })()}
@@ -418,25 +266,12 @@ export const CreativeCustomBlockRenderer: React.FC<
               {/* 2. PARAGRAPH BLOCK */}
               {block.type === 'paragraph' && (
                 <div className="py-3 px-4 max-w-2xl mx-auto">
-                  {interactive && isSelected && !block.locked && onUpdateBlockText ? (
-                    <textarea
-                      rows={3}
-                      value={block.bodyText || ''}
-                      onChange={(e) =>
-                        onUpdateBlockText(block.id, 'bodyText', e.target.value)
-                      }
-                      aria-label="Edit Paragraph Block Text"
-                      className={`w-full bg-white/60 rounded-xl border border-dashed border-[#782F40]/60 p-3 focus:outline-none ${bodyFontClass} text-sm sm:text-base leading-relaxed ${textProps.className}`}
-                      style={{ color: resolvedBlockTextCol, ...textProps.inlineStyle }}
-                    />
-                  ) : (
-                    <p
-                      className={`${bodyFontClass} text-sm sm:text-base leading-relaxed ${textProps.className}`}
-                      style={{ color: resolvedBlockTextCol, ...textProps.inlineStyle }}
-                    >
-                      {block.bodyText}
-                    </p>
-                  )}
+                  <p
+                    className={`${bodyFontClass} text-sm sm:text-base leading-relaxed ${textProps.className}`}
+                    style={{ color: resolvedBlockTextCol, ...textProps.inlineStyle }}
+                  >
+                    {block.bodyText}
+                  </p>
                 </div>
               )}
 
@@ -619,43 +454,18 @@ export const CreativeCustomBlockRenderer: React.FC<
                       block.photoLayout === 'image-right' ? 'md:order-1' : ''
                     }`}
                   >
-                    {interactive && isSelected && !block.locked && onUpdateBlockText ? (
-                      <>
-                        <input
-                          type="text"
-                          value={block.headingText || ''}
-                          onChange={(e) =>
-                            onUpdateBlockText(block.id, 'headingText', e.target.value)
-                          }
-                          className={`w-full bg-transparent border-b border-dashed border-[#782F40]/60 focus:outline-none ${headingFontClass} text-2xl font-semibold`}
-                          style={{ color: primaryColor }}
-                        />
-                        <textarea
-                          rows={3}
-                          value={block.bodyText || ''}
-                          onChange={(e) =>
-                            onUpdateBlockText(block.id, 'bodyText', e.target.value)
-                          }
-                          className={`w-full bg-white/60 rounded-lg border border-dashed border-[#782F40]/60 p-2.5 focus:outline-none ${bodyFontClass} text-sm leading-relaxed`}
-                          style={{ color: resolvedBlockTextCol }}
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <h4
-                          className={`${headingFontClass} text-2xl sm:text-3xl font-semibold ${textProps.className}`}
-                          style={{ color: primaryColor, ...textProps.inlineStyle }}
-                        >
-                          {block.headingText}
-                        </h4>
-                        <p
-                          className={`${bodyFontClass} text-sm sm:text-base leading-relaxed opacity-90`}
-                          style={{ color: resolvedBlockTextCol }}
-                        >
-                          {block.bodyText}
-                        </p>
-                      </>
-                    )}
+                    <h4
+                      className={`${headingFontClass} text-2xl sm:text-3xl font-semibold ${textProps.className}`}
+                      style={{ color: primaryColor, ...textProps.inlineStyle }}
+                    >
+                      {block.headingText}
+                    </h4>
+                    <p
+                      className={`${bodyFontClass} text-sm sm:text-base leading-relaxed opacity-90`}
+                      style={{ color: resolvedBlockTextCol }}
+                    >
+                      {block.bodyText}
+                    </p>
                   </div>
                 </div>
               )}
@@ -693,16 +503,7 @@ export const CreativeCustomBlockRenderer: React.FC<
 
               {/* 6. SPACER BLOCK */}
               {block.type === 'spacer' && (
-                <div
-                  style={{ height: `${block.spacerHeightPx || 48}px` }}
-                  className={
-                    interactive
-                      ? 'border border-dashed border-[#B89A5E]/45 rounded-lg flex items-center justify-center text-[11px] text-[#782F40]/70'
-                      : ''
-                  }
-                >
-                  {interactive && <span>Spacer · {block.spacerHeightPx || 48}px</span>}
-                </div>
+                <div style={{ height: `${block.spacerHeightPx || 48}px` }} />
               )}
 
               {/* 6B. CUSTOM CONTAINER BLOCK */}
@@ -718,46 +519,21 @@ export const CreativeCustomBlockRenderer: React.FC<
                         : undefined,
                   }}
                 >
-                  {interactive && isSelected && !block.locked && onUpdateBlockText ? (
-                    <>
-                      <input
-                        type="text"
-                        value={block.headingText || ''}
-                        onChange={(e) =>
-                          onUpdateBlockText(block.id, 'headingText', e.target.value)
-                        }
-                        className={`w-full bg-transparent border-b border-dashed border-[#782F40]/60 focus:outline-none text-center ${headingFontClass} text-2xl font-semibold`}
-                        style={{ color: primaryColor }}
-                      />
-                      <textarea
-                        rows={2}
-                        value={block.bodyText || ''}
-                        onChange={(e) =>
-                          onUpdateBlockText(block.id, 'bodyText', e.target.value)
-                        }
-                        className={`w-full bg-white/60 rounded-lg border border-dashed border-[#782F40]/60 p-2 text-center ${bodyFontClass} text-sm`}
-                        style={{ color: resolvedBlockTextCol }}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      {block.headingText && (
-                        <h4
-                          className={`${headingFontClass} text-2xl font-semibold ${textProps.className}`}
-                          style={{ color: primaryColor, ...textProps.inlineStyle }}
-                        >
-                          {block.headingText}
-                        </h4>
-                      )}
-                      {block.bodyText && (
-                        <p
-                          className={`${bodyFontClass} text-sm opacity-90 max-w-2xl mx-auto leading-relaxed`}
-                          style={{ color: resolvedBlockTextCol }}
-                        >
-                          {block.bodyText}
-                        </p>
-                      )}
-                    </>
+                  {block.headingText && (
+                    <h4
+                      className={`${headingFontClass} text-2xl font-semibold ${textProps.className}`}
+                      style={{ color: primaryColor, ...textProps.inlineStyle }}
+                    >
+                      {block.headingText}
+                    </h4>
+                  )}
+                  {block.bodyText && (
+                    <p
+                      className={`${bodyFontClass} text-sm opacity-90 max-w-2xl mx-auto leading-relaxed`}
+                      style={{ color: resolvedBlockTextCol }}
+                    >
+                      {block.bodyText}
+                    </p>
                   )}
                 </div>
               )}
@@ -775,11 +551,7 @@ export const CreativeCustomBlockRenderer: React.FC<
                   )}
                   <button
                     type="button"
-                    onClick={(e) => {
-                      if (interactive) {
-                        handleBlockClick(e);
-                        return;
-                      }
+                    onClick={() => {
                       if (onNavigateTargetSection && block.buttonTargetSection) {
                         onNavigateTargetSection(block.buttonTargetSection);
                       }
@@ -985,21 +757,9 @@ export const CreativeCustomBlockRenderer: React.FC<
                 )
               )}
             </section>
-          </CanvasInteractiveElement>
+          </div>
         );
       })}
-
-      {interactive && !singleBlock && (
-        <div className="flex justify-center py-1">
-          <button
-            type="button"
-            onClick={() => onInsertBlockAtSlot?.(slot)}
-            className="px-3.5 py-1.5 rounded-full border border-dashed border-[#B89A5E] bg-[#FAF7F2]/90 hover:bg-[#782F40] hover:text-white text-[#782F40] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <span>+ Add Custom Block</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 };

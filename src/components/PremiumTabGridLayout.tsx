@@ -21,11 +21,7 @@ import { OptimizedPicture } from './OptimizedPicture';
 import { CelebrationSectionTile } from './CelebrationSectionTile';
 import { LiquidAmbientCanvas } from './LiquidBackdrop';
 import { HeroDesignRenderer } from './HeroDesignRenderer';
-import { CanvasInteractiveElement } from './studio/CanvasInteractiveElement';
-import type {
-  CreativeSelectionDescriptor,
-  EditableTextFieldKey,
-} from '../utils/creativeStudioEngine';
+import { resolveCreativeElementLayoutProps } from '../utils/creativeStudioEngine';
 
 export interface PremiumTabGridLayoutProps {
   demoData: DemoWeddingData;
@@ -69,10 +65,6 @@ export interface PremiumTabGridLayoutProps {
   renderFooterSection: () => React.ReactNode;
   renderExpandedSectionBody: (sectionId: WebsiteSectionId) => React.ReactNode;
   renderOrnamentMotif?: () => React.ReactNode;
-  isCreativeCanvas?: boolean;
-  selectedCreativeElementId?: string | null;
-  onSelectCreativeElement?: (selection: CreativeSelectionDescriptor) => void;
-  onInlineTextUpdate?: (fieldKey: EditableTextFieldKey, value: string) => void;
   renderCustomBlocksSlot?: (
     slot: 'after_hero' | 'before_wishlist' | 'after_wishlist' | 'before_footer'
   ) => React.ReactNode;
@@ -117,12 +109,13 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
   renderFooterSection,
   renderExpandedSectionBody,
   renderOrnamentMotif,
-  isCreativeCanvas = false,
-  selectedCreativeElementId = null,
-  onSelectCreativeElement,
-  onInlineTextUpdate,
   renderCustomBlocksSlot,
 }) => {
+  const wishlistLayoutStyle = resolveCreativeElementLayoutProps(
+    resolvedConfig.creativeStudio,
+    'section:wishlist',
+    studioViewport
+  ).wrapperStyle;
   const { blockATiles, blockCTiles } = getPremiumTabGridTileGroups(modularTileSections);
   const heroTransform = resolvedConfig.heroImageTransform;
   const heroZoom = (heroTransform?.zoomPct ?? 100) / 100;
@@ -217,10 +210,6 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
                 studioViewport={studioViewport}
                 onStudioSectionSelect={onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined}
                 renderOrnamentMotif={renderOrnamentMotif}
-                isCreativeCanvas={isCreativeCanvas}
-                selectedCreativeElementId={selectedCreativeElementId}
-                onSelectCreativeElement={onSelectCreativeElement}
-                onInlineTextUpdate={onInlineTextUpdate}
               />
               {blockATiles.length > 0 && (
                 <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-9 sm:pb-11">
@@ -527,23 +516,15 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               Full-width directly visible immediately below Block A & above Block C
              ================================================================ */}
           {showWishlistBlock && (
-            <CanvasInteractiveElement
-              elementId="section:wishlist"
-              creativeConfigOverride={resolvedConfig.creativeStudio}
-              viewportOverride={studioViewport}
-              enableResize={false}
-              selection={{
-                kind: 'section',
-                elementId: 'section:wishlist',
-                sectionId: 'wishlist',
-                label: 'Gift Wishlist Section',
-              }}
+            <div
+              data-layout-element="section:wishlist"
+              style={Object.keys(wishlistLayoutStyle).length > 0 ? wishlistLayoutStyle : undefined}
             >
               <div
                 id="sec-wishlist"
                 data-layout-block="block-b-wishlist"
                 onClick={() => {
-                  if (!isCreativeCanvas && isStudioPreview) onStudioSectionSelect?.('wishlist');
+                  if (isStudioPreview) onStudioSectionSelect?.('wishlist');
                 }}
                 className={
                   isStudioPreview && onStudioSectionSelect
@@ -553,7 +534,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               >
                 {renderWishlistSection()}
               </div>
-            </CanvasInteractiveElement>
+            </div>
           )}
 
           {/* Custom Blocks Slot: After Wishlist */}

@@ -745,13 +745,13 @@ export const WeddingCardCanvasPreview: React.FC<WeddingCardCanvasPreviewProps> =
             className="pointer-events-none absolute inset-0 overflow-hidden z-0"
           >
             <div
-              className="shagun-liquid-blob-a absolute -top-14 -right-14 w-56 h-56 blur-2xl opacity-35"
+              className="rounded-full absolute -top-14 -right-14 w-56 h-56 blur-2xl opacity-35"
               style={{
                 background: `radial-gradient(circle, ${gold}55 0%, transparent 72%)`,
               }}
             />
             <div
-              className="shagun-liquid-blob-b absolute -bottom-16 -left-12 w-52 h-52 blur-2xl opacity-30"
+              className="rounded-full absolute -bottom-16 -left-12 w-52 h-52 blur-2xl opacity-30"
               style={{
                 background: `radial-gradient(circle, ${gold}44 0%, transparent 72%)`,
               }}

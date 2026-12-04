@@ -27,7 +27,6 @@ import {
   ExternalLink,
   Calendar,
   LayoutGrid,
-  Wand2,
 } from 'lucide-react';
 import {
   MapPin,
@@ -53,8 +52,6 @@ import type {
 import { SHAGUNLY_IMAGES, WISHLIST_CATEGORIES } from '../data/shagunlyData';
 import {
   ALL_WEBSITE_THEMES,
-  type WebsiteAnimationId,
-  type WebsiteBackgroundPresetId,
 } from '../data/websiteThemes';
 import {
   ALL_WEBSITE_DESIGN_PRESETS,
@@ -76,7 +73,6 @@ import { DemoWeddingView } from './DemoWeddingView';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
-import { CreativeStudioWorkspace } from './studio/CreativeStudioWorkspace';
 import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
 import {
   WEBSITE_SECTION_CATALOG,
@@ -91,17 +87,9 @@ import {
   normalizeWishlistAppearanceConfig,
 } from '../utils/websiteStudioEngine';
 import {
-  DEFAULT_HERO_TRANSFORM,
-  DEFAULT_COUPLE_TRANSFORM,
-  type WizardStudioDraft,
-} from '../utils/studioWizardModel';
-import {
   DEFAULT_CREATIVE_STUDIO_CONFIG,
-  getSavedPreferredStudioMode,
-  savePreferredStudioMode,
   hasManualCustomisations,
   normalizeCreativeStudioConfig,
-  type StudioEditingMode,
 } from '../utils/creativeStudioEngine';
 import {
   HEADER_IDENTITY_MODES,
@@ -330,11 +318,6 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
   );
   const [appearanceSubTab, setAppearanceSubTab] = useState<AppearanceSubTabId>(() =>
     resolveInitialAppearanceSubTab(initialTool)
-  );
-  const [studioMode, setStudioMode] = useState<StudioEditingMode>(() =>
-    activeDraft.themeConfig?.creativeStudio?.lastEditedMode === 'creative_studio'
-      ? 'manual'
-      : getSavedPreferredStudioMode('template')
   );
   const [pendingDesignPreset, setPendingDesignPreset] = useState<WebsiteDesignPresetSpec | null>(null);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
@@ -668,7 +651,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                 compositionType: preset.compositionType,
                 isBlankCanvas: false,
                 manualStartOption: 'auto_design',
-                lastEditedMode: studioMode === 'manual' ? 'creative_studio' : 'quick_builder',
+                lastEditedMode: 'quick_builder',
               },
         },
       };
@@ -676,8 +659,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     setAnimationTriggerKey((k) => k + 1);
     onNotify(
       keepCustomisations
-        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}) while keeping manual edits.`
-        : `Applied "${preset.name}" complete Auto Design (${preset.compositionLabel}).`
+        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}) while keeping saved customisations.`
+        : `Applied "${preset.name}" website design (${preset.compositionLabel}).`
     );
   };
 
@@ -727,7 +710,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         },
         creativeStudio: {
           ...DEFAULT_CREATIVE_STUDIO_CONFIG,
-          lastEditedMode: studioMode === 'manual' ? 'creative_studio' : 'quick_builder',
+          lastEditedMode: 'quick_builder',
         },
       },
     }));
@@ -1102,321 +1085,15 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     }));
   };
 
-  const handleSwitchStudioMode = (nextMode: StudioEditingMode) => {
-    savePreferredStudioMode(nextMode);
-    setStudioMode(nextMode);
-    commitSnapshotUpdate((prev) => ({
-      ...prev,
-      themeConfig: {
-        ...prev.themeConfig,
-        creativeStudio: {
-          ...normalizeCreativeStudioConfig(prev.themeConfig.creativeStudio),
-          lastEditedMode: nextMode === 'manual' ? 'creative_studio' : 'quick_builder',
-        },
-      },
-    }));
-  };
-
-  const manualWorkspaceDraft: WizardStudioDraft = useMemo(() => {
-    const tSpec = activeThemeSpecForIdentity;
-    const wishSec = (snapshot.themeConfig.sections || []).find((s) => s.id === 'wishlist');
-    return {
-      celebrationCategory: snapshot.celebrationCategory,
-      celebrationTitle:
-        snapshot.themeConfig.celebrationTitle || activeCategoryProfile.shortTag,
-      email: '',
-      partnerOne: snapshot.partnerOne,
-      partnerTwo: isDualHonoree ? snapshot.partnerTwo : '',
-      weddingDate: snapshot.weddingDate,
-      weddingDateIso: '',
-      celebrationTime: '7:00 PM Onwards',
-      city: snapshot.city,
-      customSlug: snapshot.slug,
-      slugTouchedManually: true,
-      selectedThemeId: snapshot.themeId,
-      designPresetId: snapshot.themeConfig.designPresetId,
-      compositionType: snapshot.themeConfig.compositionType,
-      navStyle: snapshot.themeConfig.navStyle,
-      countdownStyle: snapshot.themeConfig.countdownStyle,
-      footerVariant: snapshot.themeConfig.footerVariant,
-      heroImageWidthMode: snapshot.themeConfig.heroImageWidthMode,
-      primaryColor: snapshot.themeConfig.primaryColor || tSpec.primaryColor,
-      accentColor: snapshot.themeConfig.accentColor || tSpec.accentColor,
-      secondaryAccentColor:
-        snapshot.themeConfig.secondaryAccentColor ||
-        tSpec.secondaryAccentColor ||
-        tSpec.accentColor,
-      canvasBg: snapshot.themeConfig.canvasBg || tSpec.canvasBg,
-      websiteLayout: resolveEffectiveWebsiteLayout(snapshot.themeConfig),
-      fontPairing: snapshot.themeConfig.fontPairing || tSpec.defaultFontPairing,
-      fontScale: snapshot.themeConfig.fontScale || 'balanced',
-      coverLayout: snapshot.themeConfig.coverLayout || tSpec.defaultCoverLayout,
-      buttonStyle: snapshot.themeConfig.buttonStyle || 'rounded',
-      cardStyle: snapshot.themeConfig.cardStyle || 'elevated',
-      sectionSpacing: snapshot.themeConfig.sectionSpacing || 'balanced',
-      animationsEnabled: snapshot.themeConfig.animationsEnabled ?? true,
-      animationId: (snapshot.themeConfig.animationId ||
-        tSpec.defaultAnimationId ||
-        'soft-reveal') as WebsiteAnimationId,
-      backgroundStyleType:
-        snapshot.themeConfig.backgroundConfig?.styleType ||
-        (snapshot.themeConfig.backgroundConfig?.customImageUrl ? 'custom_image' : 'solid'),
-      backgroundPresetId: (snapshot.themeConfig.backgroundConfig?.presetId ||
-        tSpec.defaultBackgroundPreset ||
-        'clean-ivory') as WebsiteBackgroundPresetId,
-      backgroundGradientCss: snapshot.themeConfig.backgroundConfig?.gradientCss,
-      backgroundPatternScalePct:
-        snapshot.themeConfig.backgroundConfig?.patternScalePct ?? 100,
-      backgroundPosition:
-        snapshot.themeConfig.backgroundConfig?.backgroundPosition || 'center',
-      backgroundOpacityPct: snapshot.themeConfig.backgroundConfig?.opacityPct ?? 100,
-      customBackgroundImageUrl:
-        snapshot.themeConfig.backgroundConfig?.customImageUrl || '',
-      musicEnabled: Boolean(snapshot.themeConfig.musicConfig?.enabled),
-      musicTrackId: snapshot.themeConfig.musicConfig?.trackId || 'shehnai-morning',
-      heroDesignId: snapshot.themeConfig.heroDesignId || 'classic-elegance',
-      heroPhotoFrameId: snapshot.themeConfig.heroPhotoFrameId || 'royal-arch',
-      heroDividerId: snapshot.themeConfig.heroDividerId || 'lotus-crest',
-      heroTagline: snapshot.themeConfig.heroTagline || '',
-      heroAnimatedDivider: Boolean(snapshot.themeConfig.heroAnimatedDivider),
-      heroPhotoPlacement: snapshot.themeConfig.heroPhotoPlacement || 'auto',
-      heroDecorIntensity: snapshot.themeConfig.heroDecorIntensity || 'balanced',
-      heroImage: snapshot.heroImage,
-      coupleImage: snapshot.coupleImage,
-      heroImageTransform:
-        snapshot.themeConfig.heroImageTransform || { ...DEFAULT_HERO_TRANSFORM },
-      coupleImageTransform:
-        snapshot.themeConfig.coupleImageTransform || { ...DEFAULT_COUPLE_TRANSFORM },
-      welcomeNote: snapshot.welcomeNote,
-      storyExcerpt: snapshot.storyExcerpt,
-      fullStory: snapshot.fullStory,
-      thankYouNote: snapshot.thankYouNote,
-      milestones: snapshot.milestones,
-      gallery: snapshot.gallery,
-      sections: snapshot.themeConfig.sections || [],
-      visibility: snapshot.privacy.visibility,
-      hideVenue: snapshot.privacy.hideVenue,
-      hideTargetAmounts: snapshot.privacy.hideTargetAmounts,
-      hideContributionProgress: snapshot.privacy.hideContributionProgress,
-      hideContributorNamesPublicly: snapshot.privacy.hideContributorNamesPublicly,
-      disableGuestbook: snapshot.privacy.disableGuestbook,
-      guestbookModerationEnabled: snapshot.privacy.guestbookModerationEnabled,
-      hideShagunShriBranding: Boolean(snapshot.themeConfig.hideShagunShriBranding),
-      websiteIdentity: currentIdentity,
-      venue: snapshot.venue,
-      venueDirectionsNote: snapshot.themeConfig.venueDirectionsNote || '',
-      venueMapQuery: snapshot.themeConfig.venueMapQuery || '',
-      events: snapshot.events,
-      wishlistEnabled: wishSec ? wishSec.enabled : true,
-      wishlistGoals: activeWedding.wishlist || [],
-      wishlistAppearance: normalizeWishlistAppearanceConfig(
-        snapshot.themeConfig.wishlistAppearance
-      ),
-      creativeStudio: normalizeCreativeStudioConfig(snapshot.themeConfig.creativeStudio),
-    };
-  }, [
-    snapshot,
-    activeWedding,
-    activeCategoryProfile,
-    activeThemeSpecForIdentity,
-    isDualHonoree,
-    currentIdentity,
-  ]);
-
-  const handleUpdateManualDraft = (
-    updater: (prev: WizardStudioDraft) => WizardStudioDraft
-  ) => {
-    const next = updater(manualWorkspaceDraft);
-    commitSnapshotUpdate((prev) => ({
-      ...prev,
-      partnerOne: next.partnerOne,
-      partnerTwo: next.partnerTwo,
-      weddingDate: next.weddingDate,
-      city: next.city,
-      venue: next.venue,
-      slug: next.customSlug,
-      celebrationCategory: next.celebrationCategory,
-      welcomeNote: next.welcomeNote,
-      thankYouNote: next.thankYouNote,
-      storyExcerpt: next.storyExcerpt,
-      fullStory: next.fullStory,
-      heroImage: next.heroImage,
-      coupleImage: next.coupleImage,
-      events: next.events,
-      milestones: next.milestones,
-      gallery: next.gallery,
-      themeId: next.selectedThemeId,
-      privacy: {
-        ...prev.privacy,
-        visibility: next.visibility,
-        hideVenue: next.hideVenue,
-        hideTargetAmounts: next.hideTargetAmounts,
-        hideContributionProgress: next.hideContributionProgress,
-        hideContributorNamesPublicly: next.hideContributorNamesPublicly,
-        disableGuestbook: next.disableGuestbook,
-        guestbookModerationEnabled: next.guestbookModerationEnabled,
-      },
-      themeConfig: {
-        ...prev.themeConfig,
-        themeId: next.selectedThemeId,
-        designPresetId: next.designPresetId,
-        compositionType: next.compositionType as TenantThemeConfig['compositionType'],
-        navStyle: next.navStyle as TenantThemeConfig['navStyle'],
-        countdownStyle: next.countdownStyle as TenantThemeConfig['countdownStyle'],
-        footerVariant: next.footerVariant as TenantThemeConfig['footerVariant'],
-        heroImageWidthMode: next.heroImageWidthMode,
-        celebrationTitle: next.celebrationTitle,
-        primaryColor: next.primaryColor,
-        accentColor: next.accentColor,
-        secondaryAccentColor: next.secondaryAccentColor,
-        canvasBg: next.canvasBg,
-        websiteLayout: next.websiteLayout,
-        fontPairing: next.fontPairing,
-        fontScale: next.fontScale,
-        coverLayout: next.coverLayout,
-        buttonStyle: next.buttonStyle,
-        cardStyle: next.cardStyle,
-        sectionSpacing: next.sectionSpacing,
-        animationsEnabled: next.animationsEnabled,
-        animationId: next.animationId,
-        musicConfig: {
-          enabled: next.musicEnabled,
-          trackId: next.musicTrackId,
-          defaultPlaying: Boolean(prev.themeConfig.musicConfig?.defaultPlaying),
-          volumePct: prev.themeConfig.musicConfig?.volumePct ?? 45,
-        },
-        heroDesignId: next.heroDesignId,
-        heroPhotoFrameId: next.heroPhotoFrameId,
-        heroDividerId: next.heroDividerId,
-        heroTagline: next.heroTagline,
-        heroAnimatedDivider: next.heroAnimatedDivider,
-        heroPhotoPlacement: next.heroPhotoPlacement,
-        heroDecorIntensity: next.heroDecorIntensity,
-        heroImageTransform: next.heroImageTransform,
-        coupleImageTransform: next.coupleImageTransform,
-        hideShagunShriBranding: next.hideShagunShriBranding,
-        websiteIdentity: next.websiteIdentity,
-        wishlistAppearance: next.wishlistAppearance,
-        venueDirectionsNote: next.venueDirectionsNote,
-        venueMapQuery: next.venueMapQuery,
-        backgroundConfig: {
-          ...prev.themeConfig.backgroundConfig,
-          styleType:
-            next.backgroundStyleType ||
-            (next.customBackgroundImageUrl
-              ? 'custom_image'
-              : next.backgroundPresetId === 'clean-ivory'
-              ? 'solid'
-              : 'pattern'),
-          presetId: next.backgroundPresetId,
-          gradientCss: next.backgroundGradientCss,
-          patternScalePct: next.backgroundPatternScalePct ?? 100,
-          backgroundPosition: next.backgroundPosition || 'center',
-          opacityPct: next.backgroundOpacityPct ?? 100,
-          customImageUrl: next.customBackgroundImageUrl,
-          overlayColor: next.canvasBg,
-        },
-        sections: next.sections.map((sec) =>
-          sec.id === 'wishlist' ? { ...sec, enabled: next.wishlistEnabled } : sec
-        ),
-        creativeStudio: normalizeCreativeStudioConfig(next.creativeStudio),
-      },
-    }));
-  };
-
   return (
     <div className="space-y-4">
-      {/* Persistent Top Segmented Editing Mode Switch: Template Mode | Manual Mode */}
-      <div className="bg-white rounded-2xl border border-[#E4D5C3] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            role="tablist"
-            aria-label="Website Studio Editing Mode"
-            data-testid="studio-mode-switch"
-            className="inline-flex items-center p-1 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studioMode === 'template'}
-              data-testid="studio-mode-template-btn"
-              onClick={() => handleSwitchStudioMode('template')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                studioMode === 'template'
-                  ? 'bg-[#782F40] text-white shadow-xs'
-                  : 'text-[#262626]/75 hover:text-[#782F40]'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>Auto Mode</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studioMode === 'manual'}
-              data-testid="studio-mode-manual-btn"
-              onClick={() => handleSwitchStudioMode('manual')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                studioMode === 'manual'
-                  ? 'bg-[#782F40] text-white shadow-xs'
-                  : 'text-[#262626]/75 hover:text-[#782F40]'
-              }`}
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>Manual Mode</span>
-            </button>
-          </div>
-
-          <span className="text-xs text-[#262626]/75">
-            {studioMode === 'template'
-              ? 'Choose a complete website template, colour theme, photographs, and celebration details.'
-              : 'Visual canvas editor — drag, resize, layer, style elements, or start from a Blank Canvas.'}
-          </span>
-        </div>
-
-        <div className="text-[11px] font-medium text-[#782F40]">
-          Single shared draft · Switching modes preserves all edits
-        </div>
-      </div>
-
-      {studioMode === 'manual' ? (
-        <CreativeStudioWorkspace
-          draft={manualWorkspaceDraft}
-          previewWeddingData={studioPreviewWedding}
-          activePlanId={activeMembership.planId}
-          currentTierSlug={activeMembership.planId}
-          currentTierDisplayName={entitlements.planName}
-          displayHonorees={studioPreviewWedding.coupleNames}
-          urlPrefix={activeCategoryProfile.slug === 'wedding' ? 'w' : 'c'}
-          normalizedSlug={slugCheck.normalizedSlug || activeWedding.slug}
-          draftSaveStatus={hasUnsavedStudioChanges ? 'unsaved' : 'saved'}
-          isDirty={hasUnsavedStudioChanges || activeWedding.hasUnpublishedDraft}
-          canUndo={undoStack.length > 0}
-          canRedo={redoStack.length > 0}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
-          onUpdateDraft={handleUpdateManualDraft}
-          onApplyThemePreset={(themeId) => {
-            const foundIdx = enabledThemes.findIndex((t) => t.id === themeId);
-            if (foundIdx >= 0) {
-              handleSelectTheme(enabledThemes[foundIdx], foundIdx);
-            }
-          }}
-          onSaveDraft={handleSaveDraft}
-          onSwitchToQuickBuilder={() => handleSwitchStudioMode('template')}
-          onOpenFullScreenPreview={handleOpenStudioFullScreenPreview}
-          onPublishWebsite={handlePublishChanges}
-          onBackToDashboard={() => onNavigateDashboardSection('overview')}
-        />
-      ) : (
-        <>
       {/* Studio Top Bar */}
       <div className="bg-white rounded-2xl border border-[#E4D5C3] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-bold text-[#782F40]">
-                Website Customisation Studio · Auto Mode
+                Website Designer
               </span>
               <span className="text-[#262626]/40">·</span>
               <span className="font-semibold text-[#262626]">
@@ -1666,11 +1343,11 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                   </p>
                 </div>
 
-                {/* Simplified Auto Mode Sub-Tabs */}
+                {/* Design & Colour Sub-Tabs */}
                 <div className="flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#FAF7F2] border border-[#E4D5C3]">
                   {(
                     [
-                      { id: 'auto_designs', label: 'Website Templates (30)' },
+                      { id: 'auto_designs', label: 'Choose Your Design (30)' },
                       { id: 'themes', label: 'Colour Themes (23)' },
                       { id: 'cover', label: 'Cover & Photos' },
                     ] as const
@@ -3696,7 +3373,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                     Website Section Visibility &amp; Memories
                   </h3>
                   <p className="text-xs text-[#262626]/70 mt-0.5">
-                    Choose which sections appear on your celebration website. Switch to Manual Mode to reorder sections or customise layout and tile styling.
+                    Choose which sections appear on your celebration website. Your selected website design manages layout and visual flow automatically.
                   </p>
                 </div>
 
@@ -4376,8 +4053,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         <div className="xl:col-span-7 2xl:col-span-8 bg-[#FAF7F2] rounded-2xl border border-[#E4D5C3] p-3 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-[#262626]/75">
             <span className="font-semibold text-[#782F40]">
-              Live {viewport.toUpperCase()} Canvas ·{' '}
-              {previewMode === 'draft' ? 'Showing Studio Draft' : 'Showing Published Live Page'}
+              Live {viewport.toUpperCase()} Website Preview ·{' '}
+              {previewMode === 'draft' ? 'Showing Draft' : 'Showing Published Live Page'}
             </span>
             <span className="font-mono text-[11px]">
               /w/{slugCheck.normalizedSlug || activeWedding.slug}
@@ -4412,10 +4089,8 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           </div>
         </div>
       </div>
-      </>
-      )}
 
-      {/* Template / Auto Design Switching Confirmation Modal (when Manual Customisations exist) */}
+      {/* Design Switching Confirmation Modal (when saved customisations exist) */}
       {pendingDesignPreset && (
         <div
           role="dialog"
@@ -4428,7 +4103,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
               Apply &ldquo;{pendingDesignPreset.name}&rdquo; Design?
             </h3>
             <p className="text-xs text-[#262626]/75 leading-relaxed">
-              You have manual visual customisations in this design. Choose whether to apply the new design while keeping your manual edits, or reset cleanly to the new design defaults.
+              You have saved customisations on this website. Choose whether to apply this design while keeping your existing customisations, or reset cleanly to the new design defaults.
             </p>
             <div className="space-y-2 pt-1">
               <button

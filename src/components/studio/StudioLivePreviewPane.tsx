@@ -170,7 +170,7 @@ export const StudioLivePreviewPane: React.FC<StudioLivePreviewPaneProps> = ({
             </button>
           )}
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#262626] whitespace-nowrap">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
             <span>Live Preview</span>
           </div>
           <span className="text-[11px] text-[#262626]/65 truncate hidden xl:inline">

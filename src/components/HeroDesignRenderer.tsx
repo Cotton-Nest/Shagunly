@@ -10,6 +10,10 @@ import {
   type HeroDividerId,
   type HeroPhotoFrameId,
 } from '../data/heroDesigns';
+import {
+  resolveWebsiteDesignPresetSpec,
+  type WebsiteCompositionType,
+} from '../data/websiteDesignPresets';
 import type { CelebrationCountdownSnapshot, SupportedLanguageCode } from '../utils/phase5EngagementEngine';
 import { tLabel } from '../utils/phase5EngagementEngine';
 import { getRelativeContrastRatio } from '../utils/websiteStudioEngine';
@@ -23,16 +27,10 @@ import { LiquidAmbientCanvas } from './LiquidBackdrop';
 import { OptimizedPicture } from './OptimizedPicture';
 import { getImageObjectPositionCss } from '../services/cloudinary';
 import {
+  resolveCreativeElementLayoutProps,
   resolveCreativeTextStyleProps,
   resolveCreativeSectionStyleProps,
-  type CreativeSelectionDescriptor,
-  type EditableTextFieldKey,
 } from '../utils/creativeStudioEngine';
-import {
-  resolveWebsiteDesignPresetSpec,
-  type WebsiteCompositionType,
-} from '../data/websiteDesignPresets';
-import { CanvasInteractiveElement } from './studio/CanvasInteractiveElement';
 
 export interface HeroDesignRendererProps {
   demoData: DemoWeddingData;
@@ -61,10 +59,6 @@ export interface HeroDesignRendererProps {
   studioViewport?: 'desktop' | 'tablet' | 'mobile';
   onStudioSectionSelect?: (sectionId: 'hero') => void;
   renderOrnamentMotif?: () => React.ReactNode;
-  isCreativeCanvas?: boolean;
-  selectedCreativeElementId?: string | null;
-  onSelectCreativeElement?: (selection: CreativeSelectionDescriptor) => void;
-  onInlineTextUpdate?: (fieldKey: EditableTextFieldKey, value: string) => void;
 }
 
 const OccasionKicker: React.FC<{
@@ -284,13 +278,12 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
   studioViewport = 'desktop',
   onStudioSectionSelect,
   renderOrnamentMotif,
-  isCreativeCanvas = false,
-  selectedCreativeElementId = null,
-  onSelectCreativeElement,
-  onInlineTextUpdate,
 }) => {
-  const [inlineEditingField, setInlineEditingField] = React.useState<EditableTextFieldKey | null>(null);
   const creativeConfig = resolvedConfig.creativeStudio;
+  const getSavedElementStyle = (elementId: string): React.CSSProperties | undefined => {
+    const resolved = resolveCreativeElementLayoutProps(creativeConfig, elementId, studioViewport);
+    return Object.keys(resolved.wrapperStyle).length > 0 ? resolved.wrapperStyle : undefined;
+  };
   const basePhotoOverride = creativeConfig?.photoStyles?.heroImage;
   const devPhotoOverride = studioViewport
     ? creativeConfig?.deviceOverrides?.[studioViewport]?.photoStyles?.heroImage
@@ -517,18 +510,10 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       {spec.monogramPlacement === 'top-center' || spec.monogramPlacement === 'top-left' ? (
         <div className={`flex ${align === 'left' ? 'justify-start' : 'justify-center'} items-center gap-3`}>
           {identityConfig.headerMode !== 'none' && !isLayerHidden('layer:monogram') && (
-            <CanvasInteractiveElement
-              elementId="layer:monogram"
-              creativeConfigOverride={creativeConfig}
-              viewportOverride={studioViewport}
-              enableResize={false}
-              inlineBlock
-              selection={{
-                kind: 'section',
-                elementId: 'layer:monogram',
-                sectionId: 'welcome',
-                label: 'Monogram',
-              }}
+            <div
+              data-layout-element="layer:monogram"
+              className="inline-block"
+              style={getSavedElementStyle('layer:monogram')}
             >
               <div data-creative-element="layer:monogram" className="rounded-full">
                 <HeroMonogramBadge
@@ -538,7 +523,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                   darkSurface={isDarkHeroStage}
                 />
               </div>
-            </CanvasInteractiveElement>
+            </div>
           )}
           {renderOrnamentMotif && decorIntensity !== 'minimal' && !isLayerHidden('layer:decorative_elements') && (
             <div className="inline-flex">{renderOrnamentMotif()}</div>
@@ -554,166 +539,71 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         )
       )}
 
-      <CanvasInteractiveElement
-        elementId="text:celebrationTitle"
-        creativeConfigOverride={creativeConfig}
-        viewportOverride={studioViewport}
-        selection={{
-          kind: 'text',
-          elementId: 'text:celebrationTitle',
-          textFieldKey: 'celebrationTitle',
-          sectionId: 'welcome',
-          label: 'Celebration Title',
-        }}
+      <div
+        data-layout-element="text:celebrationTitle"
+        style={getSavedElementStyle('text:celebrationTitle')}
       >
         <div
           data-creative-element="text:celebrationTitle"
-          onDoubleClick={(e) => {
-            if (!isCreativeCanvas || !onInlineTextUpdate) return;
-            e.stopPropagation();
-            setInlineEditingField('celebrationTitle');
-          }}
           className={`${align === 'left' ? 'flex justify-start' : 'flex justify-center'} ${titleStyleProps.className}`}
           style={titleStyleProps.style}
         >
-          {isCreativeCanvas && inlineEditingField === 'celebrationTitle' ? (
-            <input
-              type="text"
-              value={occasionDisplay}
-              onChange={(e) => onInlineTextUpdate?.('celebrationTitle', e.target.value)}
-              onBlur={() => setInlineEditingField(null)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
-              }}
-              autoFocus
-              aria-label="Edit celebration title inline"
-              className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-xs font-bold uppercase tracking-wider text-center"
-            />
-          ) : (
-            <OccasionKicker
-              treatment={spec.occasionTreatment}
-              label={occasionDisplay}
-              accentColor={accentColor}
-              darkSurface={isDarkHeroStage}
-            />
-          )}
-        </div>
-      </CanvasInteractiveElement>
-
-      <CanvasInteractiveElement
-        elementId="text:coupleNames"
-        creativeConfigOverride={creativeConfig}
-        viewportOverride={studioViewport}
-        selection={{
-          kind: 'text',
-          elementId: 'text:coupleNames',
-          textFieldKey: 'coupleNames',
-          sectionId: 'welcome',
-          label: 'Honoree / Couple Names',
-        }}
-      >
-        {isCreativeCanvas && inlineEditingField === 'coupleNames' ? (
-          <input
-            type="text"
-            value={demoData.coupleNames}
-            onChange={(e) => onInlineTextUpdate?.('coupleNames', e.target.value)}
-            onBlur={() => setInlineEditingField(null)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
-            }}
-            autoFocus
-            aria-label="Edit honoree or couple names inline"
-            className={`w-full px-3 py-1.5 rounded-xl border-2 border-[#782F40] bg-white/95 text-[#1C1412] ${headingFontClass} text-3xl sm:text-4xl font-bold ${
-              align === 'left' ? 'text-left' : 'text-center'
-            }`}
+          <OccasionKicker
+            treatment={spec.occasionTreatment}
+            label={occasionDisplay}
+            accentColor={accentColor}
+            darkSurface={isDarkHeroStage}
           />
-        ) : (
-          <h1
-            data-creative-element="text:coupleNames"
-            onClick={(e) => {
-              if (!isCreativeCanvas && isStudioPreview) {
-                e.stopPropagation();
-                onStudioSectionSelect?.('hero');
-              }
-            }}
-            onDoubleClick={(e) => {
-              if (!isCreativeCanvas || !onInlineTextUpdate) return;
-              e.stopPropagation();
-              setInlineEditingField('coupleNames');
-            }}
-            className={`${coupleNamesStyleProps.className || headingFontClass} ${
-              isCompactMobile
-                ? 'text-3xl sm:text-4xl'
-                : isSplitHorizontal
-                ? 'text-4xl sm:text-5xl'
-                : 'text-4xl sm:text-5xl md:text-6xl'
-            } font-bold tracking-tight leading-[1.07]`}
-            style={{
-              color: isDarkHeroStage ? '#FFFFFF' : textColor,
-              ...coupleNamesStyleProps.style,
-            }}
-            title={isCreativeCanvas ? 'Drag Move handle, resize corners, or double-click to edit names' : undefined}
-          >
-            {demoData.coupleNames}
-          </h1>
-        )}
-      </CanvasInteractiveElement>
+        </div>
+      </div>
 
-      {(resolvedConfig.heroTagline || isCreativeCanvas) && (
-        <CanvasInteractiveElement
-          elementId="text:heroTagline"
-          creativeConfigOverride={creativeConfig}
-          viewportOverride={studioViewport}
-          selection={{
-            kind: 'text',
-            elementId: 'text:heroTagline',
-            textFieldKey: 'heroTagline',
-            sectionId: 'welcome',
-            label: 'Hero Tagline',
+      <div
+        data-layout-element="text:coupleNames"
+        style={getSavedElementStyle('text:coupleNames')}
+      >
+        <h1
+          data-creative-element="text:coupleNames"
+          onClick={(e) => {
+            if (isStudioPreview) {
+              e.stopPropagation();
+              onStudioSectionSelect?.('hero');
+            }
+          }}
+          className={`${coupleNamesStyleProps.className || headingFontClass} ${
+            isCompactMobile
+              ? 'text-3xl sm:text-4xl'
+              : isSplitHorizontal
+              ? 'text-4xl sm:text-5xl'
+              : 'text-4xl sm:text-5xl md:text-6xl'
+          } font-bold tracking-tight leading-[1.07]`}
+          style={{
+            color: isDarkHeroStage ? '#FFFFFF' : textColor,
+            ...coupleNamesStyleProps.style,
           }}
         >
-          {isCreativeCanvas && inlineEditingField === 'heroTagline' ? (
-            <input
-              type="text"
-              value={resolvedConfig.heroTagline || ''}
-              placeholder="Add a celebration tagline..."
-              onChange={(e) => onInlineTextUpdate?.('heroTagline', e.target.value)}
-              onBlur={() => setInlineEditingField(null)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
-              }}
-              autoFocus
-              aria-label="Edit hero tagline inline"
-              className="w-full max-w-xl mx-auto px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-sm italic text-center"
-            />
-          ) : resolvedConfig.heroTagline ? (
-            <p
-              data-creative-element="text:heroTagline"
-              onDoubleClick={(e) => {
-                if (!isCreativeCanvas || !onInlineTextUpdate) return;
-                e.stopPropagation();
-                setInlineEditingField('heroTagline');
-              }}
-              className={`${heroTaglineStyleProps.className || 'font-serif-luxury italic'} text-base sm:text-lg opacity-90`}
-              style={{ color: effectivePrimaryReadable, ...heroTaglineStyleProps.style }}
-            >
-              {resolvedConfig.heroTagline}
-            </p>
-          ) : null}
-        </CanvasInteractiveElement>
+          {demoData.coupleNames}
+        </h1>
+      </div>
+
+      {resolvedConfig.heroTagline && (
+        <div
+          data-layout-element="text:heroTagline"
+          style={getSavedElementStyle('text:heroTagline')}
+        >
+          <p
+            data-creative-element="text:heroTagline"
+            className={`${heroTaglineStyleProps.className || 'font-serif-luxury italic'} text-base sm:text-lg opacity-90`}
+            style={{ color: effectivePrimaryReadable, ...heroTaglineStyleProps.style }}
+          >
+            {resolvedConfig.heroTagline}
+          </p>
+        </div>
       )}
 
       {!isLayerHidden('layer:decorative_elements') && (
-        <CanvasInteractiveElement
-          elementId="layer:decorative_elements"
-          creativeConfigOverride={creativeConfig}
-          viewportOverride={studioViewport}
-          selection={{
-            kind: 'section',
-            elementId: 'layer:decorative_elements',
-            sectionId: 'welcome',
-            label: 'Decorative Elements',
-          }}
+        <div
+          data-layout-element="layer:decorative_elements"
+          style={getSavedElementStyle('layer:decorative_elements')}
         >
           <div data-creative-element="layer:decorative_elements">
             <HeroDecorativeDivider
@@ -725,50 +615,22 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               className={align === 'left' ? '!justify-start' : ''}
             />
           </div>
-        </CanvasInteractiveElement>
+        </div>
       )}
 
       {!isLayerHidden('text:weddingDate') && (
-        <CanvasInteractiveElement
-          elementId="text:weddingDate"
-          creativeConfigOverride={creativeConfig}
-          viewportOverride={studioViewport}
-          selection={{
-            kind: 'text',
-            elementId: 'text:weddingDate',
-            textFieldKey: 'weddingDate',
-            sectionId: 'welcome',
-            label: 'Celebration Date',
-          }}
+        <div
+          data-layout-element="text:weddingDate"
+          style={getSavedElementStyle('text:weddingDate')}
         >
           <div
             data-creative-element="text:weddingDate"
-            onDoubleClick={(e) => {
-              if (!isCreativeCanvas || !onInlineTextUpdate) return;
-              e.stopPropagation();
-              setInlineEditingField('weddingDate');
-            }}
             className={`text-xs sm:text-sm font-semibold tracking-wide flex flex-wrap items-center ${
               align === 'left' ? 'justify-start' : 'justify-center'
             } gap-x-2.5 gap-y-1 ${weddingDateStyleProps.className}`}
             style={{ color: effectivePrimaryReadable, ...weddingDateStyleProps.style }}
           >
-            {isCreativeCanvas && inlineEditingField === 'weddingDate' ? (
-              <input
-                type="text"
-                value={demoData.weddingDate}
-                onChange={(e) => onInlineTextUpdate?.('weddingDate', e.target.value)}
-                onBlur={() => setInlineEditingField(null)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === 'Escape') setInlineEditingField(null);
-                }}
-                autoFocus
-                aria-label="Edit celebration date inline"
-                className="px-3 py-1 rounded-lg border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-xs font-bold text-center"
-              />
-            ) : (
-              <span className="tabular-nums">{demoData.weddingDate}</span>
-            )}
+            <span className="tabular-nums">{demoData.weddingDate}</span>
             {resolvedConfig.celebrationTime && (
               <>
                 <span aria-hidden="true">·</span>
@@ -782,7 +644,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               </>
             )}
           </div>
-        </CanvasInteractiveElement>
+        </div>
       )}
 
       {demoData.hashtag && (
@@ -795,46 +657,20 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       )}
 
       {demoData.welcomeNote && (
-        <CanvasInteractiveElement
-          elementId="text:welcomeNote"
-          creativeConfigOverride={creativeConfig}
-          viewportOverride={studioViewport}
-          selection={{
-            kind: 'text',
-            elementId: 'text:welcomeNote',
-            textFieldKey: 'welcomeNote',
-            sectionId: 'welcome',
-            label: 'Welcome Message',
-          }}
+        <div
+          data-layout-element="text:welcomeNote"
+          style={getSavedElementStyle('text:welcomeNote')}
         >
-          {isCreativeCanvas && inlineEditingField === 'welcomeNote' ? (
-            <textarea
-              rows={3}
-              value={demoData.welcomeNote}
-              onChange={(e) => onInlineTextUpdate?.('welcomeNote', e.target.value)}
-              onBlur={() => setInlineEditingField(null)}
-              autoFocus
-              aria-label="Edit welcome message inline"
-              className="w-full max-w-2xl mx-auto px-3 py-2 rounded-xl border-2 border-[#782F40] bg-white/95 text-[#1C1412] text-sm"
-            />
-          ) : (
-            <p
-              data-creative-element="text:welcomeNote"
-              onDoubleClick={(e) => {
-                if (!isCreativeCanvas || !onInlineTextUpdate) return;
-                e.stopPropagation();
-                setInlineEditingField('welcomeNote');
-              }}
-              className={`text-sm sm:text-base opacity-90 leading-relaxed pt-1 ${
-                align === 'left' ? 'max-w-xl' : 'max-w-2xl mx-auto'
-              } ${welcomeNoteStyleProps.className}`}
-              style={welcomeNoteStyleProps.style}
-              title={isCreativeCanvas ? 'Drag Move handle, resize, or double-click to edit welcome message' : undefined}
-            >
-              {demoData.welcomeNote}
-            </p>
-          )}
-        </CanvasInteractiveElement>
+          <p
+            data-creative-element="text:welcomeNote"
+            className={`text-sm sm:text-base opacity-90 leading-relaxed pt-1 ${
+              align === 'left' ? 'max-w-xl' : 'max-w-2xl mx-auto'
+            } ${welcomeNoteStyleProps.className}`}
+            style={welcomeNoteStyleProps.style}
+          >
+            {demoData.welcomeNote}
+          </p>
+        </div>
       )}
     </header>
   );
@@ -888,18 +724,10 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       : '';
 
     return (
-      <CanvasInteractiveElement
-        elementId="photo:heroImage"
-        creativeConfigOverride={creativeConfig}
-        viewportOverride={studioViewport}
+      <div
+        data-layout-element="photo:heroImage"
         className={widthClass}
-        selection={{
-          kind: 'photo',
-          elementId: 'photo:heroImage',
-          photoFieldKey: 'heroImage',
-          sectionId: 'welcome',
-          label: 'Cover Photograph',
-        }}
+        style={getSavedElementStyle('photo:heroImage')}
       >
         <div
           data-creative-element="photo:heroImage"
@@ -928,9 +756,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                   }
                   customBorderRadiusPx={heroPhotoOverride?.borderRadiusPx}
                   customHeightPx={heroPhotoOverride?.heightPx}
-                  interactive={Boolean((isStudioPreview && onStudioSectionSelect) || isCreativeCanvas)}
+                  interactive={Boolean(isStudioPreview && onStudioSectionSelect)}
                   onClick={() => {
-                    if (!isCreativeCanvas && isStudioPreview) onStudioSectionSelect?.('hero');
+                    if (isStudioPreview) onStudioSectionSelect?.('hero');
                   }}
                   compact={isCompactMobile}
                 />
@@ -971,15 +799,15 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               }
               customBorderRadiusPx={heroPhotoOverride?.borderRadiusPx}
               customHeightPx={heroPhotoOverride?.heightPx}
-              interactive={Boolean((isStudioPreview && onStudioSectionSelect) || isCreativeCanvas)}
+              interactive={Boolean(isStudioPreview && onStudioSectionSelect)}
               onClick={() => {
-                if (!isCreativeCanvas && isStudioPreview) onStudioSectionSelect?.('hero');
+                if (isStudioPreview) onStudioSectionSelect?.('hero');
               }}
               compact={isCompactMobile}
             />
           )}
         </div>
-      </CanvasInteractiveElement>
+      </div>
     );
   };
 
@@ -991,21 +819,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       data-composition={effectiveComposition || 'centered-invitation'}
       data-design-preset={resolvedConfig.designPresetId || ''}
       data-creative-element="section:welcome"
-      onClick={() => {
-        if (isCreativeCanvas) {
-          onSelectCreativeElement?.({
-            kind: 'section',
-            elementId: 'section:welcome',
-            sectionId: 'welcome',
-            label: 'Hero & Welcome Section',
-          });
-        }
-      }}
-      className={`relative overflow-hidden border-b ${animationEntranceClass} ${heroSectionStyleProps.className} ${
-        isCreativeCanvas && selectedCreativeElementId === 'section:welcome'
-          ? 'ring-2 ring-inset ring-[#782F40]'
-          : ''
-      }`}
+      className={`relative overflow-hidden border-b ${animationEntranceClass} ${heroSectionStyleProps.className}`}
       style={{
         borderColor,
         background: heroSectionStyleProps.style.backgroundColor || stageBackground,
@@ -1121,16 +935,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         )}
 
         {showCountdownBlock && (
-          <CanvasInteractiveElement
-            elementId="section:countdown"
-            creativeConfigOverride={creativeConfig}
-            viewportOverride={studioViewport}
-            selection={{
-              kind: 'section',
-              elementId: 'section:countdown',
-              sectionId: 'countdown',
-              label: 'Celebration Countdown',
-            }}
+          <div
+            data-layout-element="section:countdown"
+            style={getSavedElementStyle('section:countdown')}
           >
             <div className="pt-1" data-countdown-style={resolvedConfig.countdownStyle || spec.countdownVariant}>
               <HeroCountdownBlock
@@ -1156,7 +963,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                 darkSurface={isDarkHeroStage}
               />
             </div>
-          </CanvasInteractiveElement>
+          </div>
         )}
       </div>
     </section>

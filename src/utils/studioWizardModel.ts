@@ -786,7 +786,7 @@ export function evaluateStudioReadiness(params: {
 
   const designDisplayLabel = activeDesignPreset
     ? `${activeDesignPreset.name} · ${activeTheme.name}`
-    : `Custom Canvas · ${activeTheme.name}`;
+    : `Custom Website Design · ${activeTheme.name}`;
 
   const items: StudioReadinessItem[] = [
     {

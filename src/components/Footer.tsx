@@ -137,7 +137,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             · Crafted for modern Indian celebrations.
           </div>
           <div>
-            Celebration Website Studio · Optional Voluntary Wishlist · Preview Edition
+            Celebration Website Designer · Optional Voluntary Wishlist · Preview Edition
           </div>
         </div>
       </div>

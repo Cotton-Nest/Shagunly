@@ -34,9 +34,6 @@ import {
   Images,
   Edit3,
   X,
-  Wand2,
-  LayoutTemplate,
-  FilePlus2,
 } from 'lucide-react';
 import {
   DemoWeddingData,
@@ -111,18 +108,13 @@ import {
 } from '../utils/studioWizardModel';
 import {
   DEFAULT_CREATIVE_STUDIO_CONFIG,
-  getSavedPreferredStudioMode,
   hasManualCustomisations,
   normalizeCreativeStudioConfig,
-  savePreferredStudioMode,
-  type WebsiteEditorMode,
 } from '../utils/creativeStudioEngine';
-import { CreativeStudioWorkspace } from './studio/CreativeStudioWorkspace';
 
 interface CreateWeddingViewProps {
   demoData: DemoWeddingData;
   initialCategory?: CelebrationCategorySlug;
-  initialEditorMode?: WebsiteEditorMode;
   onUpdateDemoWedding?: (updated: Partial<DemoWeddingData>) => void;
   onAddCustomGoal?: (goal: WishlistGoal) => void;
   onViewLiveDemo: (slug?: string) => void;
@@ -145,7 +137,6 @@ const MAX_UNDO_HISTORY = 35;
 
 export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   initialCategory,
-  initialEditorMode,
   onViewLiveDemo,
   onOpenDashboard,
   onBackHome,
@@ -163,20 +154,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   } = useTenant();
 
   const [currentStep, setCurrentStep] = useState<number>(1);
-  const [editorMode, setEditorMode] = useState<WebsiteEditorMode>(() => {
-    if (initialEditorMode === 'manual' || initialEditorMode === 'creative_studio') {
-      return 'creative_studio';
-    }
-    if (initialEditorMode === 'template' || initialEditorMode === 'quick_builder') {
-      return 'quick_builder';
-    }
-    if (initialCategory) {
-      return 'quick_builder';
-    }
-    return getSavedPreferredStudioMode('template') === 'manual'
-      ? 'creative_studio'
-      : 'quick_builder';
-  });
   const [draft, setDraft] = useState<WizardStudioDraft>(() =>
     buildInitialWizardDraft(initialCategory)
   );
@@ -245,7 +222,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [leaveConfirmTarget, setLeaveConfirmTarget] = useState<'home' | 'dashboard' | null>(null);
   const [pendingDesignPreset, setPendingDesignPreset] =
     useState<WebsiteDesignPresetSpec | null>(null);
-  const [blankCanvasConfirmOpen, setBlankCanvasConfirmOpen] = useState<boolean>(false);
 
   // Scroll Refs
   const editorScrollRef = useRef<HTMLDivElement | null>(null);
@@ -446,12 +422,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         };
         setDraft(merged);
         if (
-          !initialEditorMode &&
-          parsed.creativeStudio?.lastEditedMode === 'creative_studio'
-        ) {
-          setEditorMode('creative_studio');
-        }
-        if (
           typeof parsed.currentStep === 'number' &&
           parsed.currentStep >= 1 &&
           parsed.currentStep <= 6
@@ -465,7 +435,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     } catch {
       // Ignore malformed stored draft
     }
-  }, [initialCategory, initialEditorMode]);
+  }, [initialCategory]);
 
   // Debounced automatic local draft persistence (zero Firestore writes)
   const persistLocalDraft = useCallback(
@@ -751,8 +721,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         ? normalizeCreativeStudioConfig(prev.creativeStudio)
         : {
             ...DEFAULT_CREATIVE_STUDIO_CONFIG,
-            lastEditedMode:
-              editorMode === 'creative_studio' ? 'creative_studio' : 'quick_builder',
+            lastEditedMode: 'quick_builder',
           },
     }));
     setStatusFeedback(
@@ -839,15 +808,14 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               compositionType: preset.compositionType,
               isBlankCanvas: false,
               manualStartOption: 'auto_design',
-              lastEditedMode:
-                editorMode === 'creative_studio' ? 'creative_studio' : 'quick_builder',
+              lastEditedMode: 'quick_builder',
             },
       };
     });
     setStatusFeedback(
       keepCustomisations
-        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}) while keeping your custom edits.`
-        : `Applied "${preset.name}" complete Auto Design (${preset.compositionLabel}).`
+        ? `Applied "${preset.name}" complete website design (${preset.compositionLabel}) while keeping your customisations.`
+        : `Applied "${preset.name}" website design (${preset.compositionLabel}).`
     );
     window.setTimeout(() => setStatusFeedback(null), 3500);
   };
@@ -861,46 +829,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       return;
     }
     applyDesignPresetWithPolicy(preset, false);
-  };
-
-  const handleConfirmBlankCanvasStart = () => {
-    savePreferredStudioMode('manual');
-    updateDraft((prev) => ({
-      ...prev,
-      designPresetId: undefined,
-      compositionType: 'minimal-typography',
-      backgroundPresetId: 'clean-ivory',
-      backgroundStyleType: 'solid',
-      backgroundGradientCss: undefined,
-      backgroundPatternScalePct: 100,
-      backgroundPosition: 'center',
-      backgroundOpacityPct: 100,
-      customBackgroundImageUrl: '',
-      canvasBg: '#FAF7F2',
-      animationsEnabled: false,
-      creativeStudio: {
-        ...DEFAULT_CREATIVE_STUDIO_CONFIG,
-        lastEditedMode: 'creative_studio',
-        canvasState: 'blank_empty',
-        isBlankCanvas: true,
-        manualStartOption: 'blank_canvas',
-        gridSnapEnabled: prev.creativeStudio?.gridSnapEnabled ?? true,
-        elementLayouts: {},
-        textStyles: {},
-        photoStyles: {},
-        sectionStyles: {},
-        buttonStyles: {},
-        customBlocks: [],
-        layerMeta: {},
-        deviceOverrides: {},
-      },
-    }));
-    setBlankCanvasConfirmOpen(false);
-    setEditorMode('creative_studio');
-    setStatusFeedback(
-      'Blank Canvas active. Add headings, photographs, dividers, itinerary, or gift wishlist elements freely.'
-    );
-    window.setTimeout(() => setStatusFeedback(null), 3500);
   };
 
   const handleSelectThemeSpec = (theme: WebsiteThemeExtendedSpec) => {
@@ -928,8 +856,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       heroImageTransform: { ...DEFAULT_HERO_TRANSFORM },
       creativeStudio: {
         ...DEFAULT_CREATIVE_STUDIO_CONFIG,
-        lastEditedMode:
-          editorMode === 'creative_studio' ? 'creative_studio' : 'quick_builder',
+        lastEditedMode: 'quick_builder',
       },
     }));
     setStatusFeedback(`Restored "${activeThemeSpec.name}" default styling.`);
@@ -1474,33 +1401,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     );
   }
 
-  const handleSwitchToCreativeStudio = () => {
-    savePreferredStudioMode('manual');
-    updateDraft((prev) => ({
-      ...prev,
-      creativeStudio: {
-        ...normalizeCreativeStudioConfig(prev.creativeStudio),
-        lastEditedMode: 'creative_studio',
-      },
-    }));
-    setEditorMode('creative_studio');
-  };
-
-  const handleSwitchToQuickBuilder = () => {
-    savePreferredStudioMode('template');
-    updateDraft((prev) => ({
-      ...prev,
-      creativeStudio: {
-        ...normalizeCreativeStudioConfig(prev.creativeStudio),
-        lastEditedMode: 'quick_builder',
-      },
-    }));
-    setEditorMode('quick_builder');
-  };
-
   const renderTemplateSwitchModal = () => (
     <>
-
       {pendingDesignPreset && (
         <div
           role="dialog"
@@ -1510,10 +1412,10 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         >
           <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-              Apply &ldquo;{pendingDesignPreset.name}&rdquo; Auto Design?
+              Apply &ldquo;{pendingDesignPreset.name}&rdquo; Design?
             </h3>
             <p className="text-xs text-[#262626]/75 leading-relaxed">
-              This complete design updates composition ({pendingDesignPreset.compositionLabel}), typography, frames, backdrop, navigation, and spacing. Choose whether to keep your manual layout overrides or start fresh with this design&rsquo;s defaults.
+              This complete website design updates layout ({pendingDesignPreset.compositionLabel}), typography, frames, backdrop, navigation, and spacing. Choose whether to keep your saved customisations or reset to this design&rsquo;s defaults.
             </p>
             <div className="space-y-2 pt-1">
               <button
@@ -1538,7 +1440,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 }}
                 className="w-full px-4 py-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer text-center"
               >
-                Reset to Auto Design Defaults
+                Reset to Design Defaults
               </button>
               <button
                 type="button"
@@ -1551,203 +1453,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           </div>
         </div>
       )}
-
-      {blankCanvasConfirmOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-testid="wizard-blank-canvas-confirm-modal"
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-              Start from a Genuine Blank Canvas?
-            </h3>
-            <p className="text-xs text-[#262626]/75 leading-relaxed">
-              This clears predefined hero templates, countdown strips, banners, and navigation so you can compose freely. Your celebration details, itinerary, guest list, digital invitation, and gift wishlist items stay preserved. Undo anytime.
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setBlankCanvasConfirmOpen(false)}
-                className="px-4 py-2 rounded-lg border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                data-testid="wizard-confirm-blank-canvas-btn"
-                onClick={handleConfirmBlankCanvasStart}
-                className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
-              >
-                Open Blank Canvas
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
-
-  if (editorMode === 'creative_studio' || editorMode === 'manual') {
-    return (
-      <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-[#FAF7F2]">
-        {/* Persistent Top Mode Switch above Manual Mode Controls */}
-        <div className="px-3 sm:px-5 py-1.5 bg-white border-b border-[#E4D5C3] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div
-            role="tablist"
-            aria-label="Website Studio Editing Mode"
-            data-testid="studio-mode-switch"
-            className="inline-flex items-center p-0.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={false}
-              data-testid="studio-mode-template-btn"
-              onClick={handleSwitchToQuickBuilder}
-              className="px-3 py-1 rounded-md text-xs font-semibold text-[#262626]/75 hover:text-[#782F40] cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>Auto Mode</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={true}
-              data-testid="studio-mode-manual-btn"
-              onClick={handleSwitchToCreativeStudio}
-              className="px-3 py-1 rounded-md text-xs font-semibold bg-[#782F40] text-white cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>Manual Mode</span>
-            </button>
-          </div>
-          <span className="text-[11px] text-[#262626]/70">
-            Manual Mode active · Free move, resize, typography &amp; Blank Canvas · Switch back to Auto Mode anytime without losing edits
-          </span>
-        </div>
-
-        <CreativeStudioWorkspace
-          draft={draft}
-          previewWeddingData={previewWeddingData}
-          activePlanId={activeHostMembership.planId}
-          displayHonorees={displayHonorees}
-          urlPrefix={urlPrefix}
-          normalizedSlug={slugValidation.normalizedSlug}
-          draftSaveStatus={draftSaveStatus}
-          isDirty={isDirty}
-          lastSavedTimeLabel={lastSavedTimeLabel}
-          canUndo={historyPast.length > 0}
-          canRedo={historyFuture.length > 0}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
-          onUpdateDraft={updateDraft}
-          onApplyThemePreset={(themeId) => {
-            const spec = ALL_WEBSITE_THEMES.find((t) => t.id === themeId);
-            if (spec) handleSelectThemeSpec(spec);
-          }}
-          onSaveDraft={handleSaveDraftClick}
-          onSwitchToQuickBuilder={handleSwitchToQuickBuilder}
-          onOpenFullScreenPreview={handleOpenFullScreenPreview}
-          onPublishWebsite={() => {
-            goToStep(6);
-            handlePublishNewWedding();
-          }}
-          onBackToDashboard={() =>
-            handleRequestNavigation(onOpenDashboard ? 'dashboard' : 'home')
-          }
-          onBackHome={() => handleRequestNavigation('home')}
-        />
-        {renderTemplateSwitchModal()}
-
-        <FullScreenWebsitePreviewModal
-          isOpen={isDesktopPreviewExpanded || isMobilePreviewOpen}
-          onClose={handleCloseFullScreenPreview}
-          previewData={previewWeddingData}
-          device={previewDevice}
-          onChangeDevice={setPreviewDevice}
-          studioCommand={studioCommand}
-          previewModeLabel="Private Draft Preview"
-        />
-
-        {leaveConfirmTarget && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Save draft before leaving"
-            className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
-          >
-            <div className="bg-white border border-[#E4D5C3] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-              <h3 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                Save Your Website Draft Before Leaving?
-              </h3>
-              <p className="text-xs text-[#262626]/75 leading-relaxed">
-                You have unsaved edits in your website studio. Save your progress locally to resume seamlessly anytime, or discard unsaved changes.
-              </p>
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setLeaveConfirmTarget(null)}
-                  className="px-3.5 py-2 rounded-lg border border-[#E4D5C3] text-xs font-semibold text-[#262626] cursor-pointer"
-                >
-                  Keep Editing
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const dest = leaveConfirmTarget;
-                    setLeaveConfirmTarget(null);
-                    setIsDirty(false);
-                    if (dest === 'dashboard' && onOpenDashboard) onOpenDashboard();
-                    else if (dest === 'home' && onBackHome) onBackHome();
-                  }}
-                  className="px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-red-800 cursor-pointer"
-                >
-                  Discard &amp; Leave
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const dest = leaveConfirmTarget;
-                    persistLocalDraft(currentStep, draft);
-                    setIsDirty(false);
-                    setLeaveConfirmTarget(null);
-                    if (dest === 'dashboard' && onOpenDashboard) onOpenDashboard();
-                    else if (dest === 'home' && onBackHome) onBackHome();
-                  }}
-                  className="px-4 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs font-semibold cursor-pointer"
-                >
-                  Save Draft &amp; Continue
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {upgradePublishTarget && (
-          <UpgradeToPublishModal
-            isOpen={true}
-            wedding={upgradePublishTarget}
-            reasonMessage={upgradeReason}
-            onClose={() => {
-              setUpgradePublishTarget(null);
-              setStatusFeedback(
-                'Your design draft has been preserved cleanly. Publish anytime once you activate a plan.'
-              );
-            }}
-            onPublished={(published) => {
-              const target = published || upgradePublishTarget;
-              localStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
-              setIsDirty(false);
-              setUpgradePublishTarget(null);
-              setPublishedTenant(target);
-            }}
-          />
-        )}
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col flex-1 min-h-0 lg:overflow-hidden bg-[#FAF7F2]">
@@ -1819,36 +1526,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             </button>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Website Studio Editing Mode"
-            data-testid="studio-mode-switch"
-            className="inline-flex items-center p-0.5 rounded-lg bg-[#FAF7F2] border border-[#E4D5C3]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={true}
-              data-testid="studio-mode-template-btn"
-              onClick={handleSwitchToQuickBuilder}
-              className="px-2.5 sm:px-3 py-1 rounded-md bg-[#782F40] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>Auto Mode</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={false}
-              data-testid="studio-mode-manual-btn"
-              onClick={handleSwitchToCreativeStudio}
-              className="px-2.5 sm:px-3 py-1 rounded-md text-[#262626]/75 hover:text-[#782F40] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-              title="Switch to Manual Mode visual editor without losing any edits"
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>Manual Mode</span>
-            </button>
-          </div>
+          <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-md bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40]">
+            Website Designer
+          </span>
 
           <button
             type="button"
@@ -1857,7 +1537,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white text-[#782F40] border border-[#782F40]/35 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5" />
-            <span>Preview Website</span>
+            <span>Website Preview</span>
           </button>
 
           <button
@@ -1895,7 +1575,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       {/* ULTRA-COMPACT 6-STEP NAVIGATION BAR                               */}
       {/* ================================================================= */}
       <nav
-        aria-label="Website Builder Steps"
+        aria-label="Website Designer Steps"
         className="px-3 sm:px-5 py-1.5 bg-[#FAF7F2] border-b border-[#E4D5C3] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
       >
         {WIZARD_STEPS.map((s) => {
@@ -1978,97 +1658,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             {/* ============================================================ */}
             {currentStep === 1 && (
               <div className="space-y-5">
-                {/* THREE STARTING CHOICES: AUTO DESIGN, MANUAL DESIGN, BLANK CANVAS */}
-                <div
-                  data-testid="website-creation-mode-chooser"
-                  className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E4D5C3] space-y-2.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#782F40]">
-                      Choose Your Starting Point · Switch Modes Anytime Without Losing Data
-                    </span>
-                    <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                      Free to Design · Pay to Publish
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div
-                      data-testid="mode-card-quick-builder"
-                      className="p-3 rounded-xl bg-white border-2 border-[#782F40] flex flex-col justify-between gap-2"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-bold text-[#782F40] inline-flex items-center gap-1">
-                            <LayoutTemplate className="w-3.5 h-3.5" />
-                            <span>Auto Design (30 Complete Websites)</span>
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#262626]/70 mt-1">
-                          Guided 6-step builder applying complete multi-section compositions, typography &amp; motifs instantly.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => goToStep(2)}
-                        data-testid="wizard-start-auto-design-btn"
-                        className="w-full py-1.5 px-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#E4D5C3]/40 text-[#782F40] border border-[#782F40]/30 text-[11px] font-semibold cursor-pointer"
-                      >
-                        Browse 30 Complete Designs →
-                      </button>
-                    </div>
-
-                    <div
-                      data-testid="mode-card-creative-studio"
-                      className="p-3 rounded-xl bg-white border border-[#E4D5C3] hover:border-[#782F40] transition-colors flex flex-col justify-between gap-2"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-bold text-[#262626] inline-flex items-center gap-1">
-                            <Wand2 className="w-3.5 h-3.5 text-[#782F40]" />
-                            <span>Manual Design (Visual Editor)</span>
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#262626]/70 mt-1">
-                          Customise your active website freely: move, resize, restyle typography, reorder layers &amp; edit inline.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleSwitchToCreativeStudio}
-                        data-testid="launch-creative-studio-card-btn"
-                        className="w-full py-1.5 px-2.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-[11px] font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
-                      >
-                        <Wand2 className="w-3 h-3 text-[#F3E5AB]" />
-                        <span>Launch Manual Mode</span>
-                      </button>
-                    </div>
-
-                    <div
-                      data-testid="mode-card-blank-canvas"
-                      className="p-3 rounded-xl bg-white border border-[#E4D5C3] hover:border-[#782F40] transition-colors flex flex-col justify-between gap-2"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-bold text-[#262626] inline-flex items-center gap-1">
-                            <FilePlus2 className="w-3.5 h-3.5 text-[#782F40]" />
-                            <span>Blank Canvas (Empty Format)</span>
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#262626]/70 mt-1">
-                          Start from an authentic empty neutral canvas and add only the elements &amp; modules you choose.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setBlankCanvasConfirmOpen(true)}
-                        data-testid="wizard-start-blank-canvas-btn"
-                        className="w-full py-1.5 px-2.5 rounded-lg bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white text-[#262626] border border-[#E4D5C3] text-[11px] font-semibold cursor-pointer transition-colors"
-                      >
-                        Start Blank Canvas
-                      </button>
-                    </div>
-                  </div>
-                </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
                   <div>
@@ -2562,7 +2151,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4D5C3] pb-3">
                   <div>
                     <h1 className="font-serif-luxury text-2xl font-bold text-[#262626]">
-                      3. Personalise Website
+                      3. Personalise Your Website
                     </h1>
                     <p className="text-xs text-[#262626]/70">
                       Choose a colour palette, add photographs, write your story, and choose which sections to display.
