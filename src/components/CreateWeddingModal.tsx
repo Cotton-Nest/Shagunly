@@ -1642,11 +1642,11 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   );
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 lg:overflow-hidden bg-[#FAF7F2]">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-[#FAF7F2]">
       {/* ================================================================= */}
       {/* COMPACT TOP STUDIO TOOLBAR                                        */}
       {/* ================================================================= */}
-      <header className="px-3 sm:px-5 py-2 bg-white border-b border-[#E4D5C3] flex items-center justify-between gap-3 shrink-0 z-20">
+      <header className="px-3 sm:px-5 py-2 bg-white border-b border-[#E4D5C3] flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-20">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -1663,7 +1663,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           <span className="text-[#E4D5C3] hidden sm:inline">|</span>
 
           <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-bold text-[#262626] truncate max-w-[180px] sm:max-w-[260px]">
+            <div className="text-xs sm:text-sm font-bold text-[#262626] truncate max-w-[115px] min-[375px]:max-w-[170px] sm:max-w-[260px]">
               {displayHonorees}
             </div>
             <div className="text-[11px] flex items-center gap-1.5 text-[#262626]/65 whitespace-nowrap">
@@ -1678,8 +1678,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   Draft saved{lastSavedTimeLabel ? ` · ${lastSavedTimeLabel}` : ''}
                 </span>
               )}
-              <span className="hidden md:inline text-[#262626]/45">·</span>
-              <span className="hidden md:inline font-mono text-[#782F40]">
+              <span className="hidden lg:inline text-[#262626]/45">·</span>
+              <span className="hidden lg:inline font-mono text-[#782F40]">
                 /{urlPrefix}/{slugValidation.normalizedSlug}
               </span>
             </div>
@@ -1711,7 +1711,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             </button>
           </div>
 
-          <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-md bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40]">
+          <span className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-md bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40]">
             Website Designer
           </span>
 
@@ -1722,35 +1722,39 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#FAF7F2] hover:bg-[#782F40] hover:text-white text-[#782F40] border border-[#782F40]/35 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5" />
-            <span>Website Preview</span>
+            <span className="hidden min-[380px]:inline">Website Preview</span>
+            <span className="min-[380px]:hidden">Preview</span>
           </button>
 
           <button
             type="button"
             onClick={handleSaveDraftClick}
+            title="Save Draft"
             className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5 text-[#782F40]" />
-            <span className="hidden sm:inline">Save Draft</span>
+            <span className="hidden md:inline">Save Draft</span>
           </button>
 
           <button
             type="button"
             onClick={handleContinueLaterClick}
-            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            title="Continue Later"
+            className="hidden lg:inline-flex px-2.5 sm:px-3 py-1.5 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#262626] border border-[#E4D5C3] text-xs font-semibold transition-colors cursor-pointer items-center gap-1.5 whitespace-nowrap"
           >
             <Clock className="w-3.5 h-3.5 text-[#B89A5E]" />
-            <span className="hidden md:inline">Continue Later</span>
+            <span className="hidden xl:inline">Continue Later</span>
           </button>
 
           {onOpenDashboard && (
             <button
               type="button"
               onClick={() => handleRequestNavigation('dashboard')}
+              title="Host Dashboard"
               className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#262626] hover:bg-black text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <LayoutDashboard className="w-3.5 h-3.5 text-[#B89A5E]" />
-              <span className="hidden sm:inline">Host Dashboard</span>
+              <span className="hidden md:inline">Host Dashboard</span>
             </button>
           )}
         </div>
@@ -1761,50 +1765,60 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       {/* ================================================================= */}
       <nav
         aria-label="Website Designer Steps"
-        className="px-3 sm:px-5 py-1.5 bg-[#FAF7F2] border-b border-[#E4D5C3] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
+        className="px-3 sm:px-5 py-1.5 bg-[#FAF7F2] border-b border-[#E4D5C3] shrink-0 space-y-1"
       >
-        {WIZARD_STEPS.map((s) => {
-          const active = s.step === currentStep;
-          const completed = s.step < currentStep;
-          return (
-            <button
-              key={s.step}
-              type="button"
-              onClick={() => goToStep(s.step)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer border ${
-                active
-                  ? 'bg-[#782F40] text-white border-[#782F40]'
-                  : completed
-                  ? 'bg-white text-emerald-900 border-emerald-200 hover:border-emerald-400'
-                  : 'bg-white text-[#262626]/75 border-[#E4D5C3] hover:border-[#B89A5E]'
-              }`}
-            >
-              <span
-                className={`w-4 h-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${
+        <div className="sm:hidden flex items-center justify-between text-[11px] font-semibold text-[#782F40] px-0.5">
+          <span data-testid="wizard-mobile-step-indicator">
+            Step {currentStep} of 6 · {WIZARD_STEPS[currentStep - 1]?.title}
+          </span>
+          <span className="text-[#262626]/60 tabular-nums">{Math.round((currentStep / 6) * 100)}%</span>
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {WIZARD_STEPS.map((s) => {
+            const active = s.step === currentStep;
+            const completed = s.step < currentStep;
+            return (
+              <button
+                key={s.step}
+                type="button"
+                data-testid={`wizard-step-tab-${s.step}`}
+                onClick={() => goToStep(s.step)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer border ${
                   active
-                    ? 'bg-white/20 text-white'
+                    ? 'bg-[#782F40] text-white border-[#782F40]'
                     : completed
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-[#FAF7F2] text-[#262626]/70'
+                    ? 'bg-white text-emerald-900 border-emerald-200 hover:border-emerald-400'
+                    : 'bg-white text-[#262626]/75 border-[#E4D5C3] hover:border-[#B89A5E]'
                 }`}
               >
-                {completed ? <Check className="w-2.5 h-2.5" /> : s.step}
-              </span>
-              <span className="hidden sm:inline">{s.title}</span>
-              <span className="sm:hidden">{s.short}</span>
-            </button>
-          );
-        })}
+                <span
+                  className={`w-4 h-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : completed
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-[#FAF7F2] text-[#262626]/70'
+                  }`}
+                >
+                  {completed ? <Check className="w-2.5 h-2.5" /> : s.step}
+                </span>
+                <span className="hidden sm:inline">{s.title}</span>
+                <span className="sm:hidden">{s.short}</span>
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* ================================================================= */}
       {/* MANDATORY SPLIT-SCREEN WORKSPACE: LEFT 55% EDITOR / RIGHT 45% LIVE */}
+      {/* Desktop (1280px+ / xl:): Side-by-side split. Tablet/Mobile (<1280px): Full-width editor */}
       {/* ================================================================= */}
-      <div className="flex-1 flex flex-col lg:flex-row lg:overflow-hidden min-h-0">
-        {/* LEFT PANEL: 55% EDITING CONTROLS (Full width on mobile/tablet) */}
+      <div className="flex-1 flex flex-col xl:flex-row overflow-hidden min-h-0">
+        {/* LEFT PANEL: 55% EDITING CONTROLS ON DESKTOP (Full width on mobile & tablet) */}
         <div
           data-studio-panel="editor"
-          className="w-full lg:w-[55%] flex flex-col bg-white lg:border-r border-[#E4D5C3] lg:h-full min-h-0"
+          className="w-full xl:w-[55%] flex flex-col bg-white xl:border-r border-[#E4D5C3] flex-1 h-full min-h-0"
         >
           {/* Independently Scrollable Controls Body */}
           <div
@@ -2231,8 +2245,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   )}
                 </div>
 
-                {/* Sticky Colour Theme Toolbar & Compact Filters (Pinned flush on lg+ scroll, natural on mobile) */}
-                <div className="lg:sticky lg:-top-6 lg:z-10 bg-white lg:-mx-6 lg:px-6 lg:pt-4 lg:pb-2.5 pt-0.5 pb-2 space-y-2.5 lg:border-b lg:border-[#E4D5C3]/60">
+                {/* Sticky Colour Theme Toolbar & Compact Filters (Pinned flush on xl+ scroll, natural on mobile/tablet) */}
+                <div className="xl:sticky xl:-top-6 xl:z-10 bg-white xl:-mx-6 xl:px-6 xl:pt-4 xl:pb-2.5 pt-0.5 pb-2 space-y-2.5 xl:border-b xl:border-[#E4D5C3]/60">
                   <CompactColourThemeSelector
                     themes={ALL_WEBSITE_THEMES}
                     selectedThemeId={activeThemeSpec.id}
@@ -2249,9 +2263,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     }
                   />
 
-                  {/* Compact Design Style + Membership Eligibility Filters */}
+                  {/* Compact Design Style + Membership Eligibility Filters (horizontally scrollable on small devices) */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1">
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full pb-0.5">
                       {(
                         [
                           { id: 'all', label: 'All Styles' },
@@ -2265,7 +2279,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                           type="button"
                           data-testid={`wizard-collection-filter-${col.id}`}
                           onClick={() => setDesignCollectionFilter(col.id)}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                             designCollectionFilter === col.id
                               ? 'bg-[#262626] text-white border-[#262626]'
                               : 'bg-white text-[#262626]/80 border-[#E4D5C3] hover:border-[#782F40]'
@@ -2276,7 +2290,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <label htmlFor="wizard-tier-filter" className="text-[11px] text-[#262626]/70 font-medium whitespace-nowrap">
                         Plan:
                       </label>
@@ -2305,8 +2319,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                   </div>
                 </div>
 
-                {/* Rendered Website Design Gallery */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {/* Rendered Website Design Gallery: 1 col on mobile (<768px), 2 cols on tablet & desktop (md+) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                   {paginatedDesignPresets.map((preset) => {
                     const isSelected =
                       (draft.designPresetId || draft.creativeStudio?.designPresetId) ===
@@ -3771,12 +3785,12 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           </div>
 
           {/* Sticky Bottom Navigation Toolbar */}
-          <div className="px-4 sm:px-6 py-3 bg-[#FAF7F2] border-t border-[#E4D5C3] flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3 sm:px-6 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-[#FAF7F2] border-t border-[#E4D5C3] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => goToStep(currentStep - 1)}
               disabled={currentStep === 1}
-              className={`px-3.5 py-2 rounded-lg border border-[#E4D5C3] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+              className={`min-h-[40px] px-3 sm:px-3.5 py-2 rounded-lg border border-[#E4D5C3] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
                 currentStep === 1
                   ? 'opacity-40 cursor-not-allowed text-[#262626]/50 bg-white'
                   : 'bg-white hover:bg-[#E4D5C3]/35 text-[#262626] cursor-pointer'
@@ -3786,22 +3800,23 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
               <span>Back</span>
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={handleOpenFullScreenPreview}
                 data-testid="wizard-bottom-preview-website-btn"
-                className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#782F40] border border-[#782F40]/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-3 sm:px-3.5 py-2 rounded-lg bg-white hover:bg-[#FAF7F2] text-[#782F40] border border-[#782F40]/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Eye className="w-3.5 h-3.5 text-[#782F40]" />
-                <span>Preview Website</span>
+                <span className="hidden min-[380px]:inline">Preview Website</span>
+                <span className="min-[380px]:hidden">Preview</span>
               </button>
 
               {currentStep < 6 ? (
                 <button
                   type="button"
                   onClick={() => goToStep(currentStep + 1)}
-                  className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] px-3.5 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <span>Continue</span>
                   <ArrowRight className="w-4 h-4 text-[#E4D5C3]" />
@@ -3810,7 +3825,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handlePublishNewWedding(false)}
-                  className="px-4 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] px-3.5 sm:px-5 py-2 rounded-lg bg-[#782F40] hover:bg-[#5E2331] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Sparkles className="w-4 h-4 text-[#E4D5C3]" />
                   <span>
@@ -3824,10 +3839,10 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           </div>
         </div>
 
-        {/* RIGHT PANEL: 45% PERMANENT LIVE WEBSITE PREVIEW (Desktop lg+) */}
+        {/* RIGHT PANEL: 45% PERMANENT LIVE WEBSITE PREVIEW (Desktop xl+ / 1280px+) */}
         <aside
           data-studio-panel="live-preview"
-          className="hidden lg:flex lg:w-[45%] flex-col h-full min-h-0"
+          className="hidden xl:flex xl:w-[45%] flex-col h-full min-h-0"
         >
           <StudioLivePreviewPane
             previewData={previewWeddingData}

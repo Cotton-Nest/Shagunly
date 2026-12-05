@@ -1529,7 +1529,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
                     {/* Compact Design Style + Plan Filters */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full pb-0.5">
                         {(
                           [
                             { id: 'all', label: 'All Styles' },
@@ -1545,7 +1545,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                               setPresetCollectionFilter(c.id);
                               setVisibleDesignCount(12);
                             }}
-                            className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                            className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                               presetCollectionFilter === c.id
                                 ? 'bg-[#262626] text-white'
                                 : 'bg-[#FAF7F2] text-[#262626]/80 border border-[#E4D5C3]'
@@ -1577,7 +1577,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                       </select>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-3">
                       {visibleStudioPresets.map((preset) => {
                         const isSelected = snapshot.themeConfig.designPresetId === preset.id;
                         const isUnlocked = entitlements.tierOrder >= preset.minTierOrder;

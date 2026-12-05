@@ -2918,12 +2918,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             : 'aspect-4/3';
 
         const gridColsClass = isCompactPreview
-          ? 'grid-cols-2 gap-3.5'
+          ? 'grid-cols-2 gap-3'
           : activeWishlist.length <= 2
-          ? 'grid-cols-2 max-w-2xl mx-auto gap-4 sm:gap-6'
+          ? 'grid-cols-2 max-w-2xl mx-auto gap-3 sm:gap-6'
           : activeWishlist.length === 3
-          ? 'grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6'
-          : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6';
+          ? 'grid-cols-2 md:grid-cols-3 gap-3 sm:gap-6'
+          : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6';
 
         return (
           <section
@@ -2950,13 +2950,13 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 />
               </div>
               <h2
-                className={`${headingFontClass} text-2xl sm:text-4xl font-bold tracking-tight`}
+                className={`${headingFontClass} text-2xl sm:text-4xl font-bold tracking-tight break-words`}
                 style={{ color: primaryColor }}
               >
                 {resolvedWishlistHeading}
               </h2>
               {resolvedSupportingMessage && (
-                <p className="text-xs sm:text-sm opacity-75 leading-relaxed max-w-lg mx-auto">
+                <p className="text-xs sm:text-sm opacity-75 leading-relaxed max-w-lg mx-auto break-words">
                   {resolvedSupportingMessage}
                 </p>
               )}
@@ -2993,7 +2993,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                       key={goal.id}
                       data-testid={`wishlist-card-${goal.id}`}
                       onClick={() => openContributionSimulator(goal, undefined, false)}
-                      className="group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 cursor-pointer"
+                      className="group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 cursor-pointer min-w-0"
                       style={{
                         ...cardVariantStyle,
                         borderColor,
@@ -3009,10 +3009,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                       </div>
-                      <div className="p-3.5 sm:p-4 flex flex-col justify-between flex-1 gap-2.5 text-center">
-                        <div className="space-y-1">
+                      <div className="p-2.5 min-[375px]:p-3.5 sm:p-4 flex flex-col justify-between flex-1 gap-2.5 text-center min-w-0">
+                        <div className="space-y-1 min-w-0">
                           <h3
-                            className={`${headingFontClass} text-base sm:text-lg font-bold leading-snug line-clamp-2`}
+                            className={`${headingFontClass} text-sm min-[375px]:text-base sm:text-lg font-bold leading-snug line-clamp-2 break-words`}
                           >
                             {goal.title}
                           </h3>
@@ -3038,15 +3038,15 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                             e.stopPropagation();
                             void openContributionSimulator(goal, undefined, false);
                           }}
-                          className={`w-full py-2 px-3 border text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${buttonRadiusClass}`}
+                          className={`w-full py-2 px-2.5 sm:px-3 border text-[11px] min-[375px]:text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${buttonRadiusClass}`}
                           style={{
                             borderColor,
                             color: primaryColor,
                             backgroundColor: 'transparent',
                           }}
                         >
-                          <span>{buttonLabel}</span>
-                          <ChevronRight className="w-3.5 h-3.5 opacity-75" />
+                          <span className="truncate">{buttonLabel}</span>
+                          <ChevronRight className="w-3.5 h-3.5 opacity-75 shrink-0" />
                         </button>
                       </div>
                     </article>
@@ -3057,7 +3057,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   <article
                     key={goal.id}
                     data-testid={`wishlist-card-${goal.id}`}
-                    className="group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5"
+                    className="group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 min-w-0"
                     style={{
                       ...cardVariantStyle,
                       borderColor,
@@ -3075,10 +3075,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                       />
                     </div>
 
-                    <div className="p-3.5 sm:p-5 flex flex-col justify-between flex-1 gap-3 text-center">
-                      <div className="space-y-1">
+                    <div className="p-2.5 min-[375px]:p-3.5 sm:p-5 flex flex-col justify-between flex-1 gap-2.5 sm:gap-3 text-center min-w-0">
+                      <div className="space-y-1 min-w-0">
                         <h3
-                          className={`${headingFontClass} text-base sm:text-xl font-bold leading-snug line-clamp-2`}
+                          className={`${headingFontClass} text-sm min-[375px]:text-base sm:text-xl font-bold leading-snug line-clamp-2 break-words`}
                         >
                           {goal.title}
                         </h3>
@@ -3102,14 +3102,14 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                       <button
                         type="button"
                         onClick={() => openContributionSimulator(goal, undefined, false)}
-                        className={`w-full py-2 sm:py-2.5 px-3.5 border text-xs font-semibold transition-all hover:opacity-90 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${buttonRadiusClass}`}
+                        className={`w-full py-2 sm:py-2.5 px-2.5 sm:px-3.5 border text-[11px] min-[375px]:text-xs font-semibold transition-all hover:opacity-90 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${buttonRadiusClass}`}
                         style={{
                           borderColor: primaryColor,
                           color: primaryColor,
                           backgroundColor: 'transparent',
                         }}
                       >
-                        <span>{buttonLabel}</span>
+                        <span className="truncate">{buttonLabel}</span>
                       </button>
                     </div>
                   </article>

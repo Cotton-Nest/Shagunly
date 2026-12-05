@@ -219,6 +219,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
                 showCountdownBlock={showCountdownBlock}
                 isStudioPreview={isStudioPreview}
                 isThumbnailPreview={isThumbnailPreview}
+                isCompactPreview={isCompactMobileStudio}
                 studioViewport={studioViewport}
                 onStudioSectionSelect={onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined}
                 onOpenRsvp={onOpenRsvp || (() => onOpenSection('rsvp'))}

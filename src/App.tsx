@@ -334,20 +334,20 @@ export function App() {
   return (
     <div
       className={`min-h-screen flex flex-col bg-[#FAF7F2] text-[#262626] font-sans ${
-        isStudioRoute ? 'lg:h-screen lg:overflow-hidden' : ''
+        isStudioRoute ? 'h-dvh overflow-hidden' : ''
       }`}
     >
       {/* Mandatory Preview Deployment Notice Banner */}
       <div
         role="status"
         aria-label="Preview Version — Payments Disabled"
-        className="bg-[#1F1A1C] text-[#FAF7F2] border-b border-[#B89A5E]/40 px-4 py-2 text-xs text-center flex flex-wrap items-center justify-center gap-2"
+        className="bg-[#1F1A1C] text-[#FAF7F2] border-b border-[#B89A5E]/40 px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs text-center flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 shrink-0"
       >
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#782F40] text-[#FAF7F2] font-bold tracking-wide uppercase text-[11px]">
-          <AlertTriangle className="w-3.5 h-3.5 text-[#E9D7B9] shrink-0" />
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#782F40] text-[#FAF7F2] font-bold tracking-wide uppercase text-[10px] sm:text-[11px]">
+          <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#E9D7B9] shrink-0" />
           <span>Preview Version — Payments Disabled</span>
         </span>
-        <span className="text-[#E5DDD0]">
+        <span className={`text-[#E5DDD0] ${isStudioRoute ? 'hidden md:inline' : ''}`}>
           Real UPI payments, membership purchases, and production QR modifications are disabled. Synthetic demonstration records use non-payable simulated QR codes for testing only.
         </span>
       </div>

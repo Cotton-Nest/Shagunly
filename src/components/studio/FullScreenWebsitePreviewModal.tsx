@@ -1,20 +1,18 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  Eye,
   Monitor,
   Smartphone,
   Tablet,
   X,
 } from 'lucide-react';
 import type { DemoWeddingData } from '../../data/shagunlyData';
-import {
-  DemoWeddingView,
-  type DemoWeddingStudioCommand,
-} from '../DemoWeddingView';
+import { DemoWeddingView, type DemoWeddingStudioCommand } from '../DemoWeddingView';
 import type { StudioPreviewDevice } from './StudioLivePreviewPane';
 
-interface FullScreenWebsitePreviewModalProps {
+export interface FullScreenWebsitePreviewModalProps {
   isOpen: boolean;
   onClose: () => void;
   previewData: DemoWeddingData;
@@ -24,32 +22,41 @@ interface FullScreenWebsitePreviewModalProps {
   previewModeLabel?: string;
 }
 
-export const FullScreenWebsitePreviewModal: React.FC<
-  FullScreenWebsitePreviewModalProps
-> = ({
+/**
+ * Full-Screen Website Preview Overlay.
+ *
+ * Displays the celebration website across the full browser viewport without
+ * editor sidebars, forms, or configuration panels. Provides Desktop, Tablet,
+ * and Mobile viewport switching with true virtual-viewport scaling on smaller
+ * screens, plus "Back to Editor" and "Close Preview" actions.
+ */
+export const FullScreenWebsitePreviewModal: React.FC<FullScreenWebsitePreviewModalProps> = ({
   isOpen,
   onClose,
   previewData,
   device: controlledDevice,
   onChangeDevice,
   studioCommand = null,
-  previewModeLabel,
+  previewModeLabel = 'Private Draft Preview',
 }) => {
   const [internalDevice, setInternalDevice] = useState<StudioPreviewDevice>(
     controlledDevice || 'desktop'
   );
-  const [internalCommand, setInternalCommand] =
-    useState<DemoWeddingStudioCommand | null>(null);
+  const [hasInnerWebsiteOverlayOpen, setHasInnerWebsiteOverlayOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const pushedPreviewHistoryRef = useRef(false);
-  const pushedInnerSectionHistoryRef = useRef(false);
-  const closingViaBackRef = useRef(false);
-  const hasInnerOverlayRef = useRef(false);
-  const openerElementRef = useRef<HTMLElement | null>(null);
-  const internalCmdSeqRef = useRef(10000);
+  const stageWrapperRef = useRef<HTMLDivElement | null>(null);
+  const contentMeasureRef = useRef<HTMLDivElement | null>(null);
+  const [stageWidth, setStageWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+  const [scaledContentHeight, setScaledContentHeight] = useState<number>(0);
 
   const activeDevice = controlledDevice || internalDevice;
-  const effectiveCommand = internalCommand || studioCommand;
+
+  const handleDeviceChange = (next: StudioPreviewDevice) => {
+    setInternalDevice(next);
+    onChangeDevice?.(next);
+  };
 
   useEffect(() => {
     if (controlledDevice) {
@@ -57,326 +64,273 @@ export const FullScreenWebsitePreviewModal: React.FC<
     }
   }, [controlledDevice]);
 
-  useEffect(() => {
-    if (studioCommand) {
-      setInternalCommand(studioCommand);
-    }
-  }, [studioCommand]);
-
-  const handleSelectDevice = (nextDevice: StudioPreviewDevice) => {
-    setInternalDevice(nextDevice);
-    if (onChangeDevice) {
-      onChangeDevice(nextDevice);
-    }
-  };
-
-  const exitBrowserFullscreenIfActive = useCallback(() => {
-    if (typeof document !== 'undefined' && document.fullscreenElement) {
-      try {
-        void document.exitFullscreen?.();
-      } catch {
-        // Ignore fullscreen API errors in sandboxed frames
-      }
-    }
-  }, []);
-
-  const restoreOpenerFocus = useCallback(() => {
-    const el = openerElementRef.current;
-    openerElementRef.current = null;
-    if (el && typeof el.focus === 'function') {
-      requestAnimationFrame(() => {
-        try {
-          el.focus({ preventScroll: true });
-        } catch {
-          el.focus();
-        }
-      });
-    }
-  }, []);
-
-  const handleExitPreview = useCallback(() => {
-    exitBrowserFullscreenIfActive();
-    onClose();
-    restoreOpenerFocus();
-  }, [exitBrowserFullscreenIfActive, onClose, restoreOpenerFocus]);
-
-  const handleInnerOverlayOpenChange = useCallback((innerOpen: boolean) => {
-    const wasOpen = hasInnerOverlayRef.current;
-    hasInnerOverlayRef.current = innerOpen;
-
-    if (typeof window === 'undefined' || !window.history?.pushState) return;
-
-    if (innerOpen && !wasOpen && !pushedInnerSectionHistoryRef.current) {
-      try {
-        window.history.pushState(
-          {
-            ...(window.history.state || {}),
-            shagunShriFullScreenPreview: true,
-            shagunShriPreviewInnerSection: true,
-          },
-          ''
-        );
-        pushedInnerSectionHistoryRef.current = true;
-      } catch {
-        pushedInnerSectionHistoryRef.current = false;
-      }
-    } else if (!innerOpen && wasOpen && pushedInnerSectionHistoryRef.current) {
-      pushedInnerSectionHistoryRef.current = false;
-      if (window.history.state?.shagunShriPreviewInnerSection) {
-        try {
-          window.history.back();
-        } catch {
-          // Ignore sandbox history back errors
-        }
-      }
-    }
-  }, []);
-
+  // Measure available stage width so Desktop (1280px) or Tablet (768px) preview modes
+  // render at their true canonical viewport width and scale proportionally on smaller screens.
   useEffect(() => {
     if (!isOpen) return;
-
-    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
-      openerElementRef.current = document.activeElement;
-    }
-
-    // Push a transient browser history entry so Browser Back / Android Back exits full-screen preview cleanly
-    if (typeof window !== 'undefined' && window.history?.pushState) {
-      try {
-        window.history.pushState(
-          { ...(window.history.state || {}), shagunShriFullScreenPreview: true },
-          ''
-        );
-        pushedPreviewHistoryRef.current = true;
-      } catch {
-        pushedPreviewHistoryRef.current = false;
+    const updateWidth = () => {
+      const el = stageWrapperRef.current;
+      if (el && el.clientWidth > 0) {
+        setStageWidth(el.clientWidth);
+      } else if (typeof window !== 'undefined') {
+        setStageWidth(window.innerWidth);
       }
+    };
+    updateWidth();
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => updateWidth())
+        : null;
+    if (ro && stageWrapperRef.current) {
+      ro.observe(stageWrapperRef.current);
     }
+    window.addEventListener('resize', updateWidth);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateWidth);
+    };
+  }, [isOpen, activeDevice]);
 
-    const handlePopState = () => {
-      // If an inner section/wish modal was open inside the preview, close that section first
-      if (hasInnerOverlayRef.current || pushedInnerSectionHistoryRef.current) {
-        pushedInnerSectionHistoryRef.current = false;
-        hasInnerOverlayRef.current = false;
-        internalCmdSeqRef.current += 1;
-        setInternalCommand({
-          seq: internalCmdSeqRef.current,
-          type: 'close_section',
-        });
+  const targetCanonicalWidth =
+    activeDevice === 'mobile' ? 390 : activeDevice === 'tablet' ? 768 : 1280;
+  const horizontalStagePadding = activeDevice === 'desktop' ? 0 : 16;
+  const usableWidth = Math.max(280, stageWidth - horizontalStagePadding);
+  const needsVirtualScale = usableWidth < targetCanonicalWidth;
+  const virtualScale = needsVirtualScale
+    ? Math.max(0.22, Number((usableWidth / targetCanonicalWidth).toFixed(4)))
+    : 1;
+
+  useEffect(() => {
+    if (!isOpen || !needsVirtualScale) {
+      setScaledContentHeight(0);
+      return;
+    }
+    const el = contentMeasureRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (contentMeasureRef.current) {
+        setScaledContentHeight(
+          Math.ceil(contentMeasureRef.current.scrollHeight * virtualScale)
+        );
+      }
+    };
+    measure();
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => measure())
+        : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [isOpen, needsVirtualScale, virtualScale, activeDevice, previewData]);
+
+  // Lock background document scroll while full-screen preview is open
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
+
+  // Escape key closes the full-screen preview ONLY when no inner website overlay is open
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (hasInnerWebsiteOverlayOpen) {
         return;
       }
-
-      if (pushedPreviewHistoryRef.current) {
-        pushedPreviewHistoryRef.current = false;
-        closingViaBackRef.current = true;
-        exitBrowserFullscreenIfActive();
-        onClose();
-        restoreOpenerFocus();
-      }
+      e.stopPropagation();
+      onClose();
     };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        // When an individual website section or wish modal is open inside the preview,
-        // DemoWeddingView's capture-phase Escape listener closes that section first and calls stopPropagation.
-        if (hasInnerOverlayRef.current) {
-          hasInnerOverlayRef.current = false;
-          internalCmdSeqRef.current += 1;
-          setInternalCommand({
-            seq: internalCmdSeqRef.current,
-            type: 'close_section',
-          });
-          event.stopPropagation();
-          return;
-        }
-        event.stopPropagation();
-        handleExitPreview();
-      }
-    };
-
-    window.addEventListener('popstate', handlePopState);
     window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('popstate', handlePopState);
-      window.removeEventListener('keydown', handleKeyDown);
-
-      if (
-        pushedInnerSectionHistoryRef.current &&
-        typeof window !== 'undefined' &&
-        window.history?.state?.shagunShriPreviewInnerSection
-      ) {
-        pushedInnerSectionHistoryRef.current = false;
-        try {
-          window.history.back();
-        } catch {
-          // Ignore sandbox history errors
-        }
-      }
-
-      if (
-        pushedPreviewHistoryRef.current &&
-        !closingViaBackRef.current &&
-        typeof window !== 'undefined' &&
-        window.history?.state?.shagunShriFullScreenPreview
-      ) {
-        pushedPreviewHistoryRef.current = false;
-        try {
-          window.history.back();
-        } catch {
-          // Ignore history back errors in restricted sandbox environments
-        }
-      }
-      closingViaBackRef.current = false;
-    };
-  }, [isOpen, onClose, exitBrowserFullscreenIfActive, restoreOpenerFocus, handleExitPreview]);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, hasInnerWebsiteOverlayOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const modalContent = (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-[9999] flex flex-col bg-[#161210] overflow-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label="Full-Screen Celebration Website Preview"
-      data-testid="full-screen-website-preview"
+      aria-label={`Full-screen website preview for ${previewData.coupleNames}`}
+      data-testid="fullscreen-website-preview-modal"
+      data-preview-device={activeDevice}
+      className="fixed inset-0 z-50 bg-[#140F10] flex flex-col overflow-hidden"
     >
-      {/* ================================================================= */}
-      {/* PERMANENT FIXED TOP PREVIEW TOOLBAR (Outside website renderer)     */}
-      {/* ================================================================= */}
-      <header
-        aria-label="Preview Controls"
-        data-testid="full-screen-preview-toolbar"
-        className="w-full h-13 px-3 sm:px-5 bg-[#1B1513] border-b border-white/15 text-white flex items-center justify-between gap-2 shrink-0 z-[10000] shadow-md select-none"
-      >
-        {/* Left: Back to Editor button with left arrow */}
-        <div className="flex items-center gap-2.5 min-w-0">
+      {/* Top Preview Control Bar */}
+      <header className="min-h-13 px-2 sm:px-5 py-1.5 bg-[#1C1417] border-b border-white/15 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 text-[#FAF7F2]">
+        {/* Left: Back to Editor button + Celebration Name */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
           <button
             type="button"
-            onClick={handleExitPreview}
-            data-testid="preview-back-to-editor-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#782F40] hover:bg-[#8E384C] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-white transition whitespace-nowrap cursor-pointer shadow-xs shrink-0"
+            onClick={onClose}
+            data-testid="fullscreen-preview-back-to-editor"
+            className="min-h-[34px] px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-[#FAF7F2] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-            <span>Back to Editor</span>
+            <ArrowLeft className="w-3.5 h-3.5 text-[#E4D5C3]" />
+            <span className="hidden sm:inline">Back to Editor</span>
+            <span className="sm:hidden">Back</span>
           </button>
 
-          {previewModeLabel && (
-            <span className="hidden lg:inline-flex items-center rounded-md border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-200 truncate">
-              {previewModeLabel}
+          <div className="hidden md:flex items-center gap-2 min-w-0">
+            <span className="text-white/30">|</span>
+            <span className="font-serif-luxury text-base font-bold text-[#FAF7F2] truncate max-w-[180px] lg:max-w-[320px]">
+              {previewData.coupleNames}
             </span>
-          )}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#782F40]/80 border border-[#B89A5E]/40 text-[11px] font-semibold text-[#E4D5C3] whitespace-nowrap">
+              <Eye className="w-3 h-3" />
+              <span>{previewModeLabel}</span>
+            </span>
+          </div>
         </div>
 
-        {/* Center: Mobile, Tablet, Desktop preview icons */}
+        {/* Center: Viewport Switcher (Desktop / Tablet / Mobile) */}
         <div
-          className="flex items-center rounded-lg border border-white/15 bg-black/35 p-0.5 shrink-0"
           role="group"
-          aria-label="Viewport Mode"
+          aria-label="Preview viewport mode"
+          className="inline-flex items-center rounded-xl bg-black/40 border border-white/15 p-0.5 shrink-0"
         >
-          <button
-            type="button"
-            onClick={() => handleSelectDevice('mobile')}
-            aria-pressed={activeDevice === 'mobile'}
-            aria-label="Mobile View"
-            title="Mobile View (390px)"
-            data-testid="preview-device-mobile-btn"
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap cursor-pointer ${
-              activeDevice === 'mobile'
-                ? 'bg-white text-stone-900 shadow-xs'
-                : 'text-stone-300 hover:text-white'
-            }`}
-          >
-            <Smartphone className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden md:inline">Mobile View</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectDevice('tablet')}
-            aria-pressed={activeDevice === 'tablet'}
-            aria-label="Tablet View"
-            title="Tablet View (768px)"
-            data-testid="preview-device-tablet-btn"
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap cursor-pointer ${
-              activeDevice === 'tablet'
-                ? 'bg-white text-stone-900 shadow-xs'
-                : 'text-stone-300 hover:text-white'
-            }`}
-          >
-            <Tablet className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden md:inline">Tablet View</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectDevice('desktop')}
-            aria-pressed={activeDevice === 'desktop'}
-            aria-label="Desktop View"
-            title="Desktop View"
-            data-testid="preview-device-desktop-btn"
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap cursor-pointer ${
-              activeDevice === 'desktop'
-                ? 'bg-white text-stone-900 shadow-xs'
-                : 'text-stone-300 hover:text-white'
-            }`}
-          >
-            <Monitor className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden md:inline">Desktop View</span>
-          </button>
+          {(
+            [
+              {
+                id: 'desktop' as const,
+                label: 'Desktop View',
+                shortLabel: 'Desktop',
+                icon: Monitor,
+              },
+              {
+                id: 'tablet' as const,
+                label: 'Tablet View',
+                shortLabel: 'Tablet',
+                icon: Tablet,
+              },
+              {
+                id: 'mobile' as const,
+                label: 'Mobile View',
+                shortLabel: 'Mobile',
+                icon: Smartphone,
+              },
+            ]
+          ).map((vp) => {
+            const Icon = vp.icon;
+            const active = activeDevice === vp.id;
+            return (
+              <button
+                key={vp.id}
+                type="button"
+                data-testid={`fullscreen-preview-viewport-${vp.id}`}
+                onClick={() => handleDeviceChange(vp.id)}
+                className={`min-h-[30px] px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[#782F40] text-white shadow-xs'
+                    : 'text-[#FAF7F2]/75 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden lg:inline">{vp.label}</span>
+                <span className="hidden min-[360px]:inline lg:hidden">{vp.shortLabel}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Extreme Right: Close Preview (X) button */}
-        <div className="flex items-center justify-end shrink-0">
+        {/* Right: Close Preview */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleExitPreview}
+            onClick={onClose}
+            data-testid="fullscreen-preview-close-btn"
             aria-label="Close Preview"
-            title="Close Preview (Esc)"
-            data-testid="preview-close-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white transition whitespace-nowrap cursor-pointer"
+            className="min-h-[34px] px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-[#782F40] hover:bg-[#5E2331] border border-[#B89A5E]/40 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
           >
+            <X className="w-3.5 h-3.5 text-[#E4D5C3]" />
             <span className="hidden sm:inline">Close Preview</span>
-            <span className="sr-only">Exit Full Screen</span>
-            <X className="h-4 w-4 shrink-0" />
           </button>
         </div>
       </header>
 
-      {/* Main Full-Viewport Website Renderer Stage (scrolls independently below permanent top toolbar) */}
+      {/* Main Full-Screen Preview Stage */}
       <div
-        ref={scrollContainerRef}
-        data-testid="full-screen-preview-scroll-stage"
-        className={`flex-1 w-full min-h-0 overflow-y-auto ${
+        ref={(node) => {
+          scrollContainerRef.current = node;
+          stageWrapperRef.current = node;
+        }}
+        data-testid="fullscreen-preview-scroll-stage"
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
           activeDevice === 'desktop'
-            ? 'bg-[#FAF7F2]'
-            : 'bg-[#1F1917] flex justify-center items-start py-6 px-3 sm:px-6'
+            ? 'bg-white'
+            : 'bg-[#181214] p-2 sm:p-6 flex flex-col items-center'
         }`}
       >
-        <div
-          className={
-            activeDevice === 'mobile'
-              ? 'w-full max-w-[390px] min-h-[820px] rounded-[34px] border-[7px] border-stone-800 bg-white shadow-2xl overflow-hidden transition-all duration-200'
-              : activeDevice === 'tablet'
-              ? 'w-full max-w-[768px] min-h-[920px] rounded-[24px] border-[5px] border-stone-800 bg-white shadow-2xl overflow-hidden transition-all duration-200'
-              : 'w-full min-h-full bg-white'
-          }
-        >
-          <DemoWeddingView
-            demoData={previewData}
-            onOpenCreateStudio={handleExitPreview}
-            isStudioPreview={true}
-            studioViewport={activeDevice}
-            hideStudioStatusStrip={true}
-            studioCommand={effectiveCommand}
-            studioScrollContainerRef={scrollContainerRef}
-            onOverlayOpenChange={handleInnerOverlayOpenChange}
-          />
-        </div>
+        {needsVirtualScale ? (
+          <div
+            className="w-full flex justify-center overflow-hidden"
+            style={{
+              height: scaledContentHeight > 0 ? `${scaledContentHeight}px` : 'auto',
+            }}
+          >
+            <div
+              ref={contentMeasureRef}
+              data-testid="fullscreen-preview-device-frame"
+              data-virtual-scaled="true"
+              data-canonical-width={targetCanonicalWidth}
+              className={`bg-white transition-all duration-200 shrink-0 ${
+                activeDevice === 'mobile'
+                  ? 'rounded-[32px] border-[6px] border-[#2B2123] shadow-2xl overflow-hidden'
+                  : activeDevice === 'tablet'
+                  ? 'rounded-[24px] border-[6px] border-[#2B2123] shadow-2xl overflow-hidden'
+                  : 'w-full min-h-full'
+              }`}
+              style={{
+                width: `${targetCanonicalWidth}px`,
+                transform: `scale(${virtualScale})`,
+                transformOrigin: 'top center',
+              }}
+            >
+              <DemoWeddingView
+                demoData={previewData}
+                isStudioPreview={true}
+                hideStudioStatusStrip={true}
+                studioViewport={activeDevice}
+                studioCommand={studioCommand}
+                studioScrollContainerRef={scrollContainerRef}
+                onOverlayOpenChange={setHasInnerWebsiteOverlayOpen}
+                onOpenCreateStudio={onClose}
+              />
+            </div>
+          </div>
+        ) : (
+          <div
+            data-testid="fullscreen-preview-device-frame"
+            data-virtual-scaled="false"
+            data-canonical-width={targetCanonicalWidth}
+            className={`bg-white transition-all duration-200 ${
+              activeDevice === 'mobile'
+                ? 'w-full max-w-[390px] rounded-[34px] border-[7px] border-[#2B2123] shadow-2xl overflow-hidden my-auto'
+                : activeDevice === 'tablet'
+                ? 'w-full max-w-[768px] rounded-[24px] border-[6px] border-[#2B2123] shadow-2xl overflow-hidden my-auto'
+                : 'w-full min-h-full'
+            }`}
+          >
+            <DemoWeddingView
+              demoData={previewData}
+              isStudioPreview={true}
+              hideStudioStatusStrip={true}
+              studioViewport={activeDevice}
+              studioCommand={studioCommand}
+              studioScrollContainerRef={scrollContainerRef}
+              onOverlayOpenChange={setHasInnerWebsiteOverlayOpen}
+              onOpenCreateStudio={onClose}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
 
-  if (typeof document !== 'undefined' && document.body) {
-    return createPortal(modalContent, document.body);
-  }
-
-  return modalContent;
+  return typeof document !== 'undefined'
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };

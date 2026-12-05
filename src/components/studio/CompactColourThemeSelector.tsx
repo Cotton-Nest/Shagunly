@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Palette, Check, ChevronDown, ChevronUp, Info, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Lock, Palette, RotateCcw } from 'lucide-react';
 import type { WebsiteThemeExtendedSpec } from '../../data/websiteThemes';
 import type { WebsiteDesignPresetSpec } from '../../data/websiteDesignPresets';
 import { isThemeCompatibleWithPreset } from '../../utils/designThemeCompatibility';
@@ -9,133 +9,134 @@ export interface CompactColourThemeSelectorProps {
   selectedThemeId: string;
   activeDesignPreset: WebsiteDesignPresetSpec;
   hostTierOrder: number;
-  canUseExclusiveShahiThemes?: boolean;
+  canUseExclusiveShahiThemes: boolean;
   onSelectTheme: (theme: WebsiteThemeExtendedSpec) => void;
-  onUseRecommendedTheme?: () => void;
   recommendedThemeName?: string;
   isUsingRecommendedTheme?: boolean;
-  compactHeaderNote?: string;
+  onUseRecommendedTheme?: () => void;
 }
-
-const TIER_SHORT_LABELS: Record<number, string> = {
-  0: 'Included',
-  1: 'Samriddhi+',
-  2: 'Saubhagya+',
-  3: 'Utsav+',
-  4: 'Maharaja+',
-  5: 'Rajsi+',
-  6: 'Shahi',
-};
 
 export const CompactColourThemeSelector: React.FC<CompactColourThemeSelectorProps> = ({
   themes,
   selectedThemeId,
   activeDesignPreset,
   hostTierOrder,
-  canUseExclusiveShahiThemes = false,
+  canUseExclusiveShahiThemes,
   onSelectTheme,
-  onUseRecommendedTheme,
   recommendedThemeName,
-  isUsingRecommendedTheme = false,
-  compactHeaderNote,
+  isUsingRecommendedTheme = true,
+  onUseRecommendedTheme,
 }) => {
-  const [showAllNames, setShowAllNames] = useState(false);
+  const [showAllGrid, setShowAllGrid] = useState(false);
+  const [mobileSwatchesExpanded, setMobileSwatchesExpanded] = useState(false);
 
-  const activeTheme =
+  const selectedTheme =
     themes.find((t) => t.id === selectedThemeId) || themes[0];
 
-  const getThemeUnlocked = (theme: WebsiteThemeExtendedSpec): boolean => {
-    const minTier = theme.minTierOrder ?? 0;
-    if (theme.tierCategory === 'exclusive' || minTier >= 6) {
-      return canUseExclusiveShahiThemes || hostTierOrder >= 6;
-    }
-    return hostTierOrder >= minTier;
+  const isThemeUnlocked = (theme: WebsiteThemeExtendedSpec): boolean => {
+    const isExclusive = theme.tierCategory === 'exclusive';
+    return isExclusive
+      ? canUseExclusiveShahiThemes
+      : hostTierOrder >= theme.minTierOrder;
   };
-
-  const activeUnlocked = activeTheme ? getThemeUnlocked(activeTheme) : true;
-  const activeTierTag = activeTheme
-    ? activeUnlocked
-      ? 'Included'
-      : TIER_SHORT_LABELS[activeTheme.minTierOrder ?? 0] || 'Premium'
-    : 'Included';
 
   return (
     <div
       data-testid="compact-colour-theme-selector"
-      className="rounded-xl bg-[#FAF7F2] border border-[#E4D5C3] p-3 space-y-2.5"
+      className="rounded-xl border border-[#E4D5C3] bg-[#FAF7F2]/95 p-2.5 sm:p-3 space-y-2 shadow-2xs"
     >
-      {/* Header Row: Selected Theme Name + Use Recommended Theme + Expand Toggle */}
+      {/* Top Row: Selected Colour Theme Name + Recommended Reset + Mobile Expand / All 40 Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Palette className="w-3.5 h-3.5 text-[#782F40] shrink-0" />
-          <span className="text-xs font-bold text-[#262626] whitespace-nowrap">
-            Colour Theme:
-          </span>
-          {activeTheme && (
-            <span
-              data-testid="selected-colour-theme-name"
-              className="text-xs font-bold text-[#782F40] truncate"
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#782F40] shrink-0">
+            <Palette className="w-3.5 h-3.5" />
+            <span>Colour Theme:</span>
+          </div>
+          {selectedTheme && (
+            <div
+              data-testid="selected-colour-theme-badge"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white border border-[#E4D5C3] text-xs font-semibold text-[#262626] min-w-0 max-w-full"
             >
-              {activeTheme.name}
-            </span>
+              <span
+                className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                style={{
+                  background: `linear-gradient(135deg, ${selectedTheme.primaryColor} 0%, ${selectedTheme.accentColor} 60%, ${selectedTheme.canvasBg} 100%)`,
+                }}
+              />
+              <span className="truncate max-w-[130px] sm:max-w-none">{selectedTheme.name}</span>
+              <span className="text-[10px] text-[#262626]/60 font-normal shrink-0 hidden min-[375px]:inline">
+                ({isThemeUnlocked(selectedTheme) ? 'Included' : selectedTheme.tier})
+              </span>
+            </div>
           )}
-          <span className="text-[11px] text-[#262626]/65 whitespace-nowrap">
-            · {activeTierTag}
-          </span>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          {onUseRecommendedTheme && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!isUsingRecommendedTheme && onUseRecommendedTheme && (
             <button
               type="button"
-              onClick={onUseRecommendedTheme}
-              disabled={isUsingRecommendedTheme}
               data-testid="use-recommended-theme-btn"
+              onClick={onUseRecommendedTheme}
               title={
                 recommendedThemeName
-                  ? `Apply recommended theme: ${recommendedThemeName}`
-                  : 'Apply recommended theme for selected design'
+                  ? `Switch back to ${recommendedThemeName} (recommended for ${activeDesignPreset.name})`
+                  : 'Use recommended theme for this design'
               }
-              className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                isUsingRecommendedTheme
-                  ? 'border-[#E4D5C3] bg-white/70 text-[#262626]/55 cursor-default'
-                  : 'border-[#782F40]/35 bg-white text-[#782F40] hover:bg-[#782F40]/5 cursor-pointer'
-              }`}
+              className="px-2 py-1 rounded-md bg-white hover:bg-[#782F40]/5 border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40] inline-flex items-center gap-1 cursor-pointer transition-colors"
             >
-              <Sparkles className="w-3 h-3" />
-              <span>
-                {isUsingRecommendedTheme ? 'Recommended Theme Active' : 'Use Recommended Theme'}
-              </span>
+              <RotateCcw className="w-3 h-3" />
+              <span className="hidden xs:inline">Recommended</span>
             </button>
           )}
 
+          {/* Mobile Expand/Collapse Swatches Button (<640px) */}
           <button
             type="button"
-            onClick={() => setShowAllNames((prev) => !prev)}
-            data-testid="toggle-all-theme-names-btn"
-            className="text-[11px] font-semibold text-[#782F40] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            data-testid="mobile-toggle-theme-swatches-btn"
+            onClick={() => setMobileSwatchesExpanded((prev) => !prev)}
+            className="sm:hidden px-2.5 py-1 rounded-md bg-white hover:bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-semibold text-[#782F40] inline-flex items-center gap-1 cursor-pointer"
           >
-            <span>{showAllNames ? 'Compact Swatches' : `All ${themes.length} Names`}</span>
-            {showAllNames ? (
-              <ChevronUp className="w-3.5 h-3.5" />
+            <span>{mobileSwatchesExpanded ? 'Hide Palette' : `Themes (${themes.length})`}</span>
+            {mobileSwatchesExpanded ? (
+              <ChevronUp className="w-3 h-3" />
             ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
+              <ChevronDown className="w-3 h-3" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="toggle-all-themes-drawer-btn"
+            onClick={() => {
+              setShowAllGrid((prev) => !prev);
+              setMobileSwatchesExpanded(true);
+            }}
+            className="px-2 py-1 rounded-md bg-white hover:bg-[#FAF7F2] border border-[#E4D5C3] text-[11px] font-semibold text-[#262626] inline-flex items-center gap-1 cursor-pointer"
+          >
+            <span>{showAllGrid ? 'Compact' : `All ${themes.length}`}</span>
+            {showAllGrid ? (
+              <ChevronUp className="w-3 h-3" />
+            ) : (
+              <ChevronDown className="w-3 h-3" />
             )}
           </button>
         </div>
       </div>
 
-      {/* Swatches Strip or Expanded Named Palette Grid */}
-      {!showAllNames ? (
+      {/* Swatch Strip (Collapsible on mobile <640px, always visible on sm+ tablet/desktop) */}
+      {!showAllGrid ? (
         <div
-          className="flex flex-wrap items-center gap-1.5"
+          className={`${
+            mobileSwatchesExpanded ? 'flex' : 'hidden sm:flex'
+          } items-center gap-1.5 flex-wrap pt-0.5`}
           role="radiogroup"
           aria-label="Colour Themes"
         >
           {themes.map((theme) => {
             const isSelected = theme.id === selectedThemeId;
-            const compatible = isThemeCompatibleWithPreset(activeDesignPreset, theme);
-            const unlocked = getThemeUnlocked(theme);
+            const isCompatible = isThemeCompatibleWithPreset(activeDesignPreset, theme);
+            const unlocked = isThemeUnlocked(theme);
+            const isRecommended = theme.id === activeDesignPreset.recommendedThemeId;
 
             return (
               <button
@@ -143,36 +144,33 @@ export const CompactColourThemeSelector: React.FC<CompactColourThemeSelectorProp
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
-                data-testid={`theme-swatch-${theme.id}`}
-                data-compatible={compatible ? 'true' : 'false'}
+                data-testid={`compact-theme-swatch-${theme.id}`}
                 onClick={() => onSelectTheme(theme)}
-                title={`${theme.name} · ${
-                  unlocked
-                    ? 'Included'
-                    : TIER_SHORT_LABELS[theme.minTierOrder ?? 0] || 'Premium'
-                }${!compatible ? ' · Requires compatible layout' : ''}`}
-                className={`group relative w-7 h-7 rounded-lg border transition-all flex items-center justify-center cursor-pointer ${
+                title={`${theme.name}${isRecommended ? ' (Recommended)' : ''}${
+                  !isCompatible ? ' · Auto-pairs compatible design' : ''
+                } · ${unlocked ? 'Included' : theme.tier}`}
+                className={`group relative w-7 h-7 rounded-full p-0.5 transition-transform cursor-pointer shrink-0 ${
                   isSelected
-                    ? 'border-[#782F40] ring-2 ring-[#782F40]/45 scale-105 shadow-xs'
-                    : compatible
-                    ? 'border-[#D9C7B2] hover:border-[#782F40]/70 hover:scale-105'
-                    : 'border-dashed border-[#D9C7B2] opacity-55 hover:opacity-90'
+                    ? 'ring-2 ring-[#782F40] scale-110 bg-white'
+                    : isCompatible
+                    ? 'hover:scale-105 bg-white/80 border border-[#E4D5C3]'
+                    : 'opacity-45 hover:opacity-85 bg-white/50 border border-dashed border-[#262626]/30'
                 }`}
-                style={{ backgroundColor: theme.canvasBg }}
               >
-                <span className="w-4 h-4 rounded-full overflow-hidden flex border border-black/15">
-                  <span
-                    className="w-1/2 h-full"
-                    style={{ backgroundColor: theme.primaryColor }}
-                  />
-                  <span
-                    className="w-1/2 h-full"
-                    style={{ backgroundColor: theme.accentColor }}
-                  />
-                </span>
+                <span
+                  className="w-full h-full rounded-full block overflow-hidden relative border border-black/10"
+                  style={{
+                    background: `linear-gradient(135deg, ${theme.primaryColor} 0%, ${theme.primaryColor} 48%, ${theme.accentColor} 48%, ${theme.accentColor} 78%, ${theme.canvasBg} 78%, ${theme.canvasBg} 100%)`,
+                  }}
+                />
                 {isSelected && (
-                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#782F40] text-white flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#782F40] text-white flex items-center justify-center shadow-2xs">
                     <Check className="w-2.5 h-2.5" />
+                  </span>
+                )}
+                {!unlocked && !isSelected && (
+                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#262626]/85 text-[#FAF7F2] flex items-center justify-center">
+                    <Lock className="w-2 h-2" />
                   </span>
                 )}
               </button>
@@ -180,69 +178,67 @@ export const CompactColourThemeSelector: React.FC<CompactColourThemeSelectorProp
           })}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-1">
+        <div
+          className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1 max-h-52 overflow-y-auto pr-1"
+          role="radiogroup"
+          aria-label="All Colour Themes"
+        >
           {themes.map((theme) => {
             const isSelected = theme.id === selectedThemeId;
-            const compatible = isThemeCompatibleWithPreset(activeDesignPreset, theme);
-            const unlocked = getThemeUnlocked(theme);
+            const isCompatible = isThemeCompatibleWithPreset(activeDesignPreset, theme);
+            const unlocked = isThemeUnlocked(theme);
+            const isRecommended = theme.id === activeDesignPreset.recommendedThemeId;
 
             return (
               <button
                 key={theme.id}
                 type="button"
-                data-testid={`theme-swatch-${theme.id}`}
-                data-compatible={compatible ? 'true' : 'false'}
+                role="radio"
+                aria-checked={isSelected}
+                data-testid={`compact-theme-card-${theme.id}`}
                 onClick={() => onSelectTheme(theme)}
-                className={`p-2 rounded-lg border text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                className={`p-2 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 min-w-0 ${
                   isSelected
-                    ? 'border-[#782F40] ring-2 ring-[#782F40]/30'
-                    : compatible
-                    ? 'border-[#E4D5C3] hover:border-[#782F40]/60'
-                    : 'border-dashed border-[#D9C7B2] opacity-70 hover:opacity-100'
+                    ? 'border-[#782F40] bg-[#782F40]/8 ring-1 ring-[#782F40]'
+                    : isCompatible
+                    ? 'border-[#E4D5C3] bg-white hover:border-[#B89A5E]'
+                    : 'border-dashed border-[#E4D5C3] bg-white/60 opacity-65 hover:opacity-95'
                 }`}
-                style={{
-                  backgroundColor: theme.canvasBg,
-                  color: theme.textColor,
-                }}
               >
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold truncate">{theme.name}</div>
-                  <div className="text-[10px] opacity-75 truncate">
-                    {!compatible
-                      ? theme.isDarkTheme
-                        ? 'Dark design theme'
-                        : 'Light design theme'
+                <span
+                  className="w-5 h-5 rounded-full border border-black/15 shrink-0"
+                  style={{
+                    background: `linear-gradient(135deg, ${theme.primaryColor} 0%, ${theme.accentColor} 60%, ${theme.canvasBg} 100%)`,
+                  }}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-bold text-[#262626] truncate flex items-center gap-1">
+                    <span className="truncate">{theme.name}</span>
+                    {isRecommended && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[#782F40] shrink-0"
+                        title="Recommended for this design"
+                      />
+                    )}
+                  </div>
+                  <div className="text-[10px] text-[#262626]/60 truncate">
+                    {!isCompatible
+                      ? 'Switches design'
                       : unlocked
                       ? 'Included'
-                      : TIER_SHORT_LABELS[theme.minTierOrder ?? 0] || 'Premium'}
+                      : theme.tier}
                   </div>
                 </div>
-                <span className="w-4 h-4 rounded-full overflow-hidden flex border border-black/15 shrink-0">
-                  <span
-                    className="w-1/2 h-full"
-                    style={{ backgroundColor: theme.primaryColor }}
-                  />
-                  <span
-                    className="w-1/2 h-full"
-                    style={{ backgroundColor: theme.accentColor }}
-                  />
-                </span>
+                {isSelected ? (
+                  <Check className="w-3.5 h-3.5 text-[#782F40] shrink-0" />
+                ) : !unlocked ? (
+                  <Lock className="w-3 h-3 text-[#782F40]/70 shrink-0" />
+                ) : null}
               </button>
             );
           })}
         </div>
       )}
-
-      {/* Subtle compatibility & independence helper line */}
-      <div className="flex items-center justify-between gap-2 text-[11px] text-[#262626]/65">
-        <span className="inline-flex items-center gap-1 truncate">
-          <Info className="w-3 h-3 text-[#B89A5E] shrink-0" />
-          <span className="truncate">
-            {compactHeaderNote ||
-              'Changing colour theme updates palette only and keeps your selected website design.'}
-          </span>
-        </span>
-      </div>
     </div>
   );
 };

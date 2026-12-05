@@ -45,7 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
         className="h-[2px] w-full bg-gradient-to-r from-[#782F40] via-[#D4AF37] to-[#782F40] opacity-85"
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-2 sm:gap-4">
         {/* Zone 1: Brand Identity */}
         <a
           href="/"
@@ -53,17 +53,17 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
             e.preventDefault();
             handleNavClick('home');
           }}
-          className="group flex items-center gap-3 text-[#262626] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#782F40] rounded-lg py-1"
+          className="group flex items-center gap-2.5 sm:gap-3 text-[#262626] min-w-0 focus-visible:outline-2 focus-visible:outline-[#782F40] rounded-lg py-1"
         >
           <ShagunShriSimplifiedIcon
             variant="dark"
-            className="w-10 h-10 shrink-0 rounded-full shadow-xs ring-1 ring-[#B89A5E]/50 transition-transform duration-300 group-hover:scale-105"
+            className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full shadow-xs ring-1 ring-[#B89A5E]/50 transition-transform duration-300 group-hover:scale-105"
           />
-          <div className="flex flex-col justify-center">
-            <span className="font-serif-luxury text-2xl sm:text-[27px] font-semibold tracking-tight text-[#782F40] leading-none">
+          <div className="flex flex-col justify-center min-w-0">
+            <span className="font-serif-luxury text-xl min-[375px]:text-2xl sm:text-[27px] font-semibold tracking-tight text-[#782F40] leading-none truncate">
               {BRAND_CONFIG.brandName}
             </span>
-            <span className="font-serif-luxury font-semibold italic text-[13px] text-[#9C6A2C] tracking-[0.03em] mt-0.5 leading-snug">
+            <span className="font-serif-luxury font-semibold italic text-[11px] sm:text-[13px] text-[#9C6A2C] tracking-[0.03em] mt-0.5 leading-snug truncate max-w-[175px] min-[375px]:max-w-[230px] sm:max-w-none lg:hidden xl:block">
               {BRAND_CONFIG.officialTagline}
             </span>
           </div>
@@ -72,7 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
         {/* Zone 2: Primary Single-Line Navigation Links */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden lg:flex items-center gap-5 xl:gap-6 text-[13.5px] font-medium text-[#262626]/80"
+          className="hidden lg:flex items-center gap-3.5 xl:gap-6 text-xs xl:text-[13.5px] font-medium text-[#262626]/80"
         >
           {NAV_ITEMS.map((item) => {
             const isActive =

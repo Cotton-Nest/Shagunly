@@ -533,24 +533,24 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
 
   const heroHeadingSizeClass = isCompactMobile
     ? isCompactFont
-      ? 'text-2xl sm:text-3xl'
-      : 'text-3xl sm:text-4xl'
+      ? 'text-2xl'
+      : 'text-[26px]'
     : isCompactFont
     ? 'text-2xl sm:text-3xl md:text-[34px]'
     : fontScale === 'balanced'
     ? isSplitHorizontal
-      ? 'text-3xl sm:text-4xl'
-      : 'text-3xl sm:text-4xl md:text-5xl'
+      ? 'text-2xl min-[375px]:text-3xl sm:text-4xl'
+      : 'text-2xl min-[375px]:text-3xl sm:text-4xl md:text-5xl'
     : isSplitHorizontal
-    ? 'text-4xl sm:text-5xl'
-    : 'text-4xl sm:text-5xl md:text-6xl';
+    ? 'text-3xl min-[375px]:text-4xl sm:text-5xl'
+    : 'text-3xl min-[375px]:text-4xl sm:text-5xl md:text-6xl';
 
   const renderTopBorderFlourish = () => {
     if (decorIntensity === 'minimal') return null;
     if (spec.architecture === 'festive-toran-card' || spec.architecture === 'marigold-archway-frame') {
       return (
         <div className="flex justify-center pt-1 pb-2 pointer-events-none" aria-hidden="true">
-          <svg viewBox="0 0 420 26" className="w-72 sm:w-96 h-6" fill="none">
+          <svg viewBox="0 0 420 26" className="w-72 sm:w-96 max-w-full h-6" fill="none">
             <path
               d="M10 4Q52 24 94 4Q136 24 178 4Q220 24 262 4Q304 24 346 4Q388 24 410 4"
               stroke={accentColor}
@@ -570,7 +570,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     ) {
       return (
         <div className="flex justify-center pb-2 pointer-events-none" aria-hidden="true">
-          <svg viewBox="0 0 220 34" className="w-48 h-8" fill="none">
+          <svg viewBox="0 0 220 34" className="w-48 max-w-full h-8" fill="none">
             <path
               d="M24 30C42 30 56 14 110 4C164 14 178 30 196 30"
               stroke={isDarkHeroStage ? '#F3D89B' : accentColor}
@@ -584,7 +584,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     if (spec.architecture === 'art-deco-marquee') {
       return (
         <div className="flex justify-center pb-2 pointer-events-none" aria-hidden="true">
-          <svg viewBox="0 0 280 20" className="w-60 h-5" fill="none">
+          <svg viewBox="0 0 280 20" className="w-60 max-w-full h-5" fill="none">
             <path d="M16 18H96L114 6H166L184 18H264" stroke={accentColor} strokeWidth="1.4" />
             <circle cx="140" cy="12" r="2.6" fill={primaryColor} />
           </svg>
@@ -607,7 +607,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
 
   const renderTextLockup = (align: 'center' | 'left') => (
     <header
-      className={`${isCompactFont ? 'space-y-2.5 sm:space-y-3' : 'space-y-3 sm:space-y-4'} ${
+      className={`${isCompactFont ? 'space-y-2.5 sm:space-y-3' : 'space-y-3 sm:space-y-4'} min-w-0 max-w-full ${
         align === 'left' ? 'text-left' : 'text-center'
       }`}
       style={{ color: effectiveBodyColor }}
@@ -674,7 +674,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               onStudioSectionSelect?.('hero');
             }
           }}
-          className={`${coupleNamesStyleProps.className || headingFontClass} ${heroHeadingSizeClass} font-bold tracking-tight ${
+          className={`${coupleNamesStyleProps.className || headingFontClass} ${heroHeadingSizeClass} font-bold tracking-tight break-words [overflow-wrap:anywhere] ${
             isCompactFont ? 'leading-[1.14]' : 'leading-[1.07]'
           }`}
           style={{
@@ -695,7 +695,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             data-creative-element="text:heroTagline"
             className={`${heroTaglineStyleProps.className || 'font-serif-luxury italic'} ${
               isCompactFont ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
-            } opacity-90`}
+            } opacity-90 break-words`}
             style={{ color: effectivePrimaryReadable, ...heroTaglineStyleProps.style }}
           >
             {resolvedConfig.heroTagline}
@@ -753,7 +753,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
 
       {demoData.hashtag && (
         <div
-          className="text-xs font-semibold tracking-widest uppercase opacity-80"
+          className="text-xs font-semibold tracking-widest uppercase opacity-80 break-words [overflow-wrap:anywhere]"
           style={{ color: effectivePrimaryReadable }}
         >
           {demoData.hashtag}
@@ -767,7 +767,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         >
           <p
             data-creative-element="text:welcomeNote"
-            className={`${isCompactFont ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} opacity-90 leading-relaxed pt-0.5 ${
+            className={`${isCompactFont ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} opacity-90 leading-relaxed pt-0.5 break-words ${
               align === 'left' ? 'max-w-xl' : 'max-w-2xl mx-auto'
             } ${welcomeNoteStyleProps.className}`}
             style={welcomeNoteStyleProps.style}
@@ -1111,9 +1111,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             data-gallery-variant={effectiveVariant || 'gallery-4-strip'}
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-3" style={{ borderColor }}>
-              <div className="min-w-0">
+              <div className="min-w-0 max-w-full">
                 <span
-                  className="text-[11px] font-bold uppercase tracking-[0.22em] block"
+                  className="text-[11px] font-bold uppercase tracking-[0.22em] block break-words"
                   style={{ color: effectivePrimaryReadable }}
                 >
                   {occasionDisplay}
@@ -1121,8 +1121,12 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                 <h1
                   data-creative-element="text:coupleNames"
                   className={`${coupleNamesStyleProps.className || headingFontClass} ${
-                    isCompactFont ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-5xl'
-                  } font-bold tracking-tight leading-tight`}
+                    isCompactMobile
+                      ? 'text-2xl'
+                      : isCompactFont
+                      ? 'text-2xl sm:text-3xl'
+                      : 'text-2xl min-[375px]:text-3xl sm:text-5xl'
+                  } font-bold tracking-tight leading-tight break-words [overflow-wrap:anywhere]`}
                   style={{
                     color: isDarkHeroStage ? '#FFFFFF' : textColor,
                     ...coupleNamesStyleProps.style,
@@ -1138,9 +1142,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             </div>
 
             {effectiveVariant === 'gallery-staggered' ? (
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+              <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-12'} gap-3 sm:gap-4 items-stretch`}>
                 <div
-                  className={`md:col-span-6 border-2 overflow-hidden shadow-sm aspect-[4/3] ${galleryFrameRadiusClass}`}
+                  className={`${isCompactMobile ? '' : 'md:col-span-6'} border-2 overflow-hidden shadow-sm aspect-[4/3] ${galleryFrameRadiusClass}`}
                   style={{ borderColor: accentColor }}
                 >
                   <OptimizedPicture
@@ -1150,7 +1154,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                     loading="eager"
                   />
                 </div>
-                <div className="md:col-span-6 grid grid-cols-3 gap-2.5 sm:gap-3 items-stretch">
+                <div className={`${isCompactMobile ? '' : 'md:col-span-6'} grid grid-cols-3 gap-2.5 sm:gap-3 items-stretch`}>
                   {galleryHeroPhotos.slice(1, 4).map((photoUrl, idx) => (
                     <div
                       key={`gal-stag-${idx}`}
@@ -1170,7 +1174,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                 </div>
               </div>
             ) : effectiveVariant === 'gallery-mosaic' ? (
-              <div className="grid grid-cols-4 gap-2 sm:gap-3 items-end">
+              <div className={`grid ${isThumbnailPreview ? 'grid-cols-4' : isCompactMobile ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'} gap-2 sm:gap-3 items-end`}>
                 {galleryHeroPhotos.map((photoUrl, idx) => (
                   <div
                     key={`gal-mos-${idx}`}
@@ -1189,8 +1193,8 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                 ))}
               </div>
             ) : (
-              /* gallery-4-strip (Emerald Gallery signature 4 horizontally arranged photographs) */
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-3">
+              /* gallery-4-strip (Emerald Gallery signature 4 horizontally arranged photographs; 2x2 on mobile for full readability) */
+              <div className={`grid ${isThumbnailPreview ? 'grid-cols-4' : isCompactMobile ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'} gap-2 sm:gap-3`}>
                 {galleryHeroPhotos.map((photoUrl, idx) => (
                   <div
                     key={`gal-strip-${idx}`}
@@ -1218,14 +1222,14 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             <div className="text-center space-y-2.5 max-w-2xl mx-auto pt-1">
               {resolvedConfig.heroTagline && (
                 <p
-                  className="font-serif-luxury italic text-base sm:text-lg"
+                  className="font-serif-luxury italic text-base sm:text-lg break-words"
                   style={{ color: effectivePrimaryReadable }}
                 >
                   {resolvedConfig.heroTagline}
                 </p>
               )}
               {demoData.welcomeNote && (
-                <p className="text-sm sm:text-base opacity-90 leading-relaxed">
+                <p className="text-sm sm:text-base opacity-90 leading-relaxed break-words">
                   {demoData.welcomeNote}
                 </p>
               )}
@@ -1243,11 +1247,11 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         ) : effectiveComposition === 'timeline-celebration' ? (
           /* TIMELINE CELEBRATION COMPOSITION: Portrait + Story & 3-Milestone Horizontal Sequence */
           <div className="space-y-6" data-timeline-hero="true">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-              <div className="md:col-span-7">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
-              <div className="md:col-span-5">{renderPhotoNode()}</div>
+            <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-12'} gap-6 items-center`}>
+              <div className={isCompactMobile ? '' : 'md:col-span-7'}>{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+              <div className={isCompactMobile ? '' : 'md:col-span-5'}>{renderPhotoNode()}</div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3'} gap-3`}>
               {timelineMilestones.map((step, idx) => (
                 <div
                   key={`${step.title}-${idx}`}
@@ -1280,21 +1284,21 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               style={{ borderColor: isDarkHeroStage ? 'rgba(243,216,155,0.4)' : borderColor }}
             >
               <span
-                className="text-[11px] font-bold uppercase tracking-[0.26em]"
+                className="text-[11px] font-bold uppercase tracking-[0.26em] break-words"
                 style={{ color: effectivePrimaryReadable }}
               >
                 {occasionDisplay} · {demoData.weddingDate}
               </span>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] opacity-75">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] opacity-75 break-words">
                 {!hideVenue && demoData.city ? demoData.city : demoData.hashtag}
               </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+            <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-12'} gap-6 items-stretch`}>
               {effectiveVariant === 'editorial-spread' ? (
                 <>
-                  <div className="md:col-span-6">{renderPhotoNode()}</div>
+                  <div className={isCompactMobile ? '' : 'md:col-span-6'}>{renderPhotoNode()}</div>
                   <div
-                    className="md:col-span-6 rounded-2xl border p-5 sm:p-7 flex flex-col justify-center"
+                    className={`${isCompactMobile ? '' : 'md:col-span-6'} rounded-2xl border p-5 sm:p-7 flex flex-col justify-center`}
                     style={{
                       borderColor,
                       backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.52)' : activeTheme.surfaceBg,
@@ -1306,7 +1310,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               ) : effectiveVariant === 'editorial-collage' ? (
                 <>
                   <div
-                    className="md:col-span-5 rounded-2xl border p-5 flex flex-col justify-center"
+                    className={`${isCompactMobile ? '' : 'md:col-span-5'} rounded-2xl border p-5 flex flex-col justify-center`}
                     style={{
                       borderColor,
                       backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.52)' : activeTheme.surfaceBg,
@@ -1314,7 +1318,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                   >
                     {renderTextLockup(isCompactMobile ? 'center' : 'left')}
                   </div>
-                  <div className="md:col-span-7 grid grid-cols-12 gap-2.5">
+                  <div className={`${isCompactMobile ? '' : 'md:col-span-7'} grid grid-cols-12 gap-2.5`}>
                     <div
                       className="col-span-7 border overflow-hidden rounded-2xl aspect-[4/5]"
                       style={{ borderColor: accentColor }}
@@ -1347,7 +1351,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               ) : (
                 <>
                   <div
-                    className="md:col-span-7 rounded-2xl border p-5 sm:p-7 flex flex-col justify-center"
+                    className={`${isCompactMobile ? '' : 'md:col-span-7'} rounded-2xl border p-5 sm:p-7 flex flex-col justify-center`}
                     style={{
                       borderColor,
                       backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.52)' : activeTheme.surfaceBg,
@@ -1355,7 +1359,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                   >
                     {renderTextLockup(isCompactMobile ? 'center' : 'left')}
                   </div>
-                  <div className="md:col-span-5 flex flex-col justify-center">{renderPhotoNode()}</div>
+                  <div className={`${isCompactMobile ? '' : 'md:col-span-5'} flex flex-col justify-center`}>{renderPhotoNode()}</div>
                 </>
               )}
             </div>
@@ -1363,7 +1367,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         ) : effectiveComposition === 'royal-architectural' && effectiveVariant === 'palace-windows' ? (
           /* ROYAL ARCHITECTURAL: 3 Palace Arch Windows Triptych + Royal Crest Lockup */
           <div className="space-y-6" data-royal-palace-windows="true">
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-4 max-w-3xl mx-auto items-end">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 max-w-3xl mx-auto items-end">
               {galleryHeroPhotos.slice(0, 3).map((photoUrl, idx) => (
                 <div
                   key={`arch-win-${idx}`}
@@ -1401,16 +1405,16 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               <span>{monogramInitials}</span>
               <span className="text-[7px] opacity-70">{demoData.city?.slice(0, 8)}</span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-              <div className="md:col-span-5">{renderPhotoNode()}</div>
-              <div className="md:col-span-7">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+            <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-12'} gap-6 items-center`}>
+              <div className={isCompactMobile ? '' : 'md:col-span-5'}>{renderPhotoNode()}</div>
+              <div className={isCompactMobile ? '' : 'md:col-span-7'}>{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
             </div>
           </div>
         ) : effectiveComposition === 'asymmetric-content' && effectiveVariant === 'asymmetric-dual' ? (
           /* ASYMMETRIC DUAL: Split Copy Beside Offset Twin Portraits */
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            <div className="md:col-span-6">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
-            <div className="md:col-span-6 grid grid-cols-2 gap-3">
+          <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-12'} gap-6 items-center`}>
+            <div className={isCompactMobile ? '' : 'md:col-span-6'}>{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+            <div className={`${isCompactMobile ? '' : 'md:col-span-6'} grid grid-cols-2 gap-3`}>
               <div
                 className={`border-2 overflow-hidden aspect-[3/4] translate-y-2 shadow-sm ${galleryFrameRadiusClass}`}
                 style={{ borderColor: accentColor }}
@@ -1447,9 +1451,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               backgroundColor: isDarkHeroStage ? 'rgba(18,12,14,0.62)' : activeTheme.surfaceBg,
             }}
           >
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-              <div className="md:col-span-7">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
-              <div className="md:col-span-5">{renderPhotoNode()}</div>
+            <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-12'} gap-6 items-center`}>
+              <div className={isCompactMobile ? '' : 'md:col-span-7'}>{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+              <div className={isCompactMobile ? '' : 'md:col-span-5'}>{renderPhotoNode()}</div>
             </div>
           </div>
         ) : effectiveComposition === 'traditional-decorative' ? (
@@ -1485,9 +1489,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             {renderTextLockup('center')}
           </div>
         ) : effectiveComposition === 'minimal-typography' && effectiveVariant === 'minimal-editorial' ? (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center py-4">
-            <div className="md:col-span-8">{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
-            <div className="md:col-span-4">{renderPhotoNode()}</div>
+          <div className={`grid ${isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-12'} gap-6 items-center py-4`}>
+            <div className={isCompactMobile ? '' : 'md:col-span-8'}>{renderTextLockup(isCompactMobile ? 'center' : 'left')}</div>
+            <div className={isCompactMobile ? '' : 'md:col-span-4'}>{renderPhotoNode()}</div>
           </div>
         ) : effectiveComposition === 'minimal-typography' ? (
           <div className="space-y-8 py-4">
@@ -1507,7 +1511,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
           <div
             data-hero-quick-tiles="true"
             className={`grid gap-2.5 sm:gap-3 pt-1 ${
-              isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3'
+              isCompactMobile ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3'
             }`}
           >
             {[

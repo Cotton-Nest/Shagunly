@@ -112,7 +112,7 @@ export const CelebrationSectionTile = React.forwardRef<
         type="button"
         data-section-tile={sectionId}
         onClick={onClick}
-        className={`group relative overflow-hidden w-full h-full min-h-[144px] md:min-h-[176px] p-4 sm:p-6 rounded-2xl border flex flex-col items-center justify-center text-center gap-2.5 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
+        className={`group relative overflow-hidden w-full h-full min-h-[128px] sm:min-h-[144px] md:min-h-[176px] p-3 min-[375px]:p-4 sm:p-6 rounded-2xl border flex flex-col items-center justify-center text-center gap-2 sm:gap-2.5 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
           animationsEnabled
             ? 'shagun-liquid-sheen-target transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_30px_-14px_rgba(32,20,16,0.22)] active:scale-[0.99]'
             : ''
@@ -137,25 +137,25 @@ export const CelebrationSectionTile = React.forwardRef<
         {/* Icon Carrier */}
         <div className="relative flex items-center justify-center">
           <div
-            className="relative z-10 w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105"
+            className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105"
             style={{
               backgroundColor: iconBackdrop,
               color: iconForeground,
               boxShadow: `inset 0 0 0 1px ${accentColor}30`,
             }}
           >
-            {renderWebsiteSectionTileIcon(iconId, 'w-8 h-8 md:w-9 md:h-9')}
+            {renderWebsiteSectionTileIcon(iconId, 'w-6 h-6 sm:w-8 sm:h-8 md:w-9 md:h-9')}
           </div>
         </div>
 
-        <div className="relative z-10 space-y-1 max-w-full">
+        <div className="relative z-10 space-y-1 max-w-full min-w-0">
           <div
-            className={`${headingFontClass} text-base sm:text-xl font-bold leading-snug tracking-tight`}
+            className={`${headingFontClass} text-sm min-[375px]:text-base sm:text-xl font-bold leading-snug tracking-tight break-words`}
           >
             {title}
           </div>
           {description && (
-            <p className="text-[11px] sm:text-xs opacity-75 line-clamp-2 leading-relaxed max-w-[26ch] mx-auto">
+            <p className="text-[11px] sm:text-xs opacity-75 line-clamp-2 leading-relaxed max-w-[26ch] mx-auto break-words">
               {description}
             </p>
           )}
