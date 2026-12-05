@@ -144,7 +144,7 @@ export const DEFAULT_COUPLE_TRANSFORM: CoverImageTransform = {
   overlayOpacityPct: 12,
 };
 
-export const WIZARD_DRAFT_STORAGE_KEY = 'shagunly_onboarding_wizard_draft_v3';
+export const WIZARD_DRAFT_STORAGE_KEY = 'shagunly_onboarding_wizard_draft_v5';
 
 export interface WizardStudioDraft {
   // Step 1: Celebration Details
@@ -197,6 +197,9 @@ export interface WizardStudioDraft {
   heroAnimatedDivider: boolean;
   heroPhotoPlacement: 'auto' | 'top' | 'left' | 'right' | 'center' | 'background';
   heroDecorIntensity: 'minimal' | 'balanced' | 'ornate' | 'grand';
+  heroPhotoAspectRatio?: '16:9' | '4:3' | '3:4' | '1:1';
+  heroCtaEnabled?: boolean;
+  heroQuickTilesEnabled?: boolean;
 
   // Step 3: Media, Copy, Sections, Gallery & Privacy
   heroImage: string;
@@ -285,6 +288,7 @@ export function buildInitialWizardDraft(
     ALL_WEBSITE_THEMES.find((t) => t.id === prof.recommendedThemeId) ||
     ALL_WEBSITE_THEMES[0];
   const defaultHeroSpec = resolveHeroDesignSpec(undefined, catSlug);
+  const initialPreset = resolveWebsiteDesignPresetSpec('classic-invitation');
 
   const defaultPartnerOne =
     prof.slug === 'wedding'
@@ -313,51 +317,59 @@ export function buildInitialWizardDraft(
     customSlug: generateSlugFromPartnerNames(defaultPartnerOne, defaultPartnerTwo),
     slugTouchedManually: false,
 
-    selectedThemeId: themeSpec.id,
-    designPresetId: 'classic-invitation',
-    compositionType: 'centered-invitation',
-    navStyle: 'ivory-sticky',
-    countdownStyle: 'royal-boxes',
-    footerVariant: 'classic-centered',
-    heroImageWidthMode: 'standard',
-    primaryColor: themeSpec.primaryColor,
-    accentColor: themeSpec.accentColor,
-    secondaryAccentColor: themeSpec.secondaryAccentColor,
-    canvasBg: themeSpec.canvasBg,
-    websiteLayout: 'premium-tab-grid',
-    fontPairing: (themeSpec.defaultFontPairing as FontPairingStyle) || 'cormorant-jakarta',
-    fontScale: 'balanced',
-    coverLayout: (themeSpec.defaultCoverLayout as CoverLayoutStyle) || 'arch-frame',
-    buttonStyle: 'rounded',
-    cardStyle: 'elevated',
-    sectionSpacing: 'balanced',
-    animationsEnabled: true,
-    animationId: themeSpec.defaultAnimationId || 'liquid-silk',
-    backgroundStyleType: 'pattern',
-    backgroundPresetId: themeSpec.defaultBackgroundPreset || 'clean-ivory',
-    backgroundPatternScalePct: 100,
-    backgroundPosition: 'center',
-    backgroundOpacityPct: 100,
+    selectedThemeId: initialPreset.recommendedThemeId || themeSpec.id,
+    designPresetId: initialPreset.id,
+    compositionType: initialPreset.compositionType,
+    navStyle: initialPreset.navStyle,
+    countdownStyle: initialPreset.countdownStyle,
+    footerVariant: initialPreset.footerVariant,
+    heroImageWidthMode: initialPreset.heroImageWidthMode,
+    primaryColor: initialPreset.palette.primaryColor || themeSpec.primaryColor,
+    accentColor: initialPreset.palette.accentColor || themeSpec.accentColor,
+    secondaryAccentColor:
+      initialPreset.palette.secondaryAccentColor || themeSpec.secondaryAccentColor,
+    canvasBg: initialPreset.palette.canvasBg || themeSpec.canvasBg,
+    websiteLayout: initialPreset.websiteLayout,
+    fontPairing: initialPreset.fontPairing || (themeSpec.defaultFontPairing as FontPairingStyle),
+    fontScale: initialPreset.fontScale,
+    coverLayout: (initialPreset.coverLayout as CoverLayoutStyle) || 'arch-frame',
+    buttonStyle: initialPreset.buttonStyle === 'pill' ? 'soft-pill' : initialPreset.buttonStyle,
+    cardStyle:
+      initialPreset.cardStyle === 'heritage-border'
+        ? 'bordered'
+        : initialPreset.cardStyle === 'minimal-flat'
+        ? 'soft-tinted'
+        : 'elevated',
+    sectionSpacing:
+      initialPreset.sectionSpacing === 'compact' ? 'cozy' : initialPreset.sectionSpacing,
+    animationsEnabled: initialPreset.animationId !== 'none',
+    animationId: initialPreset.animationId,
+    backgroundStyleType: initialPreset.backgroundConfig.styleType || 'solid',
+    backgroundPresetId: initialPreset.backgroundConfig.presetId || 'clean-ivory',
+    backgroundGradientCss: initialPreset.backgroundConfig.gradientCss,
+    backgroundPatternScalePct: initialPreset.backgroundConfig.patternScalePct ?? 100,
+    backgroundPosition: initialPreset.backgroundConfig.backgroundPosition || 'center',
+    backgroundOpacityPct: initialPreset.backgroundConfig.opacityPct ?? 100,
     customBackgroundImageUrl: '',
     musicEnabled: false,
     musicTrackId: 'shehnai-morning',
-    heroDesignId: defaultHeroSpec.id,
-    heroPhotoFrameId:
-      HERO_PHOTO_FRAMES.find(
-        (f) => f.id === defaultHeroSpec.defaultFrameId && f.minTierOrder === 0
-      )?.id || 'soft-rounded',
-    heroDividerId:
-      HERO_DECORATIVE_DIVIDERS.find(
-        (d) => d.id === defaultHeroSpec.defaultDividerId && d.minTierOrder === 0
-      )?.id || 'hairline-gold',
+    heroDesignId: initialPreset.heroDesignId || defaultHeroSpec.id,
+    heroPhotoFrameId: initialPreset.heroPhotoFrameId,
+    heroDividerId: initialPreset.heroDividerId,
     heroTagline: '',
     heroAnimatedDivider: false,
-    heroPhotoPlacement: 'auto',
-    heroDecorIntensity: 'balanced',
+    heroPhotoPlacement: initialPreset.heroPhotoPlacement,
+    heroDecorIntensity: initialPreset.heroDecorIntensity,
+    heroPhotoAspectRatio: initialPreset.heroPhotoAspectRatio || '4:3',
+    heroCtaEnabled: initialPreset.heroCtaEnabled ?? true,
+    heroQuickTilesEnabled: initialPreset.heroQuickTilesEnabled ?? false,
 
-    heroImage: SHAGUNLY_IMAGES.heroWedding,
+    heroImage: SHAGUNLY_IMAGES.demoCouple,
     coupleImage: SHAGUNLY_IMAGES.demoCouple,
-    heroImageTransform: { ...DEFAULT_HERO_TRANSFORM },
+    heroImageTransform: {
+      ...DEFAULT_HERO_TRANSFORM,
+      aspectRatio: initialPreset.heroPhotoAspectRatio || '4:3',
+    },
     coupleImageTransform: { ...DEFAULT_COUPLE_TRANSFORM },
     welcomeNote: prof.defaultWelcomeNote,
     storyExcerpt: prof.defaultStoryExcerpt,
@@ -420,9 +432,11 @@ export function convertWizardDraftToPreviewWeddingData(
   draft: WizardStudioDraft,
   themeSpecParam?: WebsiteThemeExtendedSpec
 ): DemoWeddingData {
+  const designPreset = resolveWebsiteDesignPresetSpec(draft.designPresetId);
   const themeSpec =
     themeSpecParam ||
     ALL_WEBSITE_THEMES.find((t) => t.id === draft.selectedThemeId) ||
+    ALL_WEBSITE_THEMES.find((t) => t.id === designPreset.recommendedThemeId) ||
     ALL_WEBSITE_THEMES[0];
   const profile = getCelebrationProfile(draft.celebrationCategory);
   const p1 = draft.partnerOne.trim() || 'Your Honoree Name';
@@ -453,19 +467,37 @@ export function convertWizardDraftToPreviewWeddingData(
     draft.thankYouNote.trim() ||
     'With heartfelt gratitude for your love, presence, and blessings.';
 
-  const syncedSections = draft.sections.map((s) => {
-    if (s.id === 'wishlist') {
-      return { ...s, enabled: draft.wishlistEnabled };
-    }
-    if (s.id === 'guestbook') {
-      return { ...s, enabled: s.enabled && !draft.disableGuestbook };
-    }
-    return s;
-  });
+  const orderRank = new Map<WebsiteSectionId, number>(
+    designPreset.sectionOrder.map((id, idx) => [id, idx])
+  );
+  const syncedSections = [...draft.sections]
+    .map((s) => {
+      if (s.id === 'wishlist') {
+        return { ...s, enabled: draft.wishlistEnabled };
+      }
+      if (s.id === 'guestbook') {
+        return { ...s, enabled: s.enabled && !draft.disableGuestbook };
+      }
+      return s;
+    })
+    .sort(
+      (a, b) =>
+        (orderRank.get(a.id) ?? a.orderIndex + 100) -
+        (orderRank.get(b.id) ?? b.orderIndex + 100)
+    )
+    .map((s, idx) => ({ ...s, orderIndex: idx }));
 
   const secVisMap = new Map<WebsiteSectionId, boolean>(
     syncedSections.map((s) => [s.id, s.enabled])
   );
+
+  const canonicalCoverPhoto =
+    draft.heroImage || draft.coupleImage || SHAGUNLY_IMAGES.demoCouple;
+  const resolvedAspectRatio =
+    designPreset.heroPhotoAspectRatio ||
+    draft.heroPhotoAspectRatio ||
+    draft.heroImageTransform?.aspectRatio ||
+    '4:3';
 
   return {
     id: 'studio_live_preview_draft',
@@ -487,10 +519,10 @@ export function convertWizardDraftToPreviewWeddingData(
     thankYouNote: effectiveThankYou,
     storyExcerpt: effectiveStoryExcerpt,
     fullStory: effectiveFullStory,
-    heroImage: draft.heroImage,
-    coupleImage: draft.coupleImage || draft.heroImage || SHAGUNLY_IMAGES.demoCouple,
-    partnerOneImage: draft.coupleImage || SHAGUNLY_IMAGES.demoCouple,
-    partnerTwoImage: draft.heroImage || SHAGUNLY_IMAGES.heroWedding,
+    heroImage: canonicalCoverPhoto,
+    coupleImage: canonicalCoverPhoto,
+    partnerOneImage: canonicalCoverPhoto,
+    partnerTwoImage: SHAGUNLY_IMAGES.heroWedding,
     themeId: themeSpec.id,
     celebrationCategory: draft.celebrationCategory,
     honoreeRoleLabel: profile.honoreeHeading,
@@ -516,38 +548,56 @@ export function convertWizardDraftToPreviewWeddingData(
     recentBlessings: [],
     themeConfig: {
       themeId: themeSpec.id,
-      designPresetId: draft.designPresetId,
-      compositionType: draft.compositionType,
-      navStyle: draft.navStyle,
-      countdownStyle: draft.countdownStyle,
-      footerVariant: draft.footerVariant,
-      heroImageWidthMode: draft.heroImageWidthMode,
-      websiteLayout: draft.websiteLayout,
-      primaryColor: draft.primaryColor,
-      accentColor: draft.accentColor,
-      secondaryAccentColor: draft.secondaryAccentColor || themeSpec.secondaryAccentColor,
-      canvasBg: draft.canvasBg,
+      designPresetId: designPreset.id,
+      compositionType: designPreset.compositionType,
+      navStyle: designPreset.navStyle,
+      countdownStyle: designPreset.countdownStyle,
+      footerVariant: designPreset.footerVariant,
+      heroImageWidthMode: designPreset.heroImageWidthMode,
+      websiteLayout: designPreset.websiteLayout,
+      primaryColor: draft.primaryColor || themeSpec.primaryColor,
+      accentColor: draft.accentColor || themeSpec.accentColor,
+      secondaryAccentColor:
+        draft.secondaryAccentColor || themeSpec.secondaryAccentColor,
+      canvasBg: draft.canvasBg || themeSpec.canvasBg,
       textColor: themeSpec.textColor,
       borderColor: themeSpec.borderColor,
-      fontPairing: draft.fontPairing,
-      fontScale: draft.fontScale || 'balanced',
-      coverLayout: draft.coverLayout,
-      buttonStyle: draft.buttonStyle,
-      cardStyle: draft.cardStyle,
-      sectionSpacing: draft.sectionSpacing,
+      fontPairing: designPreset.fontPairing,
+      fontScale: designPreset.fontScale || 'balanced',
+      coverLayout: designPreset.coverLayout as CoverLayoutStyle,
+      buttonStyle:
+        designPreset.buttonStyle === 'pill'
+          ? 'soft-pill'
+          : designPreset.buttonStyle,
+      cardStyle:
+        designPreset.cardStyle === 'heritage-border'
+          ? 'bordered'
+          : designPreset.cardStyle === 'minimal-flat'
+          ? 'soft-tinted'
+          : 'elevated',
+      sectionSpacing:
+        designPreset.sectionSpacing === 'compact'
+          ? 'cozy'
+          : designPreset.sectionSpacing,
       animationsEnabled: draft.animationsEnabled,
-      animationId: draft.animationId,
-      heroImageTransform: draft.heroImageTransform,
+      animationId: designPreset.animationId,
+      heroImageTransform: {
+        ...draft.heroImageTransform,
+        aspectRatio: resolvedAspectRatio,
+      },
       coupleImageTransform: draft.coupleImageTransform,
       backgroundConfig: {
         styleType: draft.customBackgroundImageUrl
           ? 'custom_image'
-          : draft.backgroundStyleType || 'pattern',
-        presetId: draft.backgroundPresetId,
-        gradientCss: draft.backgroundGradientCss,
-        patternScalePct: draft.backgroundPatternScalePct ?? 100,
-        backgroundPosition: draft.backgroundPosition || 'center',
-        opacityPct: draft.backgroundOpacityPct ?? 100,
+          : designPreset.backgroundConfig.styleType || 'solid',
+        presetId:
+          designPreset.backgroundConfig.presetId || 'clean-ivory',
+        gradientCss: designPreset.backgroundConfig.gradientCss,
+        patternScalePct:
+          designPreset.backgroundConfig.patternScalePct ?? 100,
+        backgroundPosition:
+          designPreset.backgroundConfig.backgroundPosition || 'center',
+        opacityPct: designPreset.backgroundConfig.opacityPct ?? 100,
         customImageUrl: draft.customBackgroundImageUrl || undefined,
         customImageBrightnessPct: 18,
       },
@@ -560,14 +610,20 @@ export function convertWizardDraftToPreviewWeddingData(
       sections: syncedSections,
       celebrationTitle: sanitizeStudioCopy(draft.celebrationTitle, 110),
       celebrationTime: sanitizeStudioCopy(draft.celebrationTime, 60),
-      heroDesignId: draft.heroDesignId,
-      heroDesignVersion: resolveHeroDesignSpec(draft.heroDesignId, draft.celebrationCategory).version,
-      heroPhotoFrameId: draft.heroPhotoFrameId,
-      heroDividerId: draft.heroDividerId,
+      heroDesignId: designPreset.heroDesignId,
+      heroDesignVersion: resolveHeroDesignSpec(
+        designPreset.heroDesignId,
+        draft.celebrationCategory
+      ).version,
+      heroPhotoFrameId: designPreset.heroPhotoFrameId,
+      heroDividerId: designPreset.heroDividerId,
       heroTagline: sanitizeStudioCopy(draft.heroTagline, 120),
       heroAnimatedDivider: draft.heroAnimatedDivider,
-      heroPhotoPlacement: draft.heroPhotoPlacement,
-      heroDecorIntensity: draft.heroDecorIntensity,
+      heroPhotoPlacement: designPreset.heroPhotoPlacement,
+      heroDecorIntensity: designPreset.heroDecorIntensity,
+      heroPhotoAspectRatio: resolvedAspectRatio,
+      heroCtaEnabled: designPreset.heroCtaEnabled ?? true,
+      heroQuickTilesEnabled: Boolean(designPreset.heroQuickTilesEnabled),
       wishlistAppearance: normalizeWishlistAppearanceConfig(draft.wishlistAppearance),
       creativeStudio: normalizeCreativeStudioConfig(draft.creativeStudio),
       venueDirectionsNote: draft.venueDirectionsNote,
@@ -606,6 +662,107 @@ export function convertWizardDraftToPreviewWeddingData(
       statusMessage: 'Configure Direct UPI details after creating your website.',
     },
   };
+}
+
+let cachedInitialPreviewDraft: WizardStudioDraft | null = null;
+
+export function buildCanonicalDesignPreviewData(params: {
+  preset: WebsiteDesignPresetSpec;
+  activeThemePalette?: {
+    themeId?: string;
+    primaryColor: string;
+    accentColor: string;
+    secondaryAccentColor: string;
+    canvasBg: string;
+    surfaceBg?: string;
+    textColor: string;
+    borderColor: string;
+    isDarkTheme?: boolean;
+  };
+  baseDraft?: WizardStudioDraft;
+}): DemoWeddingData {
+  const { preset, activeThemePalette, baseDraft } = params;
+  if (!cachedInitialPreviewDraft) {
+    cachedInitialPreviewDraft = buildInitialWizardDraft('wedding');
+  }
+  const sourceDraft = baseDraft || cachedInitialPreviewDraft;
+  const resolvedThemeId =
+    activeThemePalette?.themeId || preset.recommendedThemeId || sourceDraft.selectedThemeId;
+  const resolvedThemeSpec =
+    ALL_WEBSITE_THEMES.find((t) => t.id === resolvedThemeId) ||
+    ALL_WEBSITE_THEMES.find((t) => t.id === preset.recommendedThemeId) ||
+    ALL_WEBSITE_THEMES[0];
+
+  const palette = activeThemePalette || {
+    themeId: resolvedThemeSpec.id,
+    primaryColor: preset.palette.primaryColor,
+    accentColor: preset.palette.accentColor,
+    secondaryAccentColor: preset.palette.secondaryAccentColor,
+    canvasBg: preset.palette.canvasBg,
+    surfaceBg: preset.palette.surfaceBg,
+    textColor: preset.palette.textColor,
+    borderColor: preset.palette.borderColor,
+    isDarkTheme: preset.palette.isDarkTheme,
+  };
+
+  const mergedThemeSpec: WebsiteThemeExtendedSpec = {
+    ...resolvedThemeSpec,
+    id: palette.themeId || resolvedThemeSpec.id,
+    primaryColor: palette.primaryColor,
+    accentColor: palette.accentColor,
+    secondaryAccentColor: palette.secondaryAccentColor,
+    canvasBg: palette.canvasBg,
+    surfaceBg: palette.surfaceBg || resolvedThemeSpec.surfaceBg,
+    textColor: palette.textColor,
+    borderColor: palette.borderColor,
+    isDarkTheme: Boolean(palette.isDarkTheme ?? preset.palette.isDarkTheme),
+  };
+
+  const canonicalDraft: WizardStudioDraft = {
+    ...sourceDraft,
+    selectedThemeId: mergedThemeSpec.id,
+    designPresetId: preset.id,
+    compositionType: preset.compositionType,
+    navStyle: preset.navStyle,
+    countdownStyle: preset.countdownStyle,
+    footerVariant: preset.footerVariant,
+    heroImageWidthMode: preset.heroImageWidthMode,
+    primaryColor: palette.primaryColor,
+    accentColor: palette.accentColor,
+    secondaryAccentColor: palette.secondaryAccentColor,
+    canvasBg: palette.canvasBg,
+    websiteLayout: preset.websiteLayout,
+    fontPairing: preset.fontPairing,
+    fontScale: preset.fontScale,
+    coverLayout: preset.coverLayout as CoverLayoutStyle,
+    buttonStyle: preset.buttonStyle === 'pill' ? 'soft-pill' : preset.buttonStyle,
+    cardStyle:
+      preset.cardStyle === 'heritage-border'
+        ? 'bordered'
+        : preset.cardStyle === 'minimal-flat'
+        ? 'soft-tinted'
+        : 'elevated',
+    sectionSpacing:
+      preset.sectionSpacing === 'compact' ? 'cozy' : preset.sectionSpacing,
+    animationsEnabled: preset.animationId !== 'none',
+    animationId: preset.animationId,
+    backgroundStyleType: preset.backgroundConfig.styleType || 'solid',
+    backgroundPresetId: preset.backgroundConfig.presetId || 'clean-ivory',
+    backgroundGradientCss: preset.backgroundConfig.gradientCss,
+    backgroundPatternScalePct: preset.backgroundConfig.patternScalePct ?? 100,
+    backgroundPosition: preset.backgroundConfig.backgroundPosition || 'center',
+    backgroundOpacityPct: preset.backgroundConfig.opacityPct ?? 100,
+    heroDesignId: preset.heroDesignId,
+    heroPhotoFrameId: preset.heroPhotoFrameId,
+    heroDividerId: preset.heroDividerId,
+    heroPhotoPlacement: preset.heroPhotoPlacement,
+    heroDecorIntensity: preset.heroDecorIntensity,
+    heroPhotoAspectRatio: preset.heroPhotoAspectRatio || '4:3',
+    heroCtaEnabled: preset.heroCtaEnabled ?? true,
+    heroQuickTilesEnabled: Boolean(preset.heroQuickTilesEnabled),
+  };
+
+  return convertWizardDraftToPreviewWeddingData(canonicalDraft, mergedThemeSpec);
 }
 
 export interface StudioReadinessItem {

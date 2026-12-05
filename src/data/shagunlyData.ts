@@ -532,6 +532,9 @@ export interface TenantThemeConfig {
   heroAnimatedDivider?: boolean;
   heroPhotoPlacement?: 'auto' | 'top' | 'left' | 'right' | 'center' | 'background';
   heroDecorIntensity?: 'minimal' | 'balanced' | 'ornate' | 'grand';
+  heroPhotoAspectRatio?: '16:9' | '4:3' | '3:4' | '1:1';
+  heroCtaEnabled?: boolean;
+  heroQuickTilesEnabled?: boolean;
   /** Premium Minimal Gift Wishlist Appearance Configuration */
   wishlistAppearance?: WishlistAppearanceConfig;
   /** Phase 8.6: Canva-Inspired Creative Studio Block & Element Overrides */
@@ -792,23 +795,24 @@ export const INITIAL_AARAV_ANANYA_DEMO: DemoWeddingData = {
     'What began as a chance conversation over monsoon chai at an architecture exhibition in Mumbai blossomed into five years of shared travels, late-night cooking experiments, and an unshakeable partnership.',
   fullStory:
     'We first met on a rainy July afternoon in Kala Ghoda, debating over a miniature sandstone architectural model while waiting for our masala chai. Over the next five years, our friendship grew across Sunday morning farmers markets, road trips through Himachal, and building a life anchored in family, curiosity, and warmth. As we take our sacred vows overlooking Lake Pichola in Udaipur, we are grateful to have each of you beside us.',
-  heroImage: SHAGUNLY_IMAGES.heroWedding,
+  heroImage: SHAGUNLY_IMAGES.demoCouple,
   coupleImage: SHAGUNLY_IMAGES.demoCouple,
   partnerOneImage: SHAGUNLY_IMAGES.demoCouple,
   partnerTwoImage: SHAGUNLY_IMAGES.heroWedding,
-  themeId: 'royal-heritage',
+  themeId: 'royal-marigold',
   publicationStatus: 'published',
   visitsCount: 428,
   onboardingCompleted: true,
   onboardingStep: 10,
   themeConfig: {
-    themeId: 'royal-heritage',
+    designPresetId: 'classic-invitation',
+    themeId: 'royal-marigold',
     websiteLayout: 'premium-tab-grid',
-    primaryColor: '#9E1B32',
-    accentColor: '#D99B26',
-    canvasBg: '#FFF6EB',
+    primaryColor: '#782F40',
+    accentColor: '#B89A5E',
+    canvasBg: '#FAF7F2',
     fontPairing: 'cormorant-jakarta',
-    coverLayout: 'arch-frame',
+    coverLayout: 'royal-scroll',
     animationsEnabled: true,
     sectionVisibility: {
       story: true,

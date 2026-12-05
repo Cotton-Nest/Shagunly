@@ -140,6 +140,7 @@ interface DemoWeddingViewProps {
   onSwitchCoupleSlug?: (slug: string) => void;
   onOpenWebInvitationCard?: (cardSlug: string) => void;
   isStudioPreview?: boolean;
+  isThumbnailPreview?: boolean;
   studioViewport?: 'desktop' | 'tablet' | 'mobile';
   studioCommand?: DemoWeddingStudioCommand | null;
   onStudioSectionSelect?: (sectionId: WebsiteSectionId | 'hero') => void;
@@ -308,6 +309,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   onSwitchCoupleSlug,
   onOpenWebInvitationCard,
   isStudioPreview = false,
+  isThumbnailPreview = false,
   studioViewport = 'desktop',
   studioCommand = null,
   onStudioSectionSelect,
@@ -516,6 +518,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   const bodyFontClass = getBodyFontClass(fontPairing);
 
   const effectiveAnimationsEnabled =
+    !isThumbnailPreview &&
     Boolean(resolvedConfig.animationsEnabled) &&
     !resolvedConfig.reduceMotionOverride &&
     (entitlements.canUseStandardAnimations || isStudioPreview);
@@ -1163,9 +1166,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     }
 
     if (bgCfg.styleType === 'gradient') {
-      const grad =
-        bgCfg.gradientCss ||
-        `linear-gradient(155deg, ${canvasBg} 0%, ${accentColor}22 50%, ${primaryColor}16 100%)`;
+      const grad = `linear-gradient(155deg, ${canvasBg} 0%, ${
+        activeTheme.surfaceBg || canvasBg
+      } 52%, ${accentColor}20 100%)`;
       return {
         backgroundColor: canvasBg,
         backgroundImage: grad,
@@ -1568,7 +1571,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
   }, [isStudioPreview, activeTileSection, studioScrollContainerRef]);
 
   const scrollToWishlistSection = () => {
-    const el = document.getElementById('sec-wishlist');
+    const el =
+      document.getElementById('sec-wishlist') ||
+      document.getElementById('sec-wishlist-inner');
     scrollElementInStudioOrPage(el, effectiveAnimationsEnabled ? 'smooth' : 'auto');
   };
 
@@ -1583,6 +1588,52 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: effectiveAnimationsEnabled ? 'smooth' : 'auto' });
     }
+  };
+
+  const handleHeroOpenRsvp = () => {
+    if (isThumbnailPreview) return;
+    if (isModularLayout) {
+      handleOpenSectionTile('rsvp');
+      return;
+    }
+    scrollElementInStudioOrPage(
+      document.getElementById('sec-rsvp'),
+      effectiveAnimationsEnabled ? 'smooth' : 'auto'
+    );
+  };
+
+  const handleHeroOpenSchedule = () => {
+    if (isThumbnailPreview) return;
+    if (isModularLayout) {
+      handleOpenSectionTile('schedule');
+      return;
+    }
+    scrollElementInStudioOrPage(
+      document.getElementById('sec-schedule'),
+      effectiveAnimationsEnabled ? 'smooth' : 'auto'
+    );
+  };
+
+  const handleHeroOpenCountdown = () => {
+    if (isThumbnailPreview) return;
+    if (isModularLayout) {
+      const el = document.querySelector('[data-countdown-style]') as HTMLElement | null;
+      if (el) {
+        scrollElementInStudioOrPage(el, effectiveAnimationsEnabled ? 'smooth' : 'auto');
+      } else {
+        scrollToHeroTop();
+      }
+      return;
+    }
+    scrollElementInStudioOrPage(
+      document.getElementById('sec-countdown'),
+      effectiveAnimationsEnabled ? 'smooth' : 'auto'
+    );
+  };
+
+  const handleHeroOpenWishlist = () => {
+    if (isThumbnailPreview) return;
+    scrollToWishlistSection();
   };
 
   useEffect(() => {
@@ -1998,11 +2049,16 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               fallbackCountdownHours={countdown.hours}
               showCountdownBlock={false}
               isStudioPreview={isStudioPreview}
+              isThumbnailPreview={isThumbnailPreview}
               isCompactPreview={isCompactPreview}
               studioViewport={studioViewport}
               onStudioSectionSelect={
                 onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined
               }
+              onOpenRsvp={handleHeroOpenRsvp}
+              onOpenSchedule={handleHeroOpenSchedule}
+              onOpenCountdown={handleHeroOpenCountdown}
+              onOpenWishlist={handleHeroOpenWishlist}
               renderOrnamentMotif={() => (
                 <ThemeOrnamentMotif
                   styleType={activeTheme.ornamentStyle}
@@ -2636,7 +2692,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
-            <div className="rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6" style={cardVariantStyle}>
+            <div
+              className={`rounded-2xl border p-6 sm:p-8 flex flex-col ${
+                isCompactPreview ? 'items-start' : 'md:flex-row md:items-center'
+              } justify-between gap-6`}
+              style={cardVariantStyle}
+            >
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
                   <Navigation className="w-3.5 h-3.5" />
@@ -2679,7 +2740,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
-            <div className="rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6" style={cardVariantStyle}>
+            <div
+              className={`rounded-2xl border p-6 sm:p-8 flex flex-col ${
+                isCompactPreview ? 'items-start' : 'md:flex-row md:items-center'
+              } justify-between gap-6`}
+              style={cardVariantStyle}
+            >
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: primaryColor }}>
                   <Users className="w-3.5 h-3.5" />
@@ -2729,7 +2795,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             style={{ borderColor }}
           >
             {isPaymentBlocked ? (
-              <div className="p-6 rounded-2xl border-2 border-red-300 bg-red-50 flex flex-col md:flex-row md:items-center justify-between gap-4 text-red-950">
+              <div
+                className={`p-6 rounded-2xl border-2 border-red-300 bg-red-50 flex flex-col ${
+                  isCompactPreview ? 'items-start' : 'md:flex-row md:items-center'
+                } justify-between gap-4 text-red-950`}
+              >
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-800">
                     <Lock className="w-4 h-4" />
@@ -2769,7 +2839,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </div>
             ) : (
               <div
-                className="p-6 rounded-2xl border-2 flex flex-col md:flex-row md:items-center justify-between gap-6"
+                className={`p-6 rounded-2xl border-2 flex flex-col ${
+                  isCompactPreview ? 'items-start' : 'md:flex-row md:items-center'
+                } justify-between gap-6`}
                 style={{
                   backgroundColor: activeTheme.surfaceBg,
                   borderColor: accentColor,
@@ -3178,7 +3250,11 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${modalSectionPad} ${modalSectionBorder} ${modalSectionAnim}`}
             style={{ borderColor }}
           >
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+            <div
+              className={`flex flex-col ${
+                isCompactPreview ? 'items-start' : 'md:flex-row md:items-end'
+              } justify-between gap-4 mb-6`}
+            >
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ color: primaryColor }}>
                   <BookOpen className="w-4 h-4" />
@@ -3704,6 +3780,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
 
   return (
     <div
+      data-canonical-website-root="true"
       data-disable-animations={!effectiveAnimationsEnabled ? 'true' : 'false'}
       data-backdrop-preset={resolvedConfig.backgroundConfig?.presetId || 'clean-ivory'}
       data-backdrop-style={resolvedConfig.backgroundConfig?.styleType || 'solid'}
@@ -3711,7 +3788,10 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
       data-cover-layout={coverLayout}
       data-design-preset={resolvedConfig.designPresetId || ''}
       data-composition={resolvedConfig.compositionType || ''}
-      className={`min-h-screen ${bodyFontClass} ${
+      data-website-layout={resolvedConfig.websiteLayout || 'classic-scroll'}
+      data-nav-style={resolvedConfig.navStyle || 'ivory-sticky'}
+      data-font-scale={resolvedConfig.fontScale || 'balanced'}
+      className={`${isThumbnailPreview ? 'min-h-[820px]' : 'min-h-screen'} ${bodyFontClass} ${
         resolvedConfig.fontScale === 'compact'
           ? 'text-[15px]'
           : resolvedConfig.fontScale === 'editorial'
@@ -3841,7 +3921,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
             aria-label="Celebration navigation"
             data-celebration-header="true"
             data-nav-style={resolvedConfig.navStyle || 'ivory-sticky'}
-            className={`sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-2.5 backdrop-blur-md ${
+            className={`sticky top-0 z-30 px-4 sm:px-6 lg:px-8 ${
+              resolvedConfig.navStyle === 'minimal-transparent' ? 'py-2' : 'py-2.5'
+            } backdrop-blur-md ${
               resolvedConfig.navStyle === 'minimal-transparent'
                 ? 'border-b border-transparent'
                 : resolvedConfig.navStyle === 'royal-bordered'
@@ -3856,8 +3938,8 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   ? 'rgba(26, 16, 20, 0.94)'
                   : resolvedConfig.navStyle === 'minimal-transparent'
                   ? activeTheme.isDarkTheme
-                    ? 'rgba(20, 14, 18, 0.65)'
-                    : 'rgba(255,255,255,0.45)'
+                    ? 'rgba(20, 14, 18, 0.72)'
+                    : `${canvasBg}D9`
                   : `${activeTheme.surfaceBg}EB`,
               color:
                 resolvedConfig.navStyle === 'dark-velvet' ? '#FAF7F2' : undefined,
@@ -3876,7 +3958,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 type="button"
                 onClick={scrollToHeroTop}
                 title={`Back to top — ${demoData.coupleNames}`}
-                className="inline-flex items-center text-left min-w-0 shrink-0 cursor-pointer hover:opacity-90 transition-opacity focus:outline-none"
+                className="inline-flex items-center text-left min-w-0 max-w-full overflow-hidden cursor-pointer hover:opacity-90 transition-opacity focus:outline-none"
               >
                 <CelebrationMonogramBadge
                   mode={effectiveHeaderMode}
@@ -3899,10 +3981,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
               </button>
             )}
 
-            {isModularLayout ? (
-              (wishlistSectionRendered ||
-                (!isPostCelebrationGiftingClosed &&
-                  modularTileSections.some((s) => s.id === 'direct_shagun'))) && (
+            {!isCompactPreview &&
+              resolvedConfig.navStyle !== 'minimal-transparent' &&
+              (isModularLayout ? (
+                (wishlistSectionRendered ||
+                  (!isPostCelebrationGiftingClosed &&
+                    modularTileSections.some((s) => s.id === 'direct_shagun'))) && (
                 <div className="hidden sm:flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 text-xs font-semibold">
                   {effectiveHeaderMode !== 'none' && (
                     <span className="opacity-35 hidden sm:inline" aria-hidden="true">
@@ -4003,7 +4087,7 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                   </a>
                 )}
               </div>
-            )}
+            ))}
           </div>
 
           {/* Right: Language Switcher + Share Website Button */}
@@ -4183,12 +4267,17 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           modularTileSections={modularTileSections}
           activeTileSection={activeTileSection}
           isStudioPreview={isStudioPreview}
+          isThumbnailPreview={isThumbnailPreview}
           studioViewport={studioViewport}
           studioExpandedViewRef={studioExpandedViewRef}
           onStudioSectionSelect={onStudioSectionSelect}
           onRegisterTileRef={registerTileButtonRef}
           onOpenSection={handleOpenSectionTile}
           onCloseSection={() => handleCloseSectionTile(false)}
+          onOpenRsvp={handleHeroOpenRsvp}
+          onOpenSchedule={handleHeroOpenSchedule}
+          onOpenCountdown={handleHeroOpenCountdown}
+          onOpenWishlist={handleHeroOpenWishlist}
           renderWishlistSection={() => renderSectionBlock('wishlist')}
           renderFooterSection={() => renderSectionBlock('footer')}
           renderExpandedSectionBody={(sectionId) => renderSectionBlock(sectionId, { inModal: true })}
@@ -4213,17 +4302,19 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           {!(isStudioPreview && activeTileSection) && (
             <>
               {orderedEnabledSections.some((s) => s.id === 'welcome') && renderSectionBlock('welcome')}
-              {renderCustomBlocksSlot('after_hero')}
-              {orderedEnabledSections.some((s) => s.id === 'honoree') && renderSectionBlock('honoree')}
-              {orderedEnabledSections.some((s) => s.id === 'countdown') && renderSectionBlock('countdown')}
+              {!isThumbnailPreview && renderCustomBlocksSlot('after_hero')}
+              {!isThumbnailPreview && orderedEnabledSections.some((s) => s.id === 'honoree') && renderSectionBlock('honoree')}
+              {(!isThumbnailPreview || !resolvedConfig.heroQuickTilesEnabled) &&
+                orderedEnabledSections.some((s) => s.id === 'countdown') &&
+                renderSectionBlock('countdown')}
 
-              {renderCustomBlocksSlot('before_wishlist')}
-              {orderedEnabledSections.some((s) => s.id === 'wishlist') && (
+              {!isThumbnailPreview && renderCustomBlocksSlot('before_wishlist')}
+              {!isThumbnailPreview && orderedEnabledSections.some((s) => s.id === 'wishlist') && (
                 <div id="sec-wishlist">{renderSectionBlock('wishlist')}</div>
               )}
-              {renderCustomBlocksSlot('after_wishlist')}
+              {!isThumbnailPreview && renderCustomBlocksSlot('after_wishlist')}
 
-              {modularTileSections.length > 0 && (
+              {!isThumbnailPreview && modularTileSections.length > 0 && (
                 <section
                   aria-label="Interactive Celebration Sections"
                   className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${sectionPadClass} border-b ${animationEntranceClass}`}
@@ -4328,12 +4419,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
                 </section>
               )}
 
-              {renderCustomBlocksSlot('before_footer')}
-              {orderedEnabledSections.some((s) => s.id === 'footer') && renderSectionBlock('footer')}
+              {!isThumbnailPreview && renderCustomBlocksSlot('before_footer')}
+              {!isThumbnailPreview && orderedEnabledSections.some((s) => s.id === 'footer') && renderSectionBlock('footer')}
             </>
           )}
 
-          {activeTileSection && (
+          {!isThumbnailPreview && activeTileSection && (
             <div
               ref={isStudioPreview ? studioExpandedViewRef : undefined}
               role="dialog"
@@ -4413,13 +4504,20 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
           data-composition={resolvedConfig.compositionType || ''}
           data-design-preset={resolvedConfig.designPresetId || ''}
         >
-          {orderedEnabledSections.map((sec) => (
+          {(isThumbnailPreview
+            ? orderedEnabledSections.filter(
+                (sec) =>
+                  sec.id === 'welcome' ||
+                  (!resolvedConfig.heroQuickTilesEnabled && sec.id === 'countdown')
+              )
+            : orderedEnabledSections
+          ).map((sec) => (
             <React.Fragment key={sec.id}>
-              {sec.id === 'wishlist' && renderCustomBlocksSlot('before_wishlist')}
-              {sec.id === 'footer' && renderCustomBlocksSlot('before_footer')}
+              {!isThumbnailPreview && sec.id === 'wishlist' && renderCustomBlocksSlot('before_wishlist')}
+              {!isThumbnailPreview && sec.id === 'footer' && renderCustomBlocksSlot('before_footer')}
               {renderSectionBlock(sec.id)}
-              {sec.id === 'welcome' && renderCustomBlocksSlot('after_hero')}
-              {sec.id === 'wishlist' && renderCustomBlocksSlot('after_wishlist')}
+              {!isThumbnailPreview && sec.id === 'welcome' && renderCustomBlocksSlot('after_hero')}
+              {!isThumbnailPreview && sec.id === 'wishlist' && renderCustomBlocksSlot('after_wishlist')}
             </React.Fragment>
           ))}
           </main>

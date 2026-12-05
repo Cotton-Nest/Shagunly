@@ -57,16 +57,16 @@ export const CURATED_STUDIO_GALLERY_ASSETS: {
   url: string;
 }[] = [
   {
-    id: 'curated_mandap_hero',
-    label: 'Royal Mandap Florals',
-    category: 'hero',
-    url: SHAGUNLY_IMAGES.heroWedding,
-  },
-  {
     id: 'curated_couple_portrait',
     label: 'Heritage Couple Portrait',
     category: 'portrait',
     url: SHAGUNLY_IMAGES.demoCouple,
+  },
+  {
+    id: 'curated_mandap_hero',
+    label: 'Royal Mandap Courtyard',
+    category: 'hero',
+    url: SHAGUNLY_IMAGES.heroWedding,
   },
   {
     id: 'curated_palace_courtyard',
@@ -114,6 +114,7 @@ export function isSafeStudioMediaUrl(url?: string | null): boolean {
 export function pickCuratedFallbackForCategory(category: StudioMediaCategory): string {
   switch (category) {
     case 'portrait':
+    case 'hero':
       return SHAGUNLY_IMAGES.demoCouple;
     case 'background':
       return SHAGUNLY_IMAGES.themePalace;
@@ -123,9 +124,8 @@ export function pickCuratedFallbackForCategory(category: StudioMediaCategory): s
       return SHAGUNLY_IMAGES.goalCulinary;
     case 'gallery':
       return SHAGUNLY_IMAGES.goalHoneymoon;
-    case 'hero':
     default:
-      return SHAGUNLY_IMAGES.heroWedding;
+      return SHAGUNLY_IMAGES.demoCouple;
   }
 }
 

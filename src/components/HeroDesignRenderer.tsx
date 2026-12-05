@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Clock } from 'lucide-react';
+import { Calendar, Clock, Gift } from 'lucide-react';
 import { SHAGUNLY_IMAGES, type DemoWeddingData, type TenantThemeConfig, type WeddingThemeSpec } from '../data/shagunlyData';
 import {
   resolveHeroDesignSpec,
@@ -57,9 +57,14 @@ export interface HeroDesignRendererProps {
   fallbackCountdownHours: number;
   showCountdownBlock: boolean;
   isStudioPreview?: boolean;
+  isThumbnailPreview?: boolean;
   isCompactPreview?: boolean;
   studioViewport?: 'desktop' | 'tablet' | 'mobile';
   onStudioSectionSelect?: (sectionId: 'hero') => void;
+  onOpenRsvp?: () => void;
+  onOpenSchedule?: () => void;
+  onOpenCountdown?: () => void;
+  onOpenWishlist?: () => void;
   renderOrnamentMotif?: () => React.ReactNode;
 }
 
@@ -288,9 +293,14 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
   fallbackCountdownHours,
   showCountdownBlock,
   isStudioPreview = false,
+  isThumbnailPreview = false,
   isCompactPreview = false,
   studioViewport = 'desktop',
   onStudioSectionSelect,
+  onOpenRsvp,
+  onOpenSchedule,
+  onOpenCountdown,
+  onOpenWishlist,
   renderOrnamentMotif,
 }) => {
   const creativeConfig = resolvedConfig.creativeStudio;
@@ -378,9 +388,22 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
 
   const coverSrc = heroImageUrl || coupleImageUrl;
   const heroTransform = resolvedConfig.heroImageTransform;
+  const fontScale = resolvedConfig.fontScale || designPresetSpec?.fontScale || 'balanced';
+  const isCompactFont = fontScale === 'compact';
   const decorIntensity = resolvedConfig.heroDecorIntensity || 'balanced';
   const animatedDivider = Boolean(resolvedConfig.heroAnimatedDivider) && effectiveAnimationsEnabled;
   const isCompactMobile = isCompactPreview || (isStudioPreview && studioViewport === 'mobile');
+  const showHeroCtas =
+    resolvedConfig.heroCtaEnabled ?? designPresetSpec?.heroCtaEnabled ?? false;
+  const showHeroQuickTiles =
+    resolvedConfig.heroQuickTilesEnabled ?? designPresetSpec?.heroQuickTilesEnabled ?? false;
+  const btnRadiusClass =
+    resolvedConfig.buttonStyle === 'sharp'
+      ? 'rounded-sm'
+      : resolvedConfig.buttonStyle === 'soft-pill'
+      ? 'rounded-full'
+      : 'rounded-xl';
+  const primaryBtnText = activeTheme.isDarkTheme ? '#171214' : '#FFFFFF';
 
   const identityConfig = normalizeWebsiteIdentityConfig(resolvedConfig.websiteIdentity);
   const monogramInitials = computeCelebrationInitials(
@@ -389,12 +412,12 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     identityConfig.customInitials
   );
 
-  // Assemble a guaranteed 4-photo strip so gallery-first, mosaic & collage designs
-  // always render their signature multi-photo geometry accurately on initial drafts.
+  // Assemble a guaranteed 4-photo strip with the customer's selected cover photo FIRST
+  // so gallery-first, mosaic & collage designs match across thumbnails, previews, and live sites.
   const galleryHeroPhotos = useMemo(() => {
     const candidates = [
+      coverSrc,
       coupleImageUrl,
-      heroImageUrl,
       ...(demoData.gallery || []).map((g) => g.url),
       SHAGUNLY_IMAGES.demoCouple,
       SHAGUNLY_IMAGES.heroWedding,
@@ -409,14 +432,13 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       padIdx += 1;
     }
     return unique.slice(0, 4);
-  }, [coupleImageUrl, heroImageUrl, demoData.gallery]);
+  }, [coverSrc, coupleImageUrl, demoData.gallery]);
 
   // Composition architecture takes canonical precedence over fallback placement hints
   const compositionHasOwnHeroStructure =
     effectiveComposition === 'gallery-first' ||
     effectiveComposition === 'timeline-celebration' ||
     effectiveComposition === 'editorial-magazine' ||
-    effectiveComposition === 'multi-photo-collage' ||
     effectiveComposition === 'royal-architectural' ||
     effectiveComposition === 'traditional-decorative' ||
     effectiveComposition === 'modular-card' ||
@@ -432,7 +454,8 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         effectiveComposition === 'royal-architectural' ||
         effectiveComposition === 'traditional-decorative' ||
         effectiveComposition === 'modular-card' ||
-        effectiveComposition === 'timeline-celebration'
+        effectiveComposition === 'timeline-celebration' ||
+        effectiveComposition === 'editorial-magazine'
       ? 'inset'
       : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'left'
       ? 'left'
@@ -440,32 +463,30 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       ? 'right'
       : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'top'
       ? 'above'
+      : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'center'
+      ? 'inset'
       : !compositionHasOwnHeroStructure && resolvedConfig.heroPhotoPlacement === 'background'
       ? 'full-bleed'
-      : effectiveVariant === 'split-right' || effectiveVariant === 'asymmetric-dual'
+      : effectiveVariant === 'split-right' ||
+        effectiveVariant === 'split-framed' ||
+        effectiveVariant === 'asymmetric-locket' ||
+        effectiveVariant === 'asymmetric-dual'
       ? 'right'
       : effectiveVariant === 'split-left' || effectiveVariant === 'minimal-editorial'
       ? 'left'
-      : effectiveComposition === 'split-screen' || effectiveComposition === 'editorial-magazine'
-      ? 'left'
-      : effectiveComposition === 'asymmetric-content'
+      : effectiveComposition === 'split-screen' ||
+        effectiveComposition === 'asymmetric-content'
       ? 'right'
-      : coverLayout === 'editorial-split'
-      ? 'left'
-      : coverLayout === 'asymmetric-gallery'
-      ? 'right'
-      : coverLayout === 'royal-scroll'
-      ? 'above'
-      : coverLayout === 'cinematic-monogram' && spec.photoPlacement === 'full-bleed'
-      ? 'full-bleed'
-      : spec.photoPlacement;
+      : 'inset';
 
-  const isFullBleedBackdrop = effectivePhotoPlacement === 'full-bleed';
+  const isFullBleedBackdrop =
+    effectiveComposition === 'full-width-cinematic' ||
+    effectivePhotoPlacement === 'full-bleed';
   const isMultiCollageComposition = effectiveComposition === 'multi-photo-collage';
   const isDarkHeroStage =
     Boolean(activeTheme.isDarkTheme) ||
-    Boolean(spec.preferDarkContrastBackdrop) ||
-    isFullBleedBackdrop;
+    isFullBleedBackdrop ||
+    designPresetSpec?.navStyle === 'dark-velvet';
 
   const effectivePrimaryReadable = isDarkHeroStage
     ? '#F6DFA8'
@@ -476,19 +497,28 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
   const effectiveBodyColor = isDarkHeroStage ? '#FAF7F2' : textColor;
   const occasionDisplay = resolvedConfig.celebrationTitle || celebrationCategoryTag;
 
+  const bgStyleType = resolvedConfig.backgroundConfig?.styleType;
+  const bgPresetId = resolvedConfig.backgroundConfig?.presetId;
+  const isSolidCanvasBackdrop = bgStyleType === 'solid';
+  const shouldHideHeroPattern =
+    isSolidCanvasBackdrop ||
+    !bgStyleType ||
+    bgPresetId === 'clean-ivory' ||
+    decorIntensity === 'minimal';
+
   const hasCustomBackdropActive =
-    resolvedConfig.backgroundConfig?.styleType === 'custom_image' ||
-    resolvedConfig.backgroundConfig?.styleType === 'gradient' ||
-    resolvedConfig.backgroundConfig?.styleType === 'pattern' ||
-    resolvedConfig.backgroundConfig?.styleType === 'texture' ||
-    (resolvedConfig.backgroundConfig?.presetId &&
-      resolvedConfig.backgroundConfig.presetId !== 'clean-ivory');
+    isSolidCanvasBackdrop ||
+    bgStyleType === 'custom_image' ||
+    bgStyleType === 'gradient' ||
+    bgStyleType === 'pattern' ||
+    bgStyleType === 'texture' ||
+    (bgPresetId && bgPresetId !== 'clean-ivory');
 
   const stageBackground = isLayerHidden('layer:background')
     ? 'transparent'
     : isFullBleedBackdrop
     ? '#160E10'
-    : spec.preferDarkContrastBackdrop && !activeTheme.isDarkTheme
+    : isDarkHeroStage && !activeTheme.isDarkTheme
     ? `linear-gradient(155deg, #16101C 0%, ${primaryColor}E6 55%, #120D14 100%)`
     : hasCustomBackdropActive
     ? 'transparent'
@@ -500,6 +530,20 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     (effectivePhotoPlacement === 'left' ||
       effectivePhotoPlacement === 'right' ||
       isMultiCollageComposition);
+
+  const heroHeadingSizeClass = isCompactMobile
+    ? isCompactFont
+      ? 'text-2xl sm:text-3xl'
+      : 'text-3xl sm:text-4xl'
+    : isCompactFont
+    ? 'text-2xl sm:text-3xl md:text-[34px]'
+    : fontScale === 'balanced'
+    ? isSplitHorizontal
+      ? 'text-3xl sm:text-4xl'
+      : 'text-3xl sm:text-4xl md:text-5xl'
+    : isSplitHorizontal
+    ? 'text-4xl sm:text-5xl'
+    : 'text-4xl sm:text-5xl md:text-6xl';
 
   const renderTopBorderFlourish = () => {
     if (decorIntensity === 'minimal') return null;
@@ -563,7 +607,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
 
   const renderTextLockup = (align: 'center' | 'left') => (
     <header
-      className={`space-y-3 sm:space-y-4 ${align === 'left' ? 'text-left' : 'text-center'}`}
+      className={`${isCompactFont ? 'space-y-2.5 sm:space-y-3' : 'space-y-3 sm:space-y-4'} ${
+        align === 'left' ? 'text-left' : 'text-center'
+      }`}
       style={{ color: effectiveBodyColor }}
     >
       {spec.monogramPlacement === 'top-center' || spec.monogramPlacement === 'top-left' ? (
@@ -623,18 +669,14 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         <h1
           data-creative-element="text:coupleNames"
           onClick={(e) => {
-            if (isStudioPreview) {
+            if (isStudioPreview && !isThumbnailPreview) {
               e.stopPropagation();
               onStudioSectionSelect?.('hero');
             }
           }}
-          className={`${coupleNamesStyleProps.className || headingFontClass} ${
-            isCompactMobile
-              ? 'text-3xl sm:text-4xl'
-              : isSplitHorizontal
-              ? 'text-4xl sm:text-5xl'
-              : 'text-4xl sm:text-5xl md:text-6xl'
-          } font-bold tracking-tight leading-[1.07]`}
+          className={`${coupleNamesStyleProps.className || headingFontClass} ${heroHeadingSizeClass} font-bold tracking-tight ${
+            isCompactFont ? 'leading-[1.14]' : 'leading-[1.07]'
+          }`}
           style={{
             color: isDarkHeroStage ? '#FFFFFF' : textColor,
             ...coupleNamesStyleProps.style,
@@ -651,7 +693,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         >
           <p
             data-creative-element="text:heroTagline"
-            className={`${heroTaglineStyleProps.className || 'font-serif-luxury italic'} text-base sm:text-lg opacity-90`}
+            className={`${heroTaglineStyleProps.className || 'font-serif-luxury italic'} ${
+              isCompactFont ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
+            } opacity-90`}
             style={{ color: effectivePrimaryReadable, ...heroTaglineStyleProps.style }}
           >
             {resolvedConfig.heroTagline}
@@ -671,6 +715,7 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               accentColor={accentColor}
               darkSurface={isDarkHeroStage}
               animated={animatedDivider}
+              compact={isCompactFont || isCompactMobile}
               className={align === 'left' ? '!justify-start' : ''}
             />
           </div>
@@ -722,13 +767,54 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         >
           <p
             data-creative-element="text:welcomeNote"
-            className={`text-sm sm:text-base opacity-90 leading-relaxed pt-1 ${
+            className={`${isCompactFont ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} opacity-90 leading-relaxed pt-0.5 ${
               align === 'left' ? 'max-w-xl' : 'max-w-2xl mx-auto'
             } ${welcomeNoteStyleProps.className}`}
             style={welcomeNoteStyleProps.style}
           >
             {demoData.welcomeNote}
           </p>
+        </div>
+      )}
+
+      {showHeroCtas && (onOpenRsvp || onOpenSchedule || isThumbnailPreview) && (
+        <div
+          data-hero-cta-group="true"
+          className={`flex flex-wrap items-center gap-2.5 pt-1 ${
+            align === 'left' ? 'justify-start' : 'justify-center'
+          }`}
+        >
+          <button
+            type="button"
+            data-hero-cta="rsvp"
+            onClick={() => {
+              if (!isThumbnailPreview) onOpenRsvp?.();
+            }}
+            className={`px-4 py-2 text-xs sm:text-sm font-semibold transition-opacity hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5 shadow-2xs ${btnRadiusClass}`}
+            style={{
+              backgroundColor: isDarkHeroStage ? '#F6DFA8' : primaryColor,
+              color: isDarkHeroStage ? '#171214' : primaryBtnText,
+            }}
+          >
+            <span>
+              {guestLang === 'hi' ? 'आरएसवीपी' : 'RSVP'}
+            </span>
+          </button>
+          <button
+            type="button"
+            data-hero-cta="schedule"
+            onClick={() => {
+              if (!isThumbnailPreview) onOpenSchedule?.();
+            }}
+            className={`px-4 py-2 text-xs sm:text-sm font-semibold border transition-opacity hover:opacity-85 cursor-pointer inline-flex items-center gap-1.5 ${btnRadiusClass}`}
+            style={{
+              borderColor: isDarkHeroStage ? 'rgba(243,216,155,0.55)' : borderColor,
+              backgroundColor: isDarkHeroStage ? 'rgba(20,14,18,0.5)' : activeTheme.surfaceBg || '#FFFFFF',
+              color: isDarkHeroStage ? '#FAF7F2' : textColor,
+            }}
+          >
+            <span>{guestLang === 'hi' ? 'कार्यक्रम' : 'Schedule'}</span>
+          </button>
         </div>
       )}
     </header>
@@ -782,6 +868,29 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
       ? 'max-w-3xl mx-auto'
       : '';
 
+    const effectivePhotoAspectRatio =
+      heroPhotoOverride?.aspectRatio && heroPhotoOverride.aspectRatio !== 'auto'
+        ? heroPhotoOverride.aspectRatio
+        : resolvedConfig.heroPhotoAspectRatio ||
+          designPresetSpec?.heroPhotoAspectRatio ||
+          heroTransform?.aspectRatio ||
+          (frameSpec.id === 'full-width-cinematic' ? '16:9' : '4:3');
+
+    const normalizedHeroTransform = heroTransform
+      ? {
+          ...heroTransform,
+          aspectRatio: effectivePhotoAspectRatio,
+          focalPoint: heroPhotoOverride?.focalPoint || heroTransform.focalPoint || 'center',
+          zoomPct: heroPhotoOverride?.zoomPct ?? heroTransform.zoomPct ?? 100,
+          overlayOpacityPct: heroTransform.overlayOpacityPct ?? 30,
+        }
+      : {
+          aspectRatio: effectivePhotoAspectRatio,
+          focalPoint: heroPhotoOverride?.focalPoint || ('center' as const),
+          zoomPct: heroPhotoOverride?.zoomPct ?? 100,
+          overlayOpacityPct: 30,
+        };
+
     return (
       <div
         data-layout-element="photo:heroImage"
@@ -803,21 +912,12 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                   primaryColor={primaryColor}
                   accentColor={accentColor}
                   secondaryAccentColor={secondaryAccentColor}
-                  heroTransform={
-                    heroPhotoOverride?.aspectRatio && heroPhotoOverride.aspectRatio !== 'auto'
-                      ? {
-                          aspectRatio: heroPhotoOverride.aspectRatio,
-                          focalPoint: heroPhotoOverride.focalPoint || heroTransform?.focalPoint || 'center',
-                          zoomPct: heroPhotoOverride.zoomPct ?? heroTransform?.zoomPct ?? 100,
-                          overlayOpacityPct: heroTransform?.overlayOpacityPct ?? 30,
-                        }
-                      : heroTransform
-                  }
+                  heroTransform={normalizedHeroTransform}
                   customBorderRadiusPx={heroPhotoOverride?.borderRadiusPx}
                   customHeightPx={heroPhotoOverride?.heightPx}
-                  interactive={Boolean(isStudioPreview && onStudioSectionSelect)}
+                  interactive={Boolean(isStudioPreview && !isThumbnailPreview && onStudioSectionSelect)}
                   onClick={() => {
-                    if (isStudioPreview) onStudioSectionSelect?.('hero');
+                    if (isStudioPreview && !isThumbnailPreview) onStudioSectionSelect?.('hero');
                   }}
                   compact={isCompactMobile}
                 />
@@ -847,21 +947,12 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
               primaryColor={primaryColor}
               accentColor={accentColor}
               secondaryAccentColor={secondaryAccentColor}
-              heroTransform={
-                heroPhotoOverride?.aspectRatio && heroPhotoOverride.aspectRatio !== 'auto'
-                  ? {
-                      aspectRatio: heroPhotoOverride.aspectRatio,
-                      focalPoint: heroPhotoOverride.focalPoint || heroTransform?.focalPoint || 'center',
-                      zoomPct: heroPhotoOverride.zoomPct ?? heroTransform?.zoomPct ?? 100,
-                      overlayOpacityPct: heroTransform?.overlayOpacityPct ?? 30,
-                    }
-                  : heroTransform
-              }
+              heroTransform={normalizedHeroTransform}
               customBorderRadiusPx={heroPhotoOverride?.borderRadiusPx}
               customHeightPx={heroPhotoOverride?.heightPx}
-              interactive={Boolean(isStudioPreview && onStudioSectionSelect)}
+              interactive={Boolean(isStudioPreview && !isThumbnailPreview && onStudioSectionSelect)}
               onClick={() => {
-                if (isStudioPreview) onStudioSectionSelect?.('hero');
+                if (isStudioPreview && !isThumbnailPreview) onStudioSectionSelect?.('hero');
               }}
               compact={isCompactMobile}
             />
@@ -913,6 +1004,10 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
     <section
       aria-label="Celebration Introduction"
       data-layout-block="block-a-introduction"
+      data-hero-renderer={spec.id}
+      data-hero-frame={frameSpec.id}
+      data-hero-divider={dividerSpec.id}
+      data-photo-placement={effectivePhotoPlacement}
       data-hero-architecture={spec.architecture}
       data-composition={effectiveComposition || 'centered-invitation'}
       data-composition-variant={effectiveVariant || ''}
@@ -950,23 +1045,29 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         </div>
       )}
 
-      {!isFullBleedBackdrop && effectiveAnimationsEnabled && (
-        <LiquidAmbientCanvas
+      {!isFullBleedBackdrop &&
+        !isThumbnailPreview &&
+        !isSolidCanvasBackdrop &&
+        decorIntensity !== 'minimal' &&
+        effectiveAnimationsEnabled && (
+          <LiquidAmbientCanvas
+            primaryColor={primaryColor}
+            accentColor={accentColor}
+            secondaryColor={secondaryAccentColor}
+            darkSurface={isDarkHeroStage}
+            intensity="editorial"
+          />
+        )}
+
+      {!shouldHideHeroPattern && (
+        <HeroBackgroundPattern
+          patternId={spec.backgroundPattern}
           primaryColor={primaryColor}
           accentColor={accentColor}
-          secondaryColor={secondaryAccentColor}
           darkSurface={isDarkHeroStage}
-          intensity="editorial"
+          decorIntensity={decorIntensity}
         />
       )}
-
-      <HeroBackgroundPattern
-        patternId={spec.backgroundPattern}
-        primaryColor={primaryColor}
-        accentColor={accentColor}
-        darkSurface={isDarkHeroStage}
-        decorIntensity={decorIntensity}
-      />
 
       {/* Royal Architectural Frame or Grand Double Framing Border */}
       {(spec.minTierOrder >= 5 ||
@@ -991,6 +1092,8 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
         } mx-auto px-4 sm:px-6 ${
           isCompactMobile
             ? 'pt-6 pb-7 space-y-5'
+            : isCompactFont
+            ? 'pt-7 sm:pt-9 pb-7 sm:pb-8 space-y-5'
             : 'pt-8 sm:pt-12 pb-8 sm:pb-10 space-y-6 sm:space-y-8'
         }`}
       >
@@ -1017,7 +1120,9 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
                 </span>
                 <h1
                   data-creative-element="text:coupleNames"
-                  className={`${coupleNamesStyleProps.className || headingFontClass} text-3xl sm:text-5xl font-bold tracking-tight leading-tight`}
+                  className={`${coupleNamesStyleProps.className || headingFontClass} ${
+                    isCompactFont ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-5xl'
+                  } font-bold tracking-tight leading-tight`}
                   style={{
                     color: isDarkHeroStage ? '#FFFFFF' : textColor,
                     ...coupleNamesStyleProps.style,
@@ -1395,6 +1500,74 @@ export const HeroDesignRenderer: React.FC<HeroDesignRendererProps> = ({
             <div className={effectivePhotoPlacement === 'inset' ? 'max-w-xl mx-auto' : ''}>
               {renderPhotoNode()}
             </div>
+          </div>
+        )}
+
+        {showHeroQuickTiles && (
+          <div
+            data-hero-quick-tiles="true"
+            className={`grid gap-2.5 sm:gap-3 pt-1 ${
+              isCompactPreview ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3'
+            }`}
+          >
+            {[
+              {
+                id: 'schedule',
+                label: 'Schedule',
+                value: `${demoData.events?.length || 0} Ceremonies`,
+                Icon: Calendar,
+                onClick: onOpenSchedule,
+              },
+              {
+                id: 'countdown',
+                label: 'Countdown',
+                value: `${phase5Countdown?.days ?? fallbackCountdownDays}d · ${
+                  phase5Countdown?.hours ?? fallbackCountdownHours
+                }h`,
+                Icon: Clock,
+                onClick: onOpenCountdown,
+              },
+              {
+                id: 'wishlist',
+                label: 'Wishlist',
+                value: `${demoData.wishlist?.filter((g) => g.isActive !== false).length || 0} Wishes`,
+                Icon: Gift,
+                onClick: onOpenWishlist,
+              },
+            ].map(({ id, label, value, Icon, onClick }) => (
+              <button
+                key={id}
+                type="button"
+                data-hero-quick-tile={id}
+                onClick={() => {
+                  if (!isThumbnailPreview) onClick?.();
+                }}
+                className="rounded-xl border px-3 py-2.5 text-left transition-colors hover:opacity-90 cursor-pointer flex items-center justify-between gap-2"
+                style={{
+                  borderColor: isDarkHeroStage ? 'rgba(243,216,155,0.35)' : borderColor,
+                  backgroundColor: isDarkHeroStage
+                    ? 'rgba(18,12,14,0.58)'
+                    : activeTheme.surfaceBg || '#FFFFFF',
+                  color: effectiveBodyColor,
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold uppercase tracking-wider opacity-70 truncate">
+                    {label}
+                  </div>
+                  <div
+                    className="text-xs sm:text-sm font-bold tabular-nums truncate mt-0.5"
+                    style={{ color: effectivePrimaryReadable }}
+                  >
+                    {value}
+                  </div>
+                </div>
+                <Icon
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: isDarkHeroStage ? '#F6DFA8' : accentColor }}
+                />
+              </button>
+            ))}
           </div>
         )}
 

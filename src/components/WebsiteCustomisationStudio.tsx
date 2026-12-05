@@ -57,10 +57,10 @@ import {
 } from '../data/websiteThemes';
 import {
   ALL_WEBSITE_DESIGN_PRESETS,
-  WebsiteDesignThumbnail,
   resolveWebsiteDesignPresetSpec,
   type WebsiteDesignPresetSpec,
 } from '../data/websiteDesignPresets';
+import { WebsiteDesignThumbnail } from './studio/WebsiteDesignThumbnail';
 import {
   CELEBRATION_CATEGORIES,
   type CelebrationCategorySlug,
@@ -592,13 +592,17 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         canvasBg: theme.canvasBg,
         textColor: theme.textColor || '#1C1412',
         borderColor: theme.borderColor || '#E5D3B3',
-        backgroundConfig: {
-          ...prev.themeConfig.backgroundConfig,
-          styleType: 'pattern',
-          presetId: theme.defaultBackgroundPreset || 'clean-ivory',
-          gradientCss: undefined,
-          overlayColor: theme.canvasBg,
-        },
+        backgroundConfig: prev.themeConfig.backgroundConfig
+          ? {
+              ...prev.themeConfig.backgroundConfig,
+              overlayColor: theme.canvasBg,
+            }
+          : {
+              styleType: activeStudioDesignPreset.backgroundConfig.styleType || 'solid',
+              presetId: activeStudioDesignPreset.backgroundConfig.presetId || 'clean-ivory',
+              gradientCss: activeStudioDesignPreset.backgroundConfig.gradientCss,
+              overlayColor: theme.canvasBg,
+            },
         creativeStudio: normalizeCreativeStudioConfig(prev.themeConfig.creativeStudio),
       },
     }));
@@ -653,6 +657,10 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         .sort((a, b) => a.orderIndex - b.orderIndex)
         .map((sec, idx) => ({ ...sec, orderIndex: idx }));
 
+      const resolvedAspectRatio =
+        preset.heroPhotoAspectRatio ||
+        (preset.heroPhotoFrameId === 'full-width-cinematic' ? '16:9' : '4:3');
+
       return {
         ...prev,
         themeId: nextThemeSpec.id,
@@ -668,6 +676,17 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           heroPhotoPlacement: preset.heroPhotoPlacement,
           heroImageWidthMode: preset.heroImageWidthMode,
           heroDecorIntensity: preset.heroDecorIntensity,
+          heroPhotoAspectRatio: resolvedAspectRatio,
+          heroCtaEnabled: Boolean(preset.heroCtaEnabled),
+          heroQuickTilesEnabled: Boolean(preset.heroQuickTilesEnabled),
+          heroImageTransform: {
+            ...(prev.themeConfig.heroImageTransform || {
+              focalPoint: 'center',
+              zoomPct: 100,
+              overlayOpacityPct: 28,
+            }),
+            aspectRatio: resolvedAspectRatio,
+          },
           coverLayout: preset.coverLayout,
           primaryColor: shouldPreserveTheme
             ? prev.themeConfig.primaryColor || nextThemeSpec.primaryColor
@@ -695,17 +714,9 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
           animationsEnabled: preset.animationId !== 'none',
           backgroundConfig: {
             ...prev.themeConfig.backgroundConfig,
-            styleType: shouldPreserveTheme
-              ? 'pattern'
-              : preset.backgroundConfig.styleType || 'solid',
-            presetId: shouldPreserveTheme
-              ? nextThemeSpec.defaultBackgroundPreset || 'clean-ivory'
-              : preset.backgroundConfig.presetId ||
-                nextThemeSpec.defaultBackgroundPreset ||
-                'clean-ivory',
-            gradientCss: shouldPreserveTheme
-              ? undefined
-              : preset.backgroundConfig.gradientCss,
+            styleType: preset.backgroundConfig.styleType || 'solid',
+            presetId: preset.backgroundConfig.presetId || 'clean-ivory',
+            gradientCss: preset.backgroundConfig.gradientCss,
             patternScalePct: preset.backgroundConfig.patternScalePct ?? 100,
             backgroundPosition: preset.backgroundConfig.backgroundPosition || 'center',
             opacityPct: preset.backgroundConfig.opacityPct ?? 100,
@@ -1576,11 +1587,19 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                         );
 
                         return (
-                          <button
+                          <div
                             key={preset.id}
-                            type="button"
+                            role="button"
+                            tabIndex={0}
+                            aria-pressed={isSelected}
                             data-testid={`studio-auto-design-card-${preset.id}`}
                             onClick={() => handleSelectDesignPreset(preset)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleSelectDesignPreset(preset);
+                              }
+                            }}
                             className={`w-full text-left rounded-xl border p-2.5 space-y-2 transition-all cursor-pointer ${
                               isSelected
                                 ? 'border-[#782F40] bg-[#782F40]/5 ring-2 ring-[#782F40]'
@@ -1628,7 +1647,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                                 </span>
                               </div>
                             </div>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>

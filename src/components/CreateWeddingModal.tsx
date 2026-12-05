@@ -66,11 +66,11 @@ import {
 } from '../data/websiteThemes';
 import {
   ALL_WEBSITE_DESIGN_PRESETS,
-  WebsiteDesignThumbnail,
   resolveWebsiteDesignPresetSpec,
   type WebsiteCompositionType,
   type WebsiteDesignPresetSpec,
 } from '../data/websiteDesignPresets';
+import { WebsiteDesignThumbnail } from './studio/WebsiteDesignThumbnail';
 import { WEBSITE_SECTION_CATALOG } from '../utils/websiteStudioEngine';
 import {
   CURATED_STUDIO_GALLERY_ASSETS,
@@ -406,6 +406,15 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           heroAnimatedDivider: Boolean(parsed.heroAnimatedDivider),
           heroPhotoPlacement: parsed.heroPhotoPlacement ?? base.heroPhotoPlacement,
           heroDecorIntensity: parsed.heroDecorIntensity ?? base.heroDecorIntensity,
+          heroPhotoAspectRatio: parsed.heroPhotoAspectRatio ?? base.heroPhotoAspectRatio,
+          heroCtaEnabled:
+            parsed.heroCtaEnabled !== undefined
+              ? Boolean(parsed.heroCtaEnabled)
+              : base.heroCtaEnabled,
+          heroQuickTilesEnabled:
+            parsed.heroQuickTilesEnabled !== undefined
+              ? Boolean(parsed.heroQuickTilesEnabled)
+              : base.heroQuickTilesEnabled,
           heroImage: parsed.heroImage ?? base.heroImage,
           coupleImage: parsed.coupleImage ?? base.coupleImage,
           heroImageTransform: parsed.heroImageTransform ?? base.heroImageTransform,
@@ -436,7 +445,49 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           websiteIdentity: normalizeWebsiteIdentityConfig(parsed.websiteIdentity),
           creativeStudio: normalizeCreativeStudioConfig(parsed.creativeStudio),
         };
-        setDraft(merged);
+        const presetSpec = resolveWebsiteDesignPresetSpec(merged.designPresetId);
+        const normalizedDraft: WizardStudioDraft = {
+          ...merged,
+          designPresetId: presetSpec.id,
+          compositionType: presetSpec.compositionType,
+          websiteLayout: presetSpec.websiteLayout,
+          heroDesignId: presetSpec.heroDesignId,
+          heroPhotoFrameId: presetSpec.heroPhotoFrameId,
+          heroDividerId: presetSpec.heroDividerId,
+          heroPhotoPlacement: presetSpec.heroPhotoPlacement,
+          heroDecorIntensity: presetSpec.heroDecorIntensity,
+          heroImageWidthMode: presetSpec.heroImageWidthMode,
+          heroPhotoAspectRatio: presetSpec.heroPhotoAspectRatio || '4:3',
+          heroCtaEnabled: presetSpec.heroCtaEnabled ?? true,
+          heroQuickTilesEnabled: Boolean(presetSpec.heroQuickTilesEnabled),
+          fontPairing: presetSpec.fontPairing,
+          fontScale: presetSpec.fontScale,
+          coverLayout: presetSpec.coverLayout as CoverLayoutStyle,
+          buttonStyle:
+            presetSpec.buttonStyle === 'pill' ? 'soft-pill' : presetSpec.buttonStyle,
+          cardStyle:
+            presetSpec.cardStyle === 'heritage-border'
+              ? 'bordered'
+              : presetSpec.cardStyle === 'minimal-flat'
+              ? 'soft-tinted'
+              : 'elevated',
+          sectionSpacing:
+            presetSpec.sectionSpacing === 'compact' ? 'cozy' : presetSpec.sectionSpacing,
+          navStyle: presetSpec.navStyle,
+          countdownStyle: presetSpec.countdownStyle,
+          footerVariant: presetSpec.footerVariant,
+          backgroundStyleType: presetSpec.backgroundConfig.styleType || 'solid',
+          backgroundPresetId: presetSpec.backgroundConfig.presetId || 'clean-ivory',
+          backgroundGradientCss: presetSpec.backgroundConfig.gradientCss,
+          backgroundPatternScalePct: presetSpec.backgroundConfig.patternScalePct ?? 100,
+          backgroundOpacityPct: presetSpec.backgroundConfig.opacityPct ?? 100,
+          heroImage:
+            merged.heroImage === SHAGUNLY_IMAGES.heroWedding &&
+            merged.coupleImage === SHAGUNLY_IMAGES.demoCouple
+              ? SHAGUNLY_IMAGES.demoCouple
+              : merged.heroImage || SHAGUNLY_IMAGES.demoCouple,
+        };
+        setDraft(normalizedDraft);
         if (
           typeof parsed.currentStep === 'number' &&
           parsed.currentStep >= 1 &&
@@ -752,9 +803,6 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       accentColor: theme.accentColor,
       secondaryAccentColor: theme.secondaryAccentColor,
       canvasBg: theme.canvasBg,
-      backgroundGradientCss: undefined,
-      backgroundStyleType: 'pattern',
-      backgroundPresetId: theme.defaultBackgroundPreset || 'clean-ivory',
       creativeStudio: keepCustomisations
         ? normalizeCreativeStudioConfig(prev.creativeStudio)
         : {
@@ -809,6 +857,10 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         .sort((a, b) => a.orderIndex - b.orderIndex)
         .map((sec, idx) => ({ ...sec, orderIndex: idx }));
 
+      const resolvedAspectRatio =
+        preset.heroPhotoAspectRatio ||
+        (preset.heroPhotoFrameId === 'full-width-cinematic' ? '16:9' : '4:3');
+
       return {
         ...prev,
         designPresetId: preset.id,
@@ -820,6 +872,13 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         heroPhotoPlacement: preset.heroPhotoPlacement,
         heroImageWidthMode: preset.heroImageWidthMode,
         heroDecorIntensity: preset.heroDecorIntensity,
+        heroPhotoAspectRatio: resolvedAspectRatio,
+        heroCtaEnabled: Boolean(preset.heroCtaEnabled),
+        heroQuickTilesEnabled: Boolean(preset.heroQuickTilesEnabled),
+        heroImageTransform: {
+          ...prev.heroImageTransform,
+          aspectRatio: resolvedAspectRatio,
+        },
         coverLayout: (preset.coverLayout as CoverLayoutStyle) || prev.coverLayout,
         selectedThemeId: nextThemeSpec.id,
         primaryColor: shouldPreserveTheme
@@ -842,17 +901,10 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         navStyle: preset.navStyle,
         countdownStyle: preset.countdownStyle,
         footerVariant: preset.footerVariant,
-        backgroundPresetId: shouldPreserveTheme
-          ? nextThemeSpec.defaultBackgroundPreset || 'clean-ivory'
-          : ((preset.backgroundConfig.presetId ||
-              nextThemeSpec.defaultBackgroundPreset ||
-              'clean-ivory') as WebsiteBackgroundPresetId),
-        backgroundStyleType: shouldPreserveTheme
-          ? 'pattern'
-          : preset.backgroundConfig.styleType || 'solid',
-        backgroundGradientCss: shouldPreserveTheme
-          ? undefined
-          : preset.backgroundConfig.gradientCss,
+        backgroundPresetId: (preset.backgroundConfig.presetId ||
+          'clean-ivory') as WebsiteBackgroundPresetId,
+        backgroundStyleType: preset.backgroundConfig.styleType || 'solid',
+        backgroundGradientCss: preset.backgroundConfig.gradientCss,
         backgroundPatternScalePct: preset.backgroundConfig.patternScalePct ?? 100,
         backgroundPosition: preset.backgroundConfig.backgroundPosition || 'center',
         backgroundOpacityPct: preset.backgroundConfig.opacityPct ?? 100,
@@ -936,7 +988,14 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
     updateDraft((prev) => ({
       ...prev,
       customBackgroundImageUrl: '',
-      heroImageTransform: { ...DEFAULT_HERO_TRANSFORM },
+      heroImageTransform: {
+        ...DEFAULT_HERO_TRANSFORM,
+        aspectRatio:
+          activeDesignPresetSpec.heroPhotoAspectRatio ||
+          (activeDesignPresetSpec.heroPhotoFrameId === 'full-width-cinematic'
+            ? '16:9'
+            : '4:3'),
+      },
     }));
     setStatusFeedback(
       `Restored "${activeDesignPresetSpec.name}" default structure with "${activeThemeSpec.name}" colours.`
@@ -1249,8 +1308,8 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       weddingDateIso: draft.weddingDateIso,
       city: draft.city,
       venue: draft.venue,
-      heroImage: draft.heroImage || SHAGUNLY_IMAGES.heroWedding,
-      coupleImage: draft.coupleImage || SHAGUNLY_IMAGES.demoCouple,
+      heroImage: draft.heroImage || SHAGUNLY_IMAGES.demoCouple,
+      coupleImage: draft.heroImage || draft.coupleImage || SHAGUNLY_IMAGES.demoCouple,
       storyExcerpt: draft.storyExcerpt,
       fullStory: draft.fullStory,
       welcomeNote: draft.welcomeNote,
@@ -1267,70 +1326,15 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
       events: draft.events,
       wishlist: draft.wishlistGoals,
       themeConfig: {
+        ...previewWeddingData.themeConfig!,
         themeId: activeThemeSpec.id,
-        designPresetId: draft.designPresetId,
-        compositionType: draft.compositionType,
-        websiteLayout: draft.websiteLayout,
-        primaryColor: draft.primaryColor,
-        accentColor: draft.accentColor,
-        secondaryAccentColor: draft.secondaryAccentColor || activeThemeSpec.secondaryAccentColor,
-        canvasBg: draft.canvasBg,
-        textColor: activeThemeSpec.textColor,
-        borderColor: activeThemeSpec.borderColor,
-        fontPairing: draft.fontPairing,
-        fontScale: draft.fontScale,
-        coverLayout: draft.coverLayout,
-        buttonStyle: draft.buttonStyle,
-        cardStyle: draft.cardStyle,
-        sectionSpacing: draft.sectionSpacing,
-        navStyle: draft.navStyle,
-        countdownStyle: draft.countdownStyle,
-        footerVariant: draft.footerVariant,
+        primaryColor: draft.primaryColor || activeThemeSpec.primaryColor,
+        accentColor: draft.accentColor || activeThemeSpec.accentColor,
+        canvasBg: draft.canvasBg || activeThemeSpec.canvasBg,
+        fontPairing: activeDesignPresetSpec.fontPairing,
+        coverLayout: activeDesignPresetSpec.coverLayout as CoverLayoutStyle,
         animationsEnabled: draft.animationsEnabled,
-        animationId: draft.animationId,
-        heroImageTransform: draft.heroImageTransform,
-        coupleImageTransform: draft.coupleImageTransform,
-        backgroundConfig: {
-          styleType:
-            draft.customBackgroundImageUrl && draft.backgroundStyleType === 'custom_image'
-              ? 'custom_image'
-              : draft.backgroundStyleType ||
-                (draft.customBackgroundImageUrl ? 'custom_image' : 'pattern'),
-          presetId: draft.backgroundPresetId,
-          gradientCss: draft.backgroundGradientCss,
-          patternScalePct: draft.backgroundPatternScalePct ?? 100,
-          backgroundPosition: draft.backgroundPosition || 'center',
-          opacityPct: draft.backgroundOpacityPct ?? 100,
-          customImageUrl: draft.customBackgroundImageUrl || undefined,
-          customImageBrightnessPct: 18,
-        },
-        musicConfig: {
-          enabled: draft.musicEnabled,
-          trackId: draft.musicTrackId,
-          defaultPlaying: false,
-          volumePct: 35,
-        },
         sections: syncedSections,
-        celebrationTitle: draft.celebrationTitle,
-        celebrationTime: draft.celebrationTime,
-        heroDesignId: draft.heroDesignId,
-        heroDesignVersion: resolveHeroDesignSpec(
-          draft.heroDesignId,
-          draft.celebrationCategory
-        ).version,
-        heroPhotoFrameId: draft.heroPhotoFrameId,
-        heroDividerId: draft.heroDividerId,
-        heroTagline: draft.heroTagline,
-        heroAnimatedDivider: draft.heroAnimatedDivider,
-        heroPhotoPlacement: draft.heroPhotoPlacement,
-        heroImageWidthMode: draft.heroImageWidthMode,
-        heroDecorIntensity: draft.heroDecorIntensity,
-        wishlistAppearance: draft.wishlistAppearance,
-        venueDirectionsNote: draft.venueDirectionsNote,
-        venueMapQuery: draft.venueMapQuery,
-        hideShagunShriBranding: draft.hideShagunShriBranding,
-        websiteIdentity: normalizeWebsiteIdentityConfig(draft.websiteIdentity),
-        creativeStudio: normalizeCreativeStudioConfig(draft.creativeStudio),
         sectionVisibility: {
           story: syncedSections.find((s) => s.id === 'story')?.enabled ?? true,
           milestones: true,
@@ -2311,11 +2315,19 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                     const themeCompatible = isThemeCompatibleWithPreset(preset, activeThemeSpec);
 
                     return (
-                      <button
+                      <div
                         key={preset.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
                         data-testid={`wizard-design-preset-card-${preset.id}`}
                         onClick={() => handleSelectDesignPreset(preset)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectDesignPreset(preset);
+                          }
+                        }}
                         className={`rounded-2xl border-2 overflow-hidden flex flex-col justify-between text-left transition-all cursor-pointer bg-white ${
                           isSelected
                             ? 'border-[#782F40] ring-2 ring-[#782F40]/30 shadow-md'
@@ -2360,7 +2372,7 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
                             </span>
                           </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

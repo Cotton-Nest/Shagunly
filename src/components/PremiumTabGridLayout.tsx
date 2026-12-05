@@ -51,6 +51,7 @@ export interface PremiumTabGridLayoutProps {
   modularTileSections: WebsiteSectionSetting[];
   activeTileSection: WebsiteSectionId | null;
   isStudioPreview?: boolean;
+  isThumbnailPreview?: boolean;
   studioViewport?: 'desktop' | 'tablet' | 'mobile';
   studioExpandedViewRef?: React.RefObject<HTMLDivElement | null>;
   showWishlistBlock?: boolean;
@@ -61,6 +62,10 @@ export interface PremiumTabGridLayoutProps {
   ) => void;
   onOpenSection: (sectionId: WebsiteSectionId) => void;
   onCloseSection: () => void;
+  onOpenRsvp?: () => void;
+  onOpenSchedule?: () => void;
+  onOpenCountdown?: () => void;
+  onOpenWishlist?: () => void;
   renderWishlistSection: () => React.ReactNode;
   renderFooterSection: () => React.ReactNode;
   renderExpandedSectionBody: (sectionId: WebsiteSectionId) => React.ReactNode;
@@ -98,6 +103,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
   modularTileSections,
   activeTileSection,
   isStudioPreview = false,
+  isThumbnailPreview = false,
   studioViewport = 'desktop',
   studioExpandedViewRef,
   showWishlistBlock = true,
@@ -105,6 +111,10 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
   onRegisterTileRef,
   onOpenSection,
   onCloseSection,
+  onOpenRsvp,
+  onOpenSchedule,
+  onOpenCountdown,
+  onOpenWishlist,
   renderWishlistSection,
   renderFooterSection,
   renderExpandedSectionBody,
@@ -208,8 +218,13 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
                 fallbackCountdownHours={fallbackCountdownHours}
                 showCountdownBlock={showCountdownBlock}
                 isStudioPreview={isStudioPreview}
+                isThumbnailPreview={isThumbnailPreview}
                 studioViewport={studioViewport}
                 onStudioSectionSelect={onStudioSectionSelect ? () => onStudioSectionSelect('hero') : undefined}
+                onOpenRsvp={onOpenRsvp || (() => onOpenSection('rsvp'))}
+                onOpenSchedule={onOpenSchedule || (() => onOpenSection('schedule'))}
+                onOpenCountdown={onOpenCountdown}
+                onOpenWishlist={onOpenWishlist}
                 renderOrnamentMotif={renderOrnamentMotif}
               />
               {blockATiles.length > 0 && (
@@ -516,7 +531,7 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
               BLOCK B — GIFT WISHLIST
               Full-width directly visible immediately below Block A & above Block C
              ================================================================ */}
-          {showWishlistBlock && (
+          {!isThumbnailPreview && showWishlistBlock && (
             <div
               data-layout-element="section:wishlist"
               style={Object.keys(wishlistLayoutStyle).length > 0 ? wishlistLayoutStyle : undefined}
@@ -539,13 +554,13 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           )}
 
           {/* Custom Blocks Slot: After Wishlist */}
-          {renderCustomBlocksSlot?.('after_wishlist')}
+          {!isThumbnailPreview && renderCustomBlocksSlot?.('after_wishlist')}
 
           {/* ================================================================
               BLOCK C — REMAINING INTERACTIVE SECTION TILES
               Strict 2-column paired tile grid across all viewports
              ================================================================ */}
-          {blockCTiles.length > 0 && (
+          {!isThumbnailPreview && blockCTiles.length > 0 && (
             <section
               aria-label="Celebration Interactive Sections"
               data-layout-block="block-c-tiles"
@@ -596,10 +611,10 @@ export const PremiumTabGridLayout: React.FC<PremiumTabGridLayoutProps> = ({
           )}
 
           {/* Custom Blocks Slot: Before Footer */}
-          {renderCustomBlocksSlot?.('before_footer')}
+          {!isThumbnailPreview && renderCustomBlocksSlot?.('before_footer')}
 
           {/* ShagunShri Signature / White-Label Footer */}
-          {showFooterBlock && renderFooterSection()}
+          {!isThumbnailPreview && showFooterBlock && renderFooterSection()}
         </>
       )}
 

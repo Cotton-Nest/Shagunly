@@ -126,6 +126,9 @@ export interface WebsiteDesignPresetSpec {
   fontScale: 'compact' | 'balanced' | 'editorial';
   textAlignment: 'center' | 'left' | 'editorial';
   heroImageWidthMode: 'compact' | 'standard' | 'wide' | 'full';
+  heroPhotoAspectRatio?: '16:9' | '4:3' | '3:4' | '1:1';
+  heroCtaEnabled?: boolean;
+  heroQuickTilesEnabled?: boolean;
   buttonStyle: 'rounded' | 'sharp' | 'pill';
   cardStyle: 'elevated' | 'minimal-flat' | 'heritage-border';
   sectionSpacing: 'airy' | 'balanced' | 'compact';
@@ -263,7 +266,7 @@ const EDITORIAL_ORDER: WebsiteSectionId[] = [
   'footer',
 ];
 
-export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
+const RAW_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
   // =========================================================================
   // SHUBH (Free Preview) — 3 Designs
   // =========================================================================
@@ -300,6 +303,8 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
     fontScale: 'balanced',
     textAlignment: 'center',
     heroImageWidthMode: 'standard',
+    heroPhotoAspectRatio: '4:3',
+    heroCtaEnabled: true,
     buttonStyle: 'rounded',
     cardStyle: 'heritage-border',
     sectionSpacing: 'balanced',
@@ -307,7 +312,7 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
     countdownStyle: 'royal-boxes',
     footerVariant: 'classic-centered',
     backgroundConfig: {
-      styleType: 'pattern',
+      styleType: 'solid',
       presetId: 'clean-ivory',
       opacityPct: 100,
     },
@@ -376,10 +381,10 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
     compositionType: 'split-screen',
     websiteLayout: 'classic-scroll',
     heroDesignId: 'botanical-grace',
-    heroPhotoFrameId: 'botanical-frame',
+    heroPhotoFrameId: 'soft-rounded',
     heroDividerId: 'floral-sprig',
     heroPhotoPlacement: 'right',
-    heroDecorIntensity: 'balanced',
+    heroDecorIntensity: 'minimal',
     coverLayout: 'editorial-split',
     recommendedThemeId: 'garden-sage',
     palette: {
@@ -392,20 +397,22 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
       borderColor: '#D6E0D5',
     },
     fontPairing: 'lora-poppins',
-    fontScale: 'balanced',
+    fontScale: 'compact',
     textAlignment: 'left',
     heroImageWidthMode: 'standard',
+    heroPhotoAspectRatio: '4:3',
+    heroCtaEnabled: true,
+    heroQuickTilesEnabled: true,
     buttonStyle: 'pill',
     cardStyle: 'elevated',
     sectionSpacing: 'airy',
-    navStyle: 'ivory-sticky',
+    navStyle: 'minimal-transparent',
     countdownStyle: 'editorial-strip',
     footerVariant: 'editorial-column',
     backgroundConfig: {
-      styleType: 'pattern',
-      presetId: 'botanical-vine',
-      patternScalePct: 100,
-      opacityPct: 90,
+      styleType: 'solid',
+      presetId: 'clean-ivory',
+      opacityPct: 100,
     },
     animationId: 'gentle-slide',
     sectionOrder: DEFAULT_SECTION_ORDER,
@@ -471,15 +478,16 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
     minTierOrder: 1,
     categoryTag: 'Soft Floral',
     description:
-      'Asymmetric rose-water canvas with offset story narrative, oval portrait locket & delicate pill controls.',
+      'Asymmetric rose-water canvas with offset story narrative on the left, couple portrait on the right & quick-access tiles.',
     compositionLabel: 'Asymmetric Content',
     compositionType: 'asymmetric-content',
+    compositionVariant: 'asymmetric-locket',
     websiteLayout: 'classic-scroll',
     heroDesignId: 'pastel-bloom',
     heroPhotoFrameId: 'oval-portrait',
     heroDividerId: 'floral-sprig',
-    heroPhotoPlacement: 'left',
-    heroDecorIntensity: 'balanced',
+    heroPhotoPlacement: 'right',
+    heroDecorIntensity: 'minimal',
     coverLayout: 'editorial-split',
     recommendedThemeId: 'rosewater-pastel',
     palette: {
@@ -495,6 +503,9 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
     fontScale: 'balanced',
     textAlignment: 'left',
     heroImageWidthMode: 'standard',
+    heroPhotoAspectRatio: '4:3',
+    heroCtaEnabled: true,
+    heroQuickTilesEnabled: true,
     buttonStyle: 'pill',
     cardStyle: 'elevated',
     sectionSpacing: 'airy',
@@ -502,9 +513,8 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
     countdownStyle: 'minimal-inline',
     footerVariant: 'minimal-signature',
     backgroundConfig: {
-      styleType: 'gradient',
-      presetId: 'lotus-watermark',
-      gradientCss: 'linear-gradient(155deg, #FDF7F8 0%, #F9ECF0 55%, #FAF5F0 100%)',
+      styleType: 'solid',
+      presetId: 'clean-ivory',
       opacityPct: 100,
     },
     animationId: 'gentle-slide',
@@ -2033,7 +2043,7 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
     navStyle: 'royal-bordered',
     countdownStyle: 'royal-boxes',
     footerVariant: 'classic-centered',
-    backgroundConfig: { styleType: 'pattern', presetId: 'clean-ivory', opacityPct: 100 },
+    backgroundConfig: { styleType: 'pattern', presetId: 'mandala-border', opacityPct: 95 },
     animationId: 'soft-reveal',
     sectionOrder: DEFAULT_SECTION_ORDER,
   },
@@ -3055,6 +3065,84 @@ export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] = [
   },
 ];
 
+function resolveCanonicalPhotoPlacement(
+  preset: WebsiteDesignPresetSpec
+): 'center' | 'left' | 'right' | 'top' | 'background' {
+  if (preset.compositionType === 'full-width-cinematic') {
+    return 'background';
+  }
+  if (preset.compositionType === 'gallery-first') {
+    return 'top';
+  }
+  if (
+    preset.heroPhotoPlacement &&
+    preset.heroPhotoPlacement !== 'auto'
+  ) {
+    return preset.heroPhotoPlacement;
+  }
+  if (preset.compositionVariant === 'split-left') {
+    return 'left';
+  }
+  if (
+    preset.compositionVariant === 'split-right' ||
+    preset.compositionVariant === 'split-framed' ||
+    preset.compositionType === 'split-screen' ||
+    preset.compositionType === 'asymmetric-content'
+  ) {
+    return 'right';
+  }
+  if (
+    preset.compositionType === 'minimal-typography' &&
+    preset.textAlignment === 'left'
+  ) {
+    return 'right';
+  }
+  return 'center';
+}
+
+function resolveCanonicalPhotoAspectRatio(
+  preset: WebsiteDesignPresetSpec
+): '16:9' | '4:3' | '3:4' | '1:1' {
+  if (preset.heroPhotoAspectRatio) {
+    return preset.heroPhotoAspectRatio;
+  }
+  if (
+    preset.compositionType === 'full-width-cinematic' ||
+    preset.compositionType === 'gallery-first'
+  ) {
+    return '16:9';
+  }
+  if (
+    preset.compositionType === 'royal-architectural' ||
+    preset.compositionType === 'traditional-decorative' ||
+    preset.heroPhotoFrameId === 'royal-arch' ||
+    preset.heroPhotoFrameId === 'palace-jharokha' ||
+    preset.heroPhotoFrameId === 'lotus-arch' ||
+    preset.heroPhotoFrameId === 'oval-portrait'
+  ) {
+    if (
+      preset.compositionType === 'split-screen' ||
+      preset.compositionType === 'asymmetric-content'
+    ) {
+      return '4:3';
+    }
+    return '3:4';
+  }
+  return '4:3';
+}
+
+export const ALL_WEBSITE_DESIGN_PRESETS: WebsiteDesignPresetSpec[] =
+  RAW_WEBSITE_DESIGN_PRESETS.map((preset) => ({
+    ...preset,
+    heroPhotoPlacement: resolveCanonicalPhotoPlacement(preset),
+    heroPhotoAspectRatio: resolveCanonicalPhotoAspectRatio(preset),
+    heroCtaEnabled: preset.heroCtaEnabled ?? true,
+    heroQuickTilesEnabled:
+      preset.heroQuickTilesEnabled ??
+      (preset.compositionType === 'split-screen' ||
+        preset.compositionType === 'asymmetric-content'),
+  }));
+
 export function resolveWebsiteDesignPresetSpec(
   presetId?: string | null
 ): WebsiteDesignPresetSpec {
@@ -3076,8 +3164,3 @@ export function resolveDesignPresetIdFromTheme(
   );
   return byTheme?.id;
 }
-
-export {
-  WebsiteDesignThumbnail,
-  type WebsiteDesignThumbnailProps,
-} from '../components/studio/WebsiteDesignThumbnail';

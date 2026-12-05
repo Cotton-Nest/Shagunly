@@ -42,6 +42,7 @@ import {
   type HeroPhotoFrameId,
 } from '../data/heroDesigns';
 import { SHAGUNLY_IMAGES } from '../data/shagunlyData';
+import { resolveWebsiteDesignPresetSpec } from '../data/websiteDesignPresets';
 import { normalizeWebsiteIdentityConfig } from './celebrationBrandingEngine';
 import { normalizeCreativeStudioConfig } from './creativeStudioEngine';
 
@@ -1060,7 +1061,25 @@ export function buildResolvedWebsiteStudioConfig(
     themeCatalog
   );
   const existing = wedding.themeConfig;
-  const sections = mergeAndNormalizeSections(wedding, existing?.sections);
+  const designPreset = existing?.designPresetId
+    ? resolveWebsiteDesignPresetSpec(existing.designPresetId)
+    : undefined;
+
+  const rawSections = mergeAndNormalizeSections(wedding, existing?.sections);
+  const sections = designPreset?.sectionOrder?.length
+    ? (() => {
+        const orderRank = new Map<WebsiteSectionId, number>(
+          designPreset.sectionOrder.map((id, idx) => [id, idx])
+        );
+        return [...rawSections]
+          .sort(
+            (a, b) =>
+              (orderRank.get(a.id) ?? a.orderIndex + 100) -
+              (orderRank.get(b.id) ?? b.orderIndex + 100)
+          )
+          .map((s, idx) => ({ ...s, orderIndex: idx }));
+      })()
+    : rawSections;
   const wishlistSec = sections.find((s) => s.id === 'wishlist');
 
   const sectionVisibility = {
@@ -1081,33 +1100,64 @@ export function buildResolvedWebsiteStudioConfig(
       true,
   };
 
+  const resolvedAspectRatio =
+    designPreset?.heroPhotoAspectRatio ||
+    existing?.heroPhotoAspectRatio ||
+    existing?.heroImageTransform?.aspectRatio ||
+    '4:3';
+
+  const customBgUrl = sanitizeStudioUrl(existing?.backgroundConfig?.customImageUrl);
+
   const config: TenantThemeConfig = {
     themeId: spec.id,
-    designPresetId: existing?.designPresetId,
-    compositionType: existing?.compositionType,
-    navStyle: existing?.navStyle,
-    countdownStyle: existing?.countdownStyle,
-    footerVariant: existing?.footerVariant,
-    heroImageWidthMode: existing?.heroImageWidthMode,
-    websiteLayout: resolveEffectiveWebsiteLayout(existing),
+    designPresetId: designPreset?.id || existing?.designPresetId,
+    compositionType: designPreset?.compositionType || existing?.compositionType,
+    navStyle: designPreset?.navStyle || existing?.navStyle,
+    countdownStyle: designPreset?.countdownStyle || existing?.countdownStyle,
+    footerVariant: designPreset?.footerVariant || existing?.footerVariant,
+    heroImageWidthMode: designPreset?.heroImageWidthMode || existing?.heroImageWidthMode,
+    websiteLayout: designPreset
+      ? designPreset.websiteLayout
+      : resolveEffectiveWebsiteLayout(existing),
     themeVersionLocked: existing?.themeVersionLocked ?? spec.version ?? 1,
     primaryColor: existing?.primaryColor || spec.primaryColor,
     accentColor: existing?.accentColor || spec.accentColor,
-    secondaryAccentColor: existing?.secondaryAccentColor || spec.secondaryAccentColor || spec.accentColor,
+    secondaryAccentColor:
+      existing?.secondaryAccentColor || spec.secondaryAccentColor || spec.accentColor,
     canvasBg: existing?.canvasBg || spec.canvasBg,
     textColor: existing?.textColor || spec.textColor || '#1C1412',
     borderColor: existing?.borderColor || spec.borderColor || '#E5D3B3',
-    fontPairing: existing?.fontPairing || spec.defaultFontPairing,
-    fontScale: existing?.fontScale || 'balanced',
-    coverLayout: existing?.coverLayout || spec.defaultCoverLayout,
-    buttonStyle: existing?.buttonStyle || 'rounded',
-    cardStyle: existing?.cardStyle || 'elevated',
-    sectionSpacing: existing?.sectionSpacing || 'balanced',
+    fontPairing:
+      designPreset?.fontPairing || existing?.fontPairing || spec.defaultFontPairing,
+    fontScale: designPreset?.fontScale || existing?.fontScale || 'balanced',
+    coverLayout:
+      designPreset?.coverLayout || existing?.coverLayout || spec.defaultCoverLayout,
+    buttonStyle: designPreset
+      ? designPreset.buttonStyle === 'pill'
+        ? 'soft-pill'
+        : designPreset.buttonStyle
+      : existing?.buttonStyle || 'rounded',
+    cardStyle: designPreset
+      ? designPreset.cardStyle === 'heritage-border'
+        ? 'bordered'
+        : designPreset.cardStyle === 'minimal-flat'
+        ? 'soft-tinted'
+        : 'elevated'
+      : existing?.cardStyle || 'elevated',
+    sectionSpacing: designPreset
+      ? designPreset.sectionSpacing === 'compact'
+        ? 'cozy'
+        : designPreset.sectionSpacing
+      : existing?.sectionSpacing || 'balanced',
     animationsEnabled: existing?.animationsEnabled ?? true,
-    animationId: existing?.animationId || spec.defaultAnimationId || 'soft-reveal',
+    animationId:
+      designPreset?.animationId ||
+      existing?.animationId ||
+      spec.defaultAnimationId ||
+      'soft-reveal',
     reduceMotionOverride: existing?.reduceMotionOverride ?? false,
     heroImageTransform: {
-      aspectRatio: existing?.heroImageTransform?.aspectRatio || '16:9',
+      aspectRatio: resolvedAspectRatio,
       focalPoint: existing?.heroImageTransform?.focalPoint || 'center',
       zoomPct: existing?.heroImageTransform?.zoomPct ?? 100,
       overlayOpacityPct: existing?.heroImageTransform?.overlayOpacityPct ?? 36,
@@ -1119,13 +1169,29 @@ export function buildResolvedWebsiteStudioConfig(
       overlayOpacityPct: existing?.coupleImageTransform?.overlayOpacityPct ?? 12,
     },
     backgroundConfig: {
-      styleType: existing?.backgroundConfig?.styleType || 'pattern',
-      presetId: existing?.backgroundConfig?.presetId || spec.defaultBackgroundPreset || 'clean-ivory',
-      gradientCss: existing?.backgroundConfig?.gradientCss,
-      patternScalePct: existing?.backgroundConfig?.patternScalePct ?? 100,
+      styleType: customBgUrl
+        ? 'custom_image'
+        : designPreset?.backgroundConfig?.styleType ||
+          existing?.backgroundConfig?.styleType ||
+          'pattern',
+      presetId:
+        designPreset?.backgroundConfig?.presetId ||
+        existing?.backgroundConfig?.presetId ||
+        spec.defaultBackgroundPreset ||
+        'clean-ivory',
+      gradientCss:
+        designPreset?.backgroundConfig?.gradientCss ??
+        existing?.backgroundConfig?.gradientCss,
+      patternScalePct:
+        designPreset?.backgroundConfig?.patternScalePct ??
+        existing?.backgroundConfig?.patternScalePct ??
+        100,
       backgroundPosition: existing?.backgroundConfig?.backgroundPosition || 'center',
-      opacityPct: existing?.backgroundConfig?.opacityPct ?? 100,
-      customImageUrl: sanitizeStudioUrl(existing?.backgroundConfig?.customImageUrl),
+      opacityPct:
+        designPreset?.backgroundConfig?.opacityPct ??
+        existing?.backgroundConfig?.opacityPct ??
+        100,
+      customImageUrl: customBgUrl,
       customImageBrightnessPct: existing?.backgroundConfig?.customImageBrightnessPct ?? 18,
       overlayColor: existing?.backgroundConfig?.overlayColor || spec.canvasBg,
     },
@@ -1156,40 +1222,56 @@ export function buildResolvedWebsiteStudioConfig(
     celebrationTitle: sanitizeStudioCopy(existing?.celebrationTitle, 110),
     celebrationTime: sanitizeStudioCopy(existing?.celebrationTime, 60),
     heroDesignId:
-      existing?.heroDesignId && HERO_DESIGNS_CATALOG.some((d) => d.id === existing.heroDesignId)
+      designPreset?.heroDesignId ||
+      (existing?.heroDesignId && HERO_DESIGNS_CATALOG.some((d) => d.id === existing.heroDesignId)
         ? (existing.heroDesignId as HeroDesignId)
-        : undefined,
+        : undefined),
     heroDesignVersion:
       existing?.heroDesignVersion ??
-      HERO_DESIGNS_CATALOG.find((d) => d.id === existing?.heroDesignId)?.version,
+      HERO_DESIGNS_CATALOG.find(
+        (d) => d.id === (designPreset?.heroDesignId || existing?.heroDesignId)
+      )?.version,
     heroPhotoFrameId:
-      existing?.heroPhotoFrameId &&
+      designPreset?.heroPhotoFrameId ||
+      (existing?.heroPhotoFrameId &&
       HERO_PHOTO_FRAMES.some((f) => f.id === existing.heroPhotoFrameId)
         ? (existing.heroPhotoFrameId as HeroPhotoFrameId)
-        : undefined,
+        : undefined),
     heroDividerId:
-      existing?.heroDividerId &&
+      designPreset?.heroDividerId ||
+      (existing?.heroDividerId &&
       HERO_DECORATIVE_DIVIDERS.some((d) => d.id === existing.heroDividerId)
         ? (existing.heroDividerId as HeroDividerId)
-        : undefined,
+        : undefined),
     heroTagline: sanitizeStudioCopy(existing?.heroTagline, 120),
     heroAnimatedDivider: Boolean(existing?.heroAnimatedDivider),
     heroPhotoPlacement:
-      existing?.heroPhotoPlacement === 'top' ||
-      existing?.heroPhotoPlacement === 'left' ||
-      existing?.heroPhotoPlacement === 'right' ||
-      existing?.heroPhotoPlacement === 'center' ||
-      existing?.heroPhotoPlacement === 'background' ||
-      existing?.heroPhotoPlacement === 'auto'
+      designPreset?.heroPhotoPlacement &&
+      designPreset.heroPhotoPlacement !== 'auto'
+        ? designPreset.heroPhotoPlacement
+        : existing?.heroPhotoPlacement === 'top' ||
+          existing?.heroPhotoPlacement === 'left' ||
+          existing?.heroPhotoPlacement === 'right' ||
+          existing?.heroPhotoPlacement === 'center' ||
+          existing?.heroPhotoPlacement === 'background' ||
+          existing?.heroPhotoPlacement === 'auto'
         ? existing.heroPhotoPlacement
         : 'auto',
     heroDecorIntensity:
-      existing?.heroDecorIntensity === 'minimal' ||
+      designPreset?.heroDecorIntensity ||
+      (existing?.heroDecorIntensity === 'minimal' ||
       existing?.heroDecorIntensity === 'balanced' ||
       existing?.heroDecorIntensity === 'ornate' ||
       existing?.heroDecorIntensity === 'grand'
         ? existing.heroDecorIntensity
-        : 'balanced',
+        : 'balanced'),
+    heroPhotoAspectRatio: resolvedAspectRatio,
+    heroCtaEnabled: designPreset
+      ? designPreset.heroCtaEnabled ?? true
+      : existing?.heroCtaEnabled ?? true,
+    heroQuickTilesEnabled: designPreset
+      ? Boolean(designPreset.heroQuickTilesEnabled)
+      : Boolean(existing?.heroQuickTilesEnabled),
     wishlistAppearance: normalizeWishlistAppearanceConfig(
       existing?.wishlistAppearance,
       wishlistSec?.customHeading,

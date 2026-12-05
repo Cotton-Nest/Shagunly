@@ -400,7 +400,13 @@ export function App() {
         <ErrorBoundary>
           <Suspense fallback={<SectionLoadingFallback />}>
             <div
-              key={`${activeTab}-${activeSlug}`}
+              key={
+                isPublicCelebrationRoute ||
+                activeTab === 'wedding-card-view' ||
+                activeTab === 'guest-rsvp'
+                  ? `${activeTab}-${activeSlug}`
+                  : activeTab
+              }
               className={`shagun-anim-fade-in ${isStudioRoute ? 'flex-1 min-h-0 flex flex-col' : ''}`}
             >
               {activeTab === 'home' && (
