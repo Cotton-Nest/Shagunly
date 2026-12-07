@@ -75,6 +75,7 @@ import { DemoWeddingView } from './DemoWeddingView';
 import { UpgradeToPublishModal } from './UpgradeToPublishModal';
 import { CelebrationMonogramBadge } from './CelebrationMonogramBadge';
 import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
+import { useAutomaticPreviewDevice } from '../utils/previewDeviceDetection';
 import { CompactColourThemeSelector } from './studio/CompactColourThemeSelector';
 import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
 import {
@@ -336,7 +337,14 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
     reason: string;
     recommendedCompatibleDesign: WebsiteDesignPresetSpec;
   } | null>(null);
-  const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const {
+    previewDevice: viewport,
+    isAutoDeviceMode,
+    detectedDevice,
+    setPreviewDevice: setViewport,
+    resetToAutoDeviceView,
+  } = useAutomaticPreviewDevice(true);
+  const studioLivePreviewScrollRef = useRef<HTMLDivElement | null>(null);
   const [previewMode, setPreviewMode] = useState<'draft' | 'published'>('draft');
   const [presetCollectionFilter, setPresetCollectionFilter] = useState<
     'all' | 'royal_traditional' | 'editorial_minimal' | 'visual_story'
@@ -1189,7 +1197,7 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
 
           {/* Primary Studio Action Controls */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Viewport Switcher */}
+            {/* Viewport Switcher + Reset to Device View */}
             <div className="inline-flex items-center bg-[#FAF7F2] p-1 rounded-xl border border-[#E4D5C3]">
               {(
                 [
@@ -1215,6 +1223,22 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              data-testid="dashboard-studio-reset-device-view-btn"
+              aria-pressed={isAutoDeviceMode}
+              onClick={resetToAutoDeviceView}
+              title={`Reset to Device View (${detectedDevice.toUpperCase()})`}
+              className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                isAutoDeviceMode
+                  ? 'bg-[#FAF7F2] border-[#E4D5C3] text-[#262626]/70 hover:text-[#262626]'
+                  : 'bg-[#782F40]/10 border-[#782F40]/35 text-[#782F40] hover:bg-[#782F40] hover:text-white'
+              }`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset to Device View</span>
+            </button>
 
             {/* Undo / Redo / Reset */}
             <div className="inline-flex items-center gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#E4D5C3]">
@@ -4113,11 +4137,17 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
                 : 'w-full'
             }`}
           >
-            <div className="max-h-[780px] overflow-y-auto">
+            <div
+              ref={studioLivePreviewScrollRef}
+              data-testid="dashboard-studio-live-preview-scroll"
+              className="max-h-[780px] overflow-y-auto overscroll-contain touch-pan-y"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+            >
               <DemoWeddingView
                 demoData={studioPreviewWedding}
                 isStudioPreview={true}
                 studioViewport={viewport}
+                studioScrollContainerRef={studioLivePreviewScrollRef}
                 onOpenCreateStudio={() => setActiveTool('general')}
                 onOpenDashboard={() => onNavigateDashboardSection('overview')}
                 onSelectTheme={(id) => {
@@ -4372,6 +4402,9 @@ export const WebsiteCustomisationStudio: React.FC<WebsiteCustomisationStudioProp
         previewData={studioPreviewWedding}
         device={viewport}
         onChangeDevice={setViewport}
+        isAutoDeviceMode={isAutoDeviceMode}
+        detectedDevice={detectedDevice}
+        onResetDeviceView={resetToAutoDeviceView}
         previewModeLabel={
           previewMode === 'draft'
             ? 'Private Draft Preview'

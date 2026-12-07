@@ -93,6 +93,7 @@ import {
   StudioLivePreviewPane,
   type StudioPreviewDevice,
 } from './studio/StudioLivePreviewPane';
+import { useAutomaticPreviewDevice } from '../utils/previewDeviceDetection';
 import { CompactColourThemeSelector } from './studio/CompactColourThemeSelector';
 import { FullScreenWebsitePreviewModal } from './studio/FullScreenWebsitePreviewModal';
 import { WishlistAppearanceControls } from './studio/WishlistAppearanceControls';
@@ -171,8 +172,14 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Preview Toolbar & Responsive Overlay State
-  const [previewDevice, setPreviewDevice] = useState<StudioPreviewDevice>('desktop');
+  // Preview Toolbar & Responsive Overlay State (automatic device detection + manual override)
+  const {
+    previewDevice,
+    isAutoDeviceMode,
+    detectedDevice,
+    setPreviewDevice,
+    resetToAutoDeviceView,
+  } = useAutomaticPreviewDevice(true);
   const [isDesktopPreviewExpanded, setIsDesktopPreviewExpanded] = useState<boolean>(false);
   const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState<boolean>(false);
   const [studioCommand, setStudioCommand] = useState<DemoWeddingStudioCommand | null>(null);
@@ -1823,7 +1830,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
           {/* Independently Scrollable Controls Body */}
           <div
             ref={editorScrollRef}
-            className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5"
+            data-testid="studio-editor-scroll-pane"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6 space-y-5"
+            style={{ WebkitOverflowScrolling: 'touch' }}
           >
             {statusFeedback && (
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-2 text-xs font-semibold">
@@ -3848,6 +3857,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
             previewData={previewWeddingData}
             device={previewDevice}
             onChangeDevice={setPreviewDevice}
+            isAutoDeviceMode={isAutoDeviceMode}
+            detectedDevice={detectedDevice}
+            onResetDeviceView={resetToAutoDeviceView}
             isExpandedModal={false}
             onToggleExpand={handleOpenFullScreenPreview}
             studioCommand={studioCommand}
@@ -3865,6 +3877,9 @@ export const CreateWeddingView: React.FC<CreateWeddingViewProps> = ({
         previewData={previewWeddingData}
         device={previewDevice}
         onChangeDevice={setPreviewDevice}
+        isAutoDeviceMode={isAutoDeviceMode}
+        detectedDevice={detectedDevice}
+        onResetDeviceView={resetToAutoDeviceView}
         studioCommand={studioCommand}
         previewModeLabel="Private Draft Preview"
       />

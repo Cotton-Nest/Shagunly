@@ -1720,7 +1720,9 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     if (typeof window === 'undefined') return;
     const targetY = savedScrollYRef.current;
     requestAnimationFrame(() => {
-      if (!isStudioPreview) {
+      if (isStudioPreview && studioScrollContainerRef?.current) {
+        studioScrollContainerRef.current.scrollTo({ top: targetY, behavior: 'auto' });
+      } else if (!isStudioPreview) {
         window.scrollTo({ top: targetY, behavior: 'auto' });
       }
       if (returnSectionId) {
@@ -1735,7 +1737,12 @@ export const DemoWeddingView: React.FC<DemoWeddingViewProps> = ({
     if (isStudioPreview && onStudioSectionSelect) {
       onStudioSectionSelect(sectionId);
     }
-    if (!isStudioPreview && typeof window !== 'undefined') {
+    if (isStudioPreview && studioScrollContainerRef?.current) {
+      savedScrollYRef.current = studioScrollContainerRef.current.scrollTop;
+      requestAnimationFrame(() => {
+        studioScrollContainerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+      });
+    } else if (!isStudioPreview && typeof window !== 'undefined') {
       savedScrollYRef.current = window.scrollY;
       try {
         const url = new URL(window.location.href);
